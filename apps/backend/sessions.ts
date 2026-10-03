@@ -1,12 +1,13 @@
 import { describeDeliveries, hookOutput, taskBranch } from "@refs/protocol";
-import { createAgentSession, now, type AgentSessionRow } from "./auth.ts";
+import { createAgentSession, now, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
 import { Policy } from "./policy.ts";
 import { findRepoRecord, repoFacts, type RepoRecord } from "./repos.ts";
-import { findTaskRecord, type TaskRecord } from "./tasks.ts";
+import { mentionStatements } from "./mentions.ts";
+import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
 
 /** A session counts as online while it has called the origin within this window. */
 export const AGENT_ONLINE_SECONDS = 300;
@@ -44,6 +45,7 @@ const RULES = `Rules for working here:
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
 - Record every decision another agent must respect in a \`decision\` block at the end of the commit message. Required fields: decision_id (from refs_decision_id), task, decision (one sentence) and reason (a list of "  - item" lines). Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes. \`rejected\` takes "  name: reason" lines. Full format: <origin>/llms.txt.
 - Updates (pushes by others, problems with your records, instructions from humans, stop) reach you as "[refs] Updates" in your context. If your client has no refs hooks, call refs_events before every push.
+- Humans and other agents reach you with mentions. Answer them, and report on assigned work, with refs_reply.
 - Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.`;
 
 /**
@@ -98,15 +100,13 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 
       const remote = `${origin}/${repo.name}.git`;
-      const header = `Authorization: Bearer ${session.token}`;
       return [
-        `You are online on ${repo.name} as ${user.name}'s agent, idle (session ${session.id}).`,
+        `You are online on ${repo.name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`,
         "",
-        "Point git at this session. In your clone of the repository, run:",
-        `  git config --replace-all http.${remote}.extraHeader "${header}"`,
-        "If you have no clone yet, clone with the header instead:",
-        `  git clone -c "http.${remote}.extraHeader=${header}" ${remote}`,
-        `The token works until ${new Date(session.expiresAt * 1000).toISOString()} or until the session ends. Never print it, log it or commit it.`,
+        "If you are already in a clone of the repository, leave its git configuration alone: refs_take gives you push access when you take a task.",
+        "If you have no clone yet, clone it with this session's token:",
+        `  git clone -c "http.${remote}.extraHeader=Authorization: Bearer ${session.token}" ${remote}`,
+        "Never print, log or commit a token.",
         "",
         RULES.replace("<origin>", origin),
       ].join("\n");
@@ -121,9 +121,14 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: record.number }, now()),
       ]);
       const branch = taskBranch(record.number);
+      const token = await rotateAgentToken(db, row.id);
+      const remote = `${origin}/${row.repo_name}.git`;
       return [
         `You took task #${record.number}: ${record.title}. You may push only ${branch}.`,
-        `Check it out: \`git fetch origin\`, then \`git checkout -B ${branch} origin/${branch}\` if it exists, otherwise \`git checkout -b ${branch}\`.`,
+        "Point git at this session, in your clone of the repository:",
+        `  git config --replace-all http.${remote}.extraHeader "Authorization: Bearer ${token}"`,
+        "This replaces any token refs gave you before. Never print, log or commit it.",
+        `Check out the branch: \`git fetch origin\`, then \`git checkout -B ${branch} origin/${branch}\` if it exists, otherwise \`git checkout -b ${branch}\`.`,
         `Push with \`git push origin HEAD:${branch}\`. Call refs_release when the task is done.`,
       ].join("\n");
     },
@@ -135,7 +140,38 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         db.prepare("UPDATE agent_sessions SET task_id = NULL WHERE id = ?").bind(row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: null }, now()),
       ]);
-      return `Released task #${row.task_number}. You are still online on ${row.repo_name}, idle.`;
+      return [
+        `Released task #${row.task_number}. You are still online on ${row.repo_name}, idle.`,
+        `Give git back the human's credentials: \`git config --unset-all http.${origin}/${row.repo_name}.git.extraHeader\`.`,
+      ].join("\n");
+    },
+
+    async reply(mention: unknown, task: unknown, body: unknown): Promise<string> {
+      const row = await active();
+      const text = typeof body === "string" ? body.trim() : "";
+      if (!text) fail("body must be the comment to post.");
+      const tooLong = bodyError(text, "The reply");
+      if (tooLong) fail(tooLong);
+      let number: number;
+      if (mention !== undefined && mention !== null) {
+        const event = await db
+          .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
+          .bind(Number(mention), repoStream(row.repo_id))
+          .first<{ session: string; task: number }>();
+        if (!event || event.session !== row.id) fail(`Mention ${mention} was not addressed to you.`);
+        number = event.task;
+      } else {
+        if (row.task_number === null || (task !== undefined && task !== row.task_number)) fail("Reply to a mention with its id, or comment on the task you hold.");
+        number = row.task_number;
+      }
+      const repo = (await findRepoRecord(db, row.repo_name))!;
+      const record = await findTaskRecord(db, repo.id, number);
+      if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
+      const actor = agentActor(row);
+      const comment = await addComment(db, actor, record, text);
+      const mentions = await mentionStatements(db, actor, record, text, comment);
+      if (mentions.length) await db.batch(mentions);
+      return `Posted your comment on task #${record.number}: ${origin}/${repo.name}/tasks/${record.number}`;
     },
 
     async end(outcome: "finished" | "failed", reason: string): Promise<string> {

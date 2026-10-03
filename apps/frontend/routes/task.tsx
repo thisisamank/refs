@@ -1,13 +1,16 @@
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE } from "@refs/backend/contract";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
+import { Checkbox } from "@cloudflare/kumo/components/checkbox";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Input, InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import {
   ArrowsLeftRightIcon,
+  AtIcon,
   CheckCircleIcon,
+  ClockIcon,
   DotsThreeIcon,
   GearIcon,
   PencilSimpleIcon,
@@ -20,7 +23,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
-import { taskLink, type Choice, type Label, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
+import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
 import { Avatar } from "@refs/design-system";
 import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
@@ -37,8 +40,9 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const task = await found(refs.task(params.repo, Number(params.number)));
   const { detail } = task;
   if (detail.repo !== params.repo || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
-  const [timeline, choices] = await Promise.all([task.timeline(), refs.taskChoices()]);
-  return { task: detail, timeline, choices, now: Math.floor(Date.now() / 1000) };
+  const repo = await refs.repo(detail.repo);
+  const [timeline, choices, agents, mentions] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions()]);
+  return { task: detail, timeline, choices, agents, mentions, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -51,12 +55,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     case "comment": {
       const body = formText(form, "body");
       const then = formText(form, "toggle") === "1" ? opposite(task.detail.status) : undefined;
-      return respond(await (!body && then ? task.setStatus(then) : task.comment(body, then)));
+      return respond(await (!body && then ? task.setStatus(then) : task.comment(body, then, formText(form, "assign") === "1")));
     }
     case "title":
       return respond(await task.rename(formText(form, "title")));
     case "description":
-      return respond(await task.describe(formText(form, "body")));
+      return respond(await task.describe(formText(form, "body"), formText(form, "assign") === "1"));
     case "assignee": {
       const assignee = formText(form, "assignee");
       return respond(await task.assign(assignee && assignee !== NONE ? assignee : null));
@@ -116,8 +120,78 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
   );
 }
 
-function MarkdownEditor({ intent, body, commentId, onDone, submit }: { intent: string; body: string; commentId?: string; onDone: () => void; submit: string }) {
+function agentLabel(agent: OnlineAgent): string {
+  return `${agent.runtime} · ${agent.onBehalfOf.name}`;
+}
+
+function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
+  const [assign, setAssign] = useState(false);
+  const mentioned = agents.filter((agent) => body.includes(`@agent/${agent.session}`));
+  const insert = (agent: OnlineAgent) => onBody(`${body}${body && !/\s$/.test(body) ? " " : ""}@agent/${agent.session} `);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <DropdownMenu>
+        <DropdownMenu.Trigger
+          render={
+            <Button type="button" variant="secondary" size="sm" icon={<AtIcon size={16} />} disabled={agents.length === 0} title={agents.length ? undefined : "No agents are online on this repository"}>
+              Mention agent
+            </Button>
+          }
+        />
+        <DropdownMenu.Content align="start">
+          {agents.map((agent) => (
+            <DropdownMenu.Item key={agent.session} onClick={() => insert(agent)}>
+              {agentLabel(agent)}
+              <span className="ml-2 text-kumo-subtle">{agent.task ? `#${agent.task.number}` : "idle"}</span>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu>
+      {canAssign && mentioned.length > 0 && (
+        <Checkbox label={`Assign this task to ${mentioned.map(agentLabel).join(", ")}`} checked={assign} onCheckedChange={(checked) => setAssign(checked === true)} />
+      )}
+      <input type="hidden" name="assign" value={canAssign && assign && mentioned.length > 0 ? "1" : ""} />
+    </div>
+  );
+}
+
+function MentionStates({ mentions }: { mentions: readonly MentionState[] }) {
+  if (!mentions.length) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 border-t border-kumo-hairline px-5 py-2.5 text-sm text-kumo-subtle">
+      {mentions.map((mention, index) => (
+        <li key={index} className="flex items-center gap-2">
+          {mention.state === "delivered" ? <CheckCircleIcon size={16} className="text-kumo-success" /> : <ClockIcon size={16} />}
+          {mention.state === "delivered"
+            ? `Delivered to ${mention.agent}`
+            : mention.state === "waiting"
+              ? `Waiting for ${mention.agent}: it picks this up at its next prompt or tool call`
+              : `${mention.agent} went offline before picking this up`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MarkdownEditor({
+  intent,
+  body: initial,
+  commentId,
+  onDone,
+  submit,
+  agents,
+  canAssign,
+}: {
+  intent: string;
+  body: string;
+  commentId?: string;
+  onDone: () => void;
+  submit: string;
+  agents: readonly OnlineAgent[];
+  canAssign: boolean;
+}) {
   const fetcher = useFetcher<typeof action>();
+  const [body, setBody] = useState(initial);
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) onDone();
   }, [fetcher.state, fetcher.data]);
@@ -125,7 +199,8 @@ function MarkdownEditor({ intent, body, commentId, onDone, submit }: { intent: s
     <fetcher.Form method="post" className="flex flex-col gap-3">
       <input type="hidden" name="intent" value={intent} />
       {commentId !== undefined && <input type="hidden" name="comment" value={commentId} />}
-      <InputArea aria-label="Markdown" name="body" defaultValue={body} maxLength={MAX_BODY_LENGTH} rows={8} autoFocus />
+      <InputArea aria-label="Markdown" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={8} autoFocus />
+      <MentionTools agents={agents} body={body} onBody={setBody} canAssign={canAssign} />
       {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onDone}>
@@ -172,6 +247,9 @@ function CommentCard({
   canEdit,
   canDelete,
   emptyText,
+  agents,
+  mentions,
+  canAssign = false,
 }: {
   author: string;
   verb: string;
@@ -185,6 +263,9 @@ function CommentCard({
   canEdit: boolean;
   canDelete: boolean;
   emptyText?: string;
+  agents: readonly OnlineAgent[];
+  mentions: readonly MentionState[];
+  canAssign?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -225,13 +306,14 @@ function CommentCard({
         </LayerCard.Secondary>
         <LayerCard.Primary className="px-5 py-4">
           {editing ? (
-            <MarkdownEditor intent={editIntent} body={body} commentId={commentId} onDone={() => setEditing(false)} submit="Save" />
+            <MarkdownEditor intent={editIntent} body={body} commentId={commentId} onDone={() => setEditing(false)} submit="Save" agents={agents} canAssign={canAssign} />
           ) : html ? (
             <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
           ) : (
             <p className="m-0 text-kumo-subtle italic">{emptyText}</p>
           )}
         </LayerCard.Primary>
+        <MentionStates mentions={mentions} />
       </LayerCard>
       {commentId !== undefined && canDelete && <DeleteComment commentId={commentId} open={deleting} onOpenChange={setDeleting} />}
     </div>
@@ -321,7 +403,7 @@ function EventRow({ event, now: current }: { event: Event; now: number }) {
   );
 }
 
-function Composer({ status }: { status: "open" | "closed" }) {
+function Composer({ status, agents }: { status: "open" | "closed"; agents: readonly OnlineAgent[] }) {
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const [round, setRound] = useState(0);
@@ -344,7 +426,8 @@ function Composer({ status }: { status: "open" | "closed" }) {
       <LayerCard className="min-w-0 flex-1 p-4">
         <fetcher.Form key={round} method="post" className="flex flex-col gap-3">
           <input type="hidden" name="intent" value="comment" />
-          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={5} description="Markdown is supported." />
+          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={5} description="Markdown is supported. Mention an online agent to send it this comment." />
+          <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />
           {fetcher.data?.intent === "comment" && fetcher.data.error && <Banner variant="error" description={fetcher.data.error} />}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="submit" name="toggle" value="1" variant="secondary" icon={<StatusIcon status={status === "open" ? "closed" : "open"} size={16} />} loading={busy && fetcher.formData?.get("toggle") === "1"}>
@@ -431,7 +514,9 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
 }
 
 export default function TaskPage({ loaderData }: Route.ComponentProps) {
-  const { task, timeline, choices, now: current } = loaderData;
+  const { task, timeline, choices, agents, mentions, now: current } = loaderData;
+  const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment);
+  const working = agents.filter((agent) => agent.task?.number === task.number);
 
   return (
     <>
@@ -460,6 +545,9 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
             canEdit
             canDelete={false}
             emptyText="No description provided."
+            agents={agents}
+            mentions={mentionsOf(null)}
+            canAssign={task.status === "open"}
           />
           {timeline.map((event) =>
             event.kind === "task.opened" ? null : event.kind === "task.commented" ? (
@@ -476,12 +564,14 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
                 commentId={event.id}
                 canEdit={event.can?.edit ?? false}
                 canDelete={event.can?.delete ?? false}
+                agents={agents}
+                mentions={mentionsOf(event.id)}
               />
             ) : (
               <EventRow key={event.id} event={event} now={current} />
             ),
           )}
-          <Composer status={task.status} />
+          <Composer status={task.status} agents={agents} />
         </div>
         <aside className="flex flex-col gap-4">
           <SidebarSection title="Assignee" action={<SinglePicker intent="assignee" field="assignee" label="Assign to" options={choices.people} current={task.assignee?.id ?? null} empty="Unassigned" />}>
@@ -491,6 +581,17 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
               </span>
             ) : (
               <span className="text-sm text-kumo-subtle">No one assigned</span>
+            )}
+          </SidebarSection>
+          <SidebarSection title="Agents">
+            {working.length ? (
+              working.map((agent) => (
+                <span key={agent.session} className="flex items-center gap-2 text-sm">
+                  <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden /> {agentLabel(agent)}
+                </span>
+              ))
+            ) : (
+              <span className="text-sm text-kumo-subtle">No agent is working on this. Mention one and assign the task.</span>
             )}
           </SidebarSection>
           <LabelsSection repo={task.repo} all={choices.labels} current={task.labels} />

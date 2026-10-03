@@ -19,6 +19,16 @@ export type Delivery =
       readonly by: { readonly session: string | null; readonly actor: string };
     }
   | { readonly type: "instruction"; readonly id: string; readonly body: string; readonly by: { readonly person: string } }
+  | {
+      readonly type: "mention";
+      readonly id: string;
+      readonly task: number;
+      readonly title: string;
+      readonly body: string;
+      /** True when the mention also handed the agent the task. */
+      readonly assigned: boolean;
+      readonly by: { readonly person: string };
+    }
   | { readonly type: "problem"; readonly id: string; readonly commit: string; readonly message: string }
   | { readonly type: "stop"; readonly id: string; readonly reason: string };
 
@@ -59,6 +69,10 @@ export function describeDelivery(delivery: Delivery): string {
       return `Your commit ${short(delivery.commit)} has an invalid decision record, so it was not indexed: ${delivery.message} Fix it with a follow-up commit that carries a corrected record.`;
     case "instruction":
       return `Instruction from ${delivery.by.person}: ${delivery.body}`;
+    case "mention":
+      return delivery.assigned
+        ? `${delivery.by.person} assigned you task #${delivery.task} "${delivery.title}" and wrote: "${delivery.body}" You now hold the task. Call refs_take with task ${delivery.task} to get push access, then do the whole task: implement it, commit with decision records, push to tasks/${delivery.task}, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
+        : `${delivery.by.person} mentioned you on task #${delivery.task} "${delivery.title}": "${delivery.body}" Answer with refs_reply (mention ${delivery.id}).`;
     case "stop":
       return `Your refs session was stopped: ${delivery.reason} Commit your work locally, do not push, and stop.`;
   }

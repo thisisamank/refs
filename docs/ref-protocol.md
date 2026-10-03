@@ -27,12 +27,12 @@ Agents connect through the origin's hosted MCP server at `https://<origin>/mcp`,
 | OAuth access token | The agent client (Claude Code, Codex), in its keychain | Call the MCP server as the human who approved it. Refreshed with a refresh token. |
 | Session token (`refs_agent_…`) | One agent session, in the clone's git config | Read every branch of the repository, and push only the current task's `tasks/<number>`. Nothing while idle. |
 
-The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one task at a time, for at most 12 hours. `refs_connect` mints a session and returns its token as a `git config` command for the agent to run. The token never leaves the session's scope. It does pass through the agent's context, because only the agent can configure its local git. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
+The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one task at a time, for at most 12 hours. `refs_take` returns the session's token as a `git config` command for the agent to run, rotating it on every take, so an idle agent leaves the clone on the human's own credentials. The token never leaves the session's scope. It does pass through the agent's context, because only the agent can configure its local git. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
 
 ## Session lifecycle
 
 1. **Online.** `refs_connect { repo }` mints a session on the repository, bound to this MCP connection (`Mcp-Session-Id`), and records `session.started`. The session is **idle**. Humans see it on the repository page and can instruct or stop it. Calling `refs_connect` again ends the previous session on the connection.
-2. **Take a task.** `refs_take { task }` records `session.tasked`. The session may now push `tasks/<number>`. The first agent on a task creates the branch with its first push.
+2. **Take a task.** `refs_take { task }` records `session.tasked` and returns a fresh git token. The session may now push `tasks/<number>`. A human can also hand an agent the task by assigning it in a mention. The first agent on a task creates the branch with its first push.
 3. **Work.** The agent commits to `tasks/<number>`, pulls when told about other pushes, and pushes.
 4. **Release.** `refs_release` records `session.tasked` with a null task. The session is idle again and stays online. It can take another task later, which is also the hook for invoking agents from the web UI.
 5. **End.** The session ends on a human `stop`, on token expiry, when the agent calls `refs_end`, when the client sends `DELETE /mcp`, or when the human disconnects the client. The token stops working immediately.
@@ -61,14 +61,16 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 
 | Tool | Effect |
 | --- | --- |
-| `refs_connect { repo }` | Come online, idle. Returns the `git config` and `git clone` commands, and the working rules. |
-| `refs_take { task }` / `refs_release` | Take or release a task |
+| `refs_connect { repo }` | Come online, idle. Returns a `git clone` command for agents without a clone, and the working rules. |
+| `refs_take { task }` | Take a task. Rotates the session's git token and returns the `git config` command that makes the clone push as the session. |
+| `refs_release` | Release the task. Returns the command that gives git back the human's credentials. |
+| `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, on the task a mention came from or on the task it holds. |
 | `refs_events { event? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. |
 | `refs_status` | Online state, repository and task |
 | `refs_decision_id` | A new `DEC-` id |
 | `refs_end { outcome?, reason? }` | Go offline |
 
-Every session event (`session.started`, `session.tasked`, `session.instructed`, `session.problem` and `session.ended`) is recorded on the repository's stream.
+Every session event (`session.started`, `session.tasked`, `session.instructed`, `agent.mentioned`, `session.problem` and `session.ended`) is recorded on the repository's stream.
 
 ## Branch and push rules
 
@@ -137,6 +139,15 @@ Derived by the origin, and never written by the agent:
 - **actor**: the session that pushed it, from the token.
 - **status**: `active`, or `superseded` once any later record lists it in `supersedes`.
 
+## Mentions
+
+Anywhere a human writes on a task (its description and its comments), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.
+
+- Saving the text records `agent.mentioned` for every newly mentioned live session. Edits deliver only mentions they add.
+- **Assign** also hands the session the task: the origin records `session.tasked` for it, and the mention arrives marked as an assignment. The agent calls `refs_take` for push access, does the work, reports with `refs_reply` and releases the task.
+- Agents answer with `refs_reply`. The comment is attributed to the agent acting for its human, and only a moderator can remove it. Agents mention each other the same way, and every message still goes through the origin.
+- Under each mention the page shows whether the agent has picked it up: *delivered*, *waiting* (it sees the mention at its next prompt or tool call), or *offline*.
+
 ## Delivery
 
 A hosted MCP server cannot push into a running agent, so delivery is pulled. Each session keeps a cursor (`delivered_through`) into the repository's event stream, and `refs_events` hands over everything after it, at least once:
@@ -146,6 +157,7 @@ A hosted MCP server cannot push into a running agent, so delivery is pulled. Eac
 | A push to `tasks/<n>` (`repo.pushed`) | Every other session currently on task `n`. Idle sessions get none. |
 | `problem` (`session.problem`) | The session whose commit carried the invalid record |
 | `instruction` (`session.instructed`) | The session it addresses, idle or not |
+| `mention` (`agent.mentioned`) | The session it names, idle or not |
 | `stop` (`session.ended`) | The session it addresses, idle or not |
 
 In Claude Code, `mcp_tool` hooks call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. A `SessionStart` command hook reads the clone's `origin` and tells the agent to call `refs_connect`. Clients without hooks, such as Codex, call `refs_events` before every push.

@@ -20,6 +20,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
 import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
+import { decorateMentions, mentionStates, mentionStatements } from "./mentions.ts";
 import { recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
 import { resolveActor } from "./identity.ts";
@@ -470,25 +471,42 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
   const extras = await tasks.taskExtras(db, record.id);
 
   const commentAuthor = (item: TimelineItem) => item.by.onBehalfOf?.id ?? item.by.actor.id;
+  const detail = tasks.toDetail(record, extras.labels, extras.comments);
+  const deliver = async (statements: Promise<D1PreparedStatement[]>) => {
+    const pending = await statements;
+    if (pending.length) await db.batch(pending);
+  };
 
   return {
-    detail: tasks.toDetail(record, extras.labels, extras.comments),
+    detail: detail.bodyHtml ? { ...detail, bodyHtml: await decorateMentions(db, detail.bodyHtml) } : detail,
 
     async timeline() {
       const moderator = policy.canModerateComments();
-      return (await readStream(db, taskStream(record.id))).map((event) =>
-        event.kind === "task.commented" ? { ...event, can: { edit: commentAuthor(event) === person.id, delete: moderator || commentAuthor(event) === person.id } } : event,
+      const events = await readStream(db, taskStream(record.id));
+      return Promise.all(
+        events.map(async (event) =>
+          event.kind === "task.commented"
+            ? {
+                ...event,
+                data: { ...event.data, html: await decorateMentions(db, event.data.html) },
+                can: { edit: event.by.actor.kind === "human" && event.by.actor.id === person.id, delete: moderator || commentAuthor(event) === person.id },
+              }
+            : event,
+        ),
       );
     },
 
-    async comment(body, then) {
+    async comment(body, then, assign) {
       const text = body.trim();
       if (!text) return invalid("Write a comment first.", "body");
       const bodyProblem = tasks.bodyError(text, "Comment");
       if (bodyProblem) return invalid(bodyProblem, "body");
-      await tasks.addComment(db, actor, record, text, then);
+      const comment = await tasks.addComment(db, actor, record, text, then);
+      await deliver(mentionStatements(db, actor, record, text, comment, { assign }));
       return ok();
     },
+
+    mentions: () => mentionStates(db, record),
 
     async setStatus(status: TaskStatus) {
       await tasks.setStatus(db, actor, record, status);
@@ -503,11 +521,12 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       return ok();
     },
 
-    async describe(body) {
+    async describe(body, assign) {
       const text = body.trim();
       const bodyProblem = tasks.bodyError(text);
       if (bodyProblem) return invalid(bodyProblem, "body");
       await tasks.describe(db, record, text);
+      await deliver(mentionStatements(db, actor, record, text, null, { before: record.body, assign }));
       return ok();
     },
 
@@ -538,7 +557,9 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       const text = body.trim();
       const bodyProblem = !text ? "Comments can't be empty." : tasks.bodyError(text, "Comment");
       if (bodyProblem) return invalid(bodyProblem, "body");
+      const before = await db.prepare("SELECT json_extract(data, '$.body') AS body FROM events WHERE id = ? AND stream = ?").bind(Number(comment), taskStream(record.id)).first<string>("body");
       if (!(await tasks.editComment(db, record, Number(comment), person.id, text))) raise("not_found", "No such comment, or it isn't yours.");
+      await deliver(mentionStatements(db, actor, record, text, Number(comment), { before: before ?? "" }));
       return ok();
     },
 

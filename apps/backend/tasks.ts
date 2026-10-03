@@ -155,13 +155,14 @@ function statusChange(db: D1Database, actor: Actor, task: TaskRecord, status: Ta
   ];
 }
 
-export async function addComment(db: D1Database, actor: Actor, task: TaskRecord, body: string, then?: TaskStatus): Promise<void> {
+export async function addComment(db: D1Database, actor: Actor, task: TaskRecord, body: string, then?: TaskStatus): Promise<number> {
   const at = now();
-  await db.batch([
+  const [inserted] = await db.batch([
     recordEvent(db, actor, taskStream(task.id), "task.commented", { body }, at),
     touch(db, task.id, at),
     ...(then && then !== task.status ? statusChange(db, actor, task, then, at) : []),
   ]);
+  return inserted.meta.last_row_id;
 }
 
 export async function setStatus(db: D1Database, actor: Actor, task: TaskRecord, status: TaskStatus): Promise<void> {
@@ -223,7 +224,7 @@ export async function setLabels(db: D1Database, actor: Actor, task: TaskRecord, 
 
 export async function editComment(db: D1Database, task: TaskRecord, commentId: number, authorId: string, body: string): Promise<boolean> {
   const result = await db
-    .prepare("UPDATE events SET data = ?, edited_at = ? WHERE id = ? AND stream = ? AND kind = 'task.commented' AND coalesce(on_behalf_of, actor_id) = ?")
+    .prepare("UPDATE events SET data = ?, edited_at = ? WHERE id = ? AND stream = ? AND kind = 'task.commented' AND actor_kind = 'human' AND actor_id = ?")
     .bind(JSON.stringify({ body }), now(), commentId, taskStream(task.id), authorId)
     .run();
   return result.meta.changes > 0;

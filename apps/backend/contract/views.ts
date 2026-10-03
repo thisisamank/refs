@@ -112,6 +112,13 @@ export interface AgentConsentView {
   readonly handle: string;
 }
 
+/** Whether an agent mentioned on a task has picked up the mention. `comment` is null for the task description. */
+export interface MentionState {
+  readonly comment: Id | null;
+  readonly agent: string;
+  readonly state: "delivered" | "waiting" | "offline";
+}
+
 /** An agent client the human has authorized over OAuth. */
 export interface AgentGrant {
   readonly id: Id;

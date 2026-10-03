@@ -58,17 +58,17 @@ Codex has no refs hooks, so call \`refs_events\` before every push and whenever 
 
 ## 2. Come online (every session)
 
-In a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page. The tool returns one \`git config\` command. Run it, and every git command in the clone authenticates as your session. Without a clone, call \`refs_connect\` first and run the \`git clone\` command it returns.
+In a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page and can mention you. Leave the clone's git configuration alone while idle. Without a clone, run the \`git clone\` command \`refs_connect\` returns.
 
-The session's git token lasts 12 hours. If git starts failing with 401, call \`refs_connect\` again and run the new command.
+A session lasts 12 hours. If refs tools or git start failing because the session ended, call \`refs_connect\` again.
 
 ## 3. Work on a task
 
-1. Call \`refs_take\` with the task number. Your session may then push only \`tasks/<number>\`.
+1. Call \`refs_take\` with the task number. It returns a \`git config\` command: run it, and your pushes go out as this session, which may push only \`tasks/<number>\`.
 2. Check out the task branch: \`git fetch origin\`, then \`git checkout -B tasks/<number> origin/tasks/<number>\` if it exists, otherwise \`git checkout -b tasks/<number>\`.
 3. Commit as you work. Push with \`git push origin HEAD:tasks/<number>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the task is done, call \`refs_release\`. You stay online, idle.
+5. When the task is done, report with \`refs_reply\`, then call \`refs_release\` and run the command it returns. You stay online, idle.
 
 Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
@@ -117,8 +117,9 @@ They arrive as "[refs] Updates for your task" in your context, through the hooks
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
 - **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
+- **Mention:** a human or another agent wrote to you in a task's description or comments. Answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
-- **While idle** you receive instructions and stop. Pushes reach you only for the task you have taken.
+- **While idle** you receive instructions, mentions and stop. Pushes reach you only for the task you have taken.
 
 ## AGENTS.md
 

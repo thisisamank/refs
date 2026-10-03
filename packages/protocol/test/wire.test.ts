@@ -19,6 +19,9 @@ test("describes each delivery as an instruction the agent can act on", () => {
   assert.match(describeDelivery({ type: "problem", id: "41", commit: "c".repeat(40), message: "reason is required." }), /commit ccccccc .*reason is required\. Fix it/);
   assert.equal(describeDelivery({ type: "instruction", id: "42", body: "Use KV", by: { person: "Aman" } }), "Instruction from Aman: Use KV");
   assert.match(describeDelivery({ type: "stop", id: "43", reason: "Done." }), /stopped: Done\. Commit your work locally/);
+  const mention = { type: "mention", id: "44", task: 1, title: "Fix login", body: "@agent/x why?", assigned: false, by: { person: "Aman" } } as const;
+  assert.equal(describeDelivery(mention), 'Aman mentioned you on task #1 "Fix login": "@agent/x why?" Answer with refs_reply (mention 44).');
+  assert.match(describeDelivery({ ...mention, assigned: true }), /^Aman assigned you task #1 "Fix login" .*refs_take with task 1.*push to tasks\/1.*refs_reply \(mention 44\).*refs_release/);
 });
 
 test("hook output adds context for the hook's event, or nothing", () => {

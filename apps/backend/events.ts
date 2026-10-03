@@ -13,6 +13,7 @@ interface EventRow {
   actor_kind: "human" | "agent";
   actor_id: string;
   actor_name: string | null;
+  agent_runtime: string | null;
   on_behalf_of: string | null;
   behalf_name: string | null;
   session_id: string | null;
@@ -41,7 +42,7 @@ export function recordEvent<K extends EventKind>(db: D1Database, actor: Actor, s
 
 function attribution(row: EventRow): Attribution {
   const actor: Attribution["actor"] =
-    row.actor_kind === "agent" ? { kind: "agent", id: row.actor_id, name: row.actor_name ?? row.actor_id, runtime: "unknown" } : { kind: "human", id: row.actor_id, name: row.actor_name ?? "Former member" };
+    row.actor_kind === "agent" ? { kind: "agent", id: row.actor_id, name: row.agent_runtime ?? "agent", runtime: row.agent_runtime ?? "unknown" } : { kind: "human", id: row.actor_id, name: row.actor_name ?? "Former member" };
   return {
     actor,
     ...(row.on_behalf_of ? { onBehalfOf: { id: row.on_behalf_of, name: row.behalf_name ?? "Former member" } } : {}),
@@ -58,7 +59,7 @@ function toEvent(row: EventRow): RefsEvent {
 export async function readStream(db: D1Database, stream: Stream): Promise<RefsEvent[]> {
   const { results } = await db
     .prepare(
-      "SELECT e.*, a.name AS actor_name, b.name AS behalf_name FROM events e LEFT JOIN users a ON a.id = e.actor_id LEFT JOIN users b ON b.id = e.on_behalf_of WHERE e.stream = ? ORDER BY e.id",
+      "SELECT e.*, a.name AS actor_name, g.runtime AS agent_runtime, b.name AS behalf_name FROM events e LEFT JOIN users a ON a.id = e.actor_id LEFT JOIN agent_sessions g ON g.id = e.actor_id AND e.actor_kind = 'agent' LEFT JOIN users b ON b.id = e.on_behalf_of WHERE e.stream = ? ORDER BY e.id",
     )
     .bind(stream)
     .all<EventRow>();

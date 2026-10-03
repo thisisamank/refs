@@ -122,6 +122,13 @@ export async function createAgentSession(db: D1Database, input: { userId: string
   return { id, token, expiresAt, insert };
 }
 
+/** Replaces a session's git token, so only the newest copy works. */
+export async function rotateAgentToken(db: D1Database, sessionId: string): Promise<string> {
+  const token = `${AGENT_TOKEN_PREFIX}${randomToken(20)}`;
+  await db.prepare("UPDATE agent_sessions SET token_hash = ? WHERE id = ? AND ended_at IS NULL").bind(await sha256(token), sessionId).run();
+  return token;
+}
+
 export async function agentSession(db: D1Database, token: string): Promise<AgentSessionRow | null> {
   return db
     .prepare(

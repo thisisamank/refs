@@ -15,6 +15,7 @@ import type {
   LastChanges,
   Location,
   Member,
+  MentionState,
   OnlineAgent,
   Org,
   RawFile,
@@ -182,11 +183,17 @@ export interface RepoSettings {
 export interface Task {
   readonly detail: TaskDetail;
   timeline(): Promise<TimelineItem[]>;
-  /** Adds a comment. With `then`, also closes or reopens the task in the same change. */
-  comment(body: string, then?: TaskStatus): Promise<Outcome>;
+  /**
+   * Adds a comment. With `then`, also closes or reopens the task in the same change. Every live agent
+   * session it mentions (`@agent/<session>`) receives it; with `assign`, they also take the task.
+   */
+  comment(body: string, then?: TaskStatus, assign?: boolean): Promise<Outcome>;
   setStatus(status: TaskStatus): Promise<Outcome>;
   rename(title: string): Promise<Outcome>;
-  describe(body: string): Promise<Outcome>;
+  /** Agents newly mentioned in the description receive it, as with `comment`. */
+  describe(body: string, assign?: boolean): Promise<Outcome>;
+  /** Delivery state of every agent mention on this task. */
+  mentions(): Promise<MentionState[]>;
   assign(person: Id | null): Promise<Outcome>;
   /** Moves the task to another repository, where it takes the next number. Its old address keeps resolving to it. */
   transfer(repo: string): Promise<Outcome<{ readonly repo: string; readonly number: number }>>;

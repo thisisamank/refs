@@ -37,9 +37,19 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_events",
-    description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions from humans, and stop. Call it before every push if your client has no refs hooks.",
+    description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
     inputSchema: { type: "object", properties: { event: { type: "string", description: "Set only by a Claude Code hook: the hook event to answer for" } } },
     run: (sessions, args) => sessions.events(typeof args.event === "string" && args.event ? args.event : undefined),
+  },
+  {
+    name: "refs_reply",
+    description: "Post a comment on a task as yourself, acting for your human. Answer a mention by its id, or comment on the task you hold. Mention others with @agent/<session>.",
+    inputSchema: {
+      type: "object",
+      properties: { mention: { type: "integer", description: "The mention you are answering" }, task: { type: "integer", description: "The task you hold, when not answering a mention" }, body: { type: "string", description: "Markdown" } },
+      required: ["body"],
+    },
+    run: (sessions, args) => sessions.reply(args.mention, args.task, args.body),
   },
   {
     name: "refs_status",
