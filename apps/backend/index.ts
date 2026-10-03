@@ -339,17 +339,18 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       const at = now();
       const { results } = await db
         .prepare(
-          `SELECT s.id, s.runtime, s.created_at, u.id AS person_id, u.name AS person_name, t.number, t.title FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
-           WHERE s.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.created_at`,
+          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, u.id AS person_id, u.name AS person_name, t.number, t.title FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
+           WHERE s.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.last_seen_at DESC`,
         )
         .bind(record.id, at, at - AGENT_ONLINE_SECONDS)
-        .all<{ id: string; runtime: string; created_at: number; person_id: string; person_name: string; number: number | null; title: string | null }>();
+        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; person_id: string; person_name: string; number: number | null; title: string | null }>();
       return results.map((row) => ({
         session: row.id,
         runtime: row.runtime,
         onBehalfOf: { id: row.person_id, name: row.person_name },
         task: row.number !== null && policy.canOpenTask(record.name, row.number) ? { number: row.number, title: row.title! } : null,
         since: row.created_at,
+        lastSeen: row.last_seen_at,
       }));
     },
 

@@ -133,6 +133,7 @@ export interface OnlineAgent {
   readonly onBehalfOf: PersonRef;
   readonly task: { readonly number: number; readonly title: string } | null;
   readonly since: Timestamp;
+  readonly lastSeen: Timestamp;
 }
 
 export interface PersonRef {

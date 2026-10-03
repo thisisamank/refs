@@ -11,8 +11,8 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 }
 
 export function claudeHooks(origin: string): object {
-  const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}" } }];
-  const connect = `u=$(git config --get remote.origin.url 2>/dev/null); case "$u" in ${origin}/*) echo "[refs] This clone belongs to ${origin}. Call refs_connect with repo \\"$(basename "$u" .git)\\" before anything else.";; esac`;
+  const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}", client_session: "${session_id}" } }];
+  const connect = `u=$(git config --get remote.origin.url 2>/dev/null); case "$u" in ${origin}/*) s=$(sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p'); echo "[refs] This clone belongs to ${origin}. Call refs_connect with repo \\"$(basename "$u" .git)\\" and client_session \\"$s\\" before anything else.";; esac`;
   return {
     hooks: {
       SessionStart: [{ hooks: [{ type: "command", command: connect }] }],

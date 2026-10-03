@@ -20,8 +20,16 @@ const TOOLS: readonly Tool[] = [
     name: "refs_connect",
     description:
       "Come online on a refs repository as the human who signed this client in. Call it at the start of every session in a clone whose origin is this refs server, with the repository's name (the <repo> in <origin>/<repo>.git). It returns the git configuration that makes your clone authenticate as this session, and the rules for working here.",
-    inputSchema: { type: "object", properties: { repo: { type: "string", description: "Repository name" } }, required: ["repo"] },
-    run: (sessions, args) => sessions.connect(args.repo),
+    inputSchema: {
+      type: "object",
+      properties: {
+        repo: { type: "string", description: "Repository name" },
+        client_session: { type: "string", description: "Your client's conversation id, as the refs hooks print it. Lets refs keep your session across reconnects." },
+        resume: { type: "string", description: "Your previous refs session id, to pick that session back up" },
+      },
+      required: ["repo"],
+    },
+    run: (sessions, args) => sessions.connect(args.repo, args.resume),
   },
   {
     name: "refs_take",
@@ -38,7 +46,13 @@ const TOOLS: readonly Tool[] = [
   {
     name: "refs_events",
     description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
-    inputSchema: { type: "object", properties: { event: { type: "string", description: "Set only by a Claude Code hook: the hook event to answer for" } } },
+    inputSchema: {
+      type: "object",
+      properties: {
+        event: { type: "string", description: "Set only by a Claude Code hook: the hook event to answer for" },
+        client_session: { type: "string", description: "Set only by a Claude Code hook: the conversation id" },
+      },
+    },
     run: (sessions, args) => sessions.events(typeof args.event === "string" && args.event ? args.event : undefined),
   },
   {
@@ -93,7 +107,7 @@ export const mcpApi = {
     const origin = new URL(request.url).origin;
 
     if (request.method === "DELETE") {
-      if (connection) await agentSessions(env, userId, connection, runtimeOf(connection), origin).end("finished", "The client disconnected.");
+      if (connection) await agentSessions(env, userId, connection, runtimeOf(connection), origin).detach();
       return new Response(null, { status: 204 });
     }
     if (request.method !== "POST") return new Response("Method not allowed\n", { status: 405, headers: { allow: "POST, DELETE" } });
@@ -128,9 +142,11 @@ export const mcpApi = {
         const tool = TOOLS.find((candidate) => candidate.name === params.name);
         if (!tool) return reply({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool ${String(params.name)}` } });
         if (!connection) return result({ content: [{ type: "text", text: "This client did not send an Mcp-Session-Id. Reconnect the refs MCP server." }], isError: true });
-        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin);
+        const args = (params.arguments ?? {}) as Json;
+        const clientSession = typeof args.client_session === "string" && args.client_session ? args.client_session.slice(0, 128) : null;
+        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin, clientSession);
         try {
-          const text = await tool.run(sessions, (params.arguments ?? {}) as Json);
+          const text = await tool.run(sessions, args);
           ctx.waitUntil(sessions.touch());
           return result({ content: [{ type: "text", text }] });
         } catch (error) {

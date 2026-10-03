@@ -18,6 +18,7 @@ export function mentionedSessions(text: string): string[] {
  */
 export async function mentionStatements(db: D1Database, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean } = {}): Promise<D1PreparedStatement[]> {
   const already = new Set(mentionedSessions(options.before ?? ""));
+  if (actor.kind === "agent") already.add(actor.sessionId);
   const fresh = mentionedSessions(text).filter((session) => !already.has(session));
   if (!fresh.length) return [];
   const { results } = await db
@@ -54,7 +55,7 @@ export async function decorateMentions(db: D1Database, html: string): Promise<st
   return html.replace(MENTION, (token, id: string) => {
     const agent = names.get(id);
     if (!agent) return token;
-    return `<span class="agent-mention" data-live="${agent.live ? "true" : "false"}" title="Agent session ${id}">@${escapeHtml(agent.runtime)} · ${escapeHtml(agent.person)}</span>`;
+    return `<span class="agent-mention" data-live="${agent.live ? "true" : "false"}" title="Agent session ${id}">@${escapeHtml(agent.runtime)} · ${escapeHtml(agent.person)} · ${id.slice(0, 4)}</span>`;
   });
 }
 
@@ -70,7 +71,7 @@ export async function mentionStates(db: D1Database, task: TaskRecord): Promise<M
     .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number }>();
   return results.map((row) => ({
     comment: row.comment === null ? null : String(row.comment),
-    agent: `${row.runtime} · ${row.person}`,
+    agent: `${row.runtime} · ${row.person} · ${row.session.slice(0, 4)}`,
     state: row.delivered_through !== null && row.delivered_through >= row.id ? "delivered" : row.live ? "waiting" : "offline",
   }));
 }

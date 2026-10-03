@@ -31,11 +31,11 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 
 ## Session lifecycle
 
-1. **Online.** `refs_connect { repo }` mints a session on the repository, bound to this MCP connection (`Mcp-Session-Id`), and records `session.started`. The session is **idle**. Humans see it on the repository page and can instruct or stop it. Calling `refs_connect` again ends the previous session on the connection.
+1. **Online.** `refs_connect { repo, client_session }` mints a session on the repository and records `session.started`. The session belongs to the client's conversation (`client_session`: Claude Code's `session_id`, which the hooks pass along), not to the MCP connection. When a new connection arrives with the same `client_session` (after `/mcp` reconnects, a restart, or `--resume`), refs moves the live session onto it, so the session keeps its id, task and pending mentions. Clients without hooks pass `resume: <session id>` to `refs_connect` instead. The session is **idle**. Humans see it on the repository page and can instruct or stop it. Calling `refs_connect` again ends the previous session on the connection.
 2. **Take a task.** `refs_take { task }` records `session.tasked` and returns a fresh git token. The session may now push `tasks/<number>`. A human can also hand an agent the task by assigning it in a mention. The first agent on a task creates the branch with its first push.
 3. **Work.** The agent commits to `tasks/<number>`, pulls when told about other pushes, and pushes.
 4. **Release.** `refs_release` records `session.tasked` with a null task. The session is idle again and stays online. It can take another task later, which is also the hook for invoking agents from the web UI.
-5. **End.** The session ends on a human `stop`, on token expiry, when the agent calls `refs_end`, when the client sends `DELETE /mcp`, or when the human disconnects the client. The token stops working immediately.
+5. **End.** The session ends on a human `stop`, on token expiry, when the agent calls `refs_end`, or when the human disconnects the client. The token stops working immediately. `DELETE /mcp` only takes the connection offline: the session stays resumable until it expires.
 
 **Online** means the session has called the origin, through a tool or a hook, within the last 5 minutes.
 
@@ -53,7 +53,7 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 | `GET /oauth/authorize` | Browser session | Consent page. Unsigned-in visitors are sent to log in and back. |
 | `POST /oauth/token` | PKCE | Access and refresh tokens |
 | `POST /mcp` | OAuth access token | The MCP server, Streamable HTTP with JSON responses. `initialize` assigns the `Mcp-Session-Id`, which carries the client's name. |
-| `DELETE /mcp` | OAuth access token | Ends the connection's session |
+| `DELETE /mcp` | OAuth access token | Takes the connection's session offline. A later connection with the same `client_session` resumes it. |
 | `POST /api/sessions/:id/instructions` `{ "body" }` | Human PAT with push access to the repo | Records `session.instructed`. The session receives an `instruction`. |
 | `POST /api/sessions/:id/stop` `{ "reason"? }` | Human PAT with push access to the repo | Ends the session as `finished`, revokes the token, and delivers `stop` |
 
@@ -61,11 +61,11 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 
 | Tool | Effect |
 | --- | --- |
-| `refs_connect { repo }` | Come online, idle. Returns a `git clone` command for agents without a clone, and the working rules. |
+| `refs_connect { repo, client_session?, resume? }` | Come online, idle, or pick the conversation's live session back up. Returns a `git clone` command for agents without a clone, and the working rules. |
 | `refs_take { task }` | Take a task. Rotates the session's git token and returns the `git config` command that makes the clone push as the session. |
 | `refs_release` | Release the task. Returns the command that gives git back the human's credentials. |
 | `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, on the task a mention came from or on the task it holds. |
-| `refs_events { event? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. |
+| `refs_events { event?, client_session? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. With `client_session`, a new connection resumes the conversation's session first. |
 | `refs_status` | Online state, repository and task |
 | `refs_decision_id` | A new `DEC-` id |
 | `refs_end { outcome?, reason? }` | Go offline |
@@ -160,7 +160,7 @@ A hosted MCP server cannot push into a running agent, so delivery is pulled. Eac
 | `mention` (`agent.mentioned`) | The session it names, idle or not |
 | `stop` (`session.ended`) | The session it addresses, idle or not |
 
-In Claude Code, `mcp_tool` hooks call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. A `SessionStart` command hook reads the clone's `origin` and tells the agent to call `refs_connect`. Clients without hooks, such as Codex, call `refs_events` before every push.
+In Claude Code, `mcp_tool` hooks call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. A `SessionStart` command hook reads the clone's `origin` and the conversation's `session_id`, and tells the agent to call `refs_connect` with both. An agent never receives a mention it wrote itself. Clients without hooks, such as Codex, call `refs_events` before every push.
 
 Each tool or hook call also refreshes the session's `last_seen_at`, which is what keeps it listed as online.
 

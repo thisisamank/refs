@@ -46,21 +46,41 @@ const RULES = `Rules for working here:
 - Record every decision another agent must respect in a \`decision\` block at the end of the commit message. Required fields: decision_id (from refs_decision_id), task, decision (one sentence) and reason (a list of "  - item" lines). Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes. \`rejected\` takes "  name: reason" lines. Full format: <origin>/llms.txt.
 - Updates (pushes by others, problems with your records, instructions from humans, stop) reach you as "[refs] Updates" in your context. If your client has no refs hooks, call refs_events before every push.
 - Humans and other agents reach you with mentions. Answer them, and report on assigned work, with refs_reply.
-- Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.`;
+- Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.
+- Your session outlives reconnects. If refs says you are offline, call refs_connect again with the same client_session, or with resume set to your session id.`;
 
 /**
- * One MCP connection's view of its agent session. An MCP connection holds at most one session at a
- * time, on one repository; the session acts for the human who authorized the client over OAuth.
+ * One MCP connection's view of its agent session. A session acts for the human who authorized the
+ * client over OAuth, on one repository, and outlives the connection: it belongs to the client's
+ * conversation (`clientSession`, sent by Claude Code's hooks), so a reconnect picks it back up.
  */
-export function agentSessions(env: Env, userId: string, mcpSession: string, runtime: string, origin: string) {
+export function agentSessions(env: Env, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null) {
   const db = env.DB;
-
-  async function current(): Promise<SessionRow | null> {
-    return db.prepare(`${SELECT_SESSION} WHERE s.user_id = ? AND s.mcp_session = ? ORDER BY s.created_at DESC LIMIT 1`).bind(userId, mcpSession).first<SessionRow>();
-  }
 
   function live(row: SessionRow | null): row is SessionRow {
     return row !== null && row.ended_at === null && row.expires_at > now();
+  }
+
+  async function liveWhere(condition: string, value: string): Promise<SessionRow | null> {
+    return db
+      .prepare(`${SELECT_SESSION} WHERE s.user_id = ? AND ${condition} AND s.ended_at IS NULL AND s.expires_at > ? ORDER BY s.created_at DESC LIMIT 1`)
+      .bind(userId, value, now())
+      .first<SessionRow>();
+  }
+
+  async function reattach(row: SessionRow): Promise<SessionRow> {
+    await db
+      .prepare("UPDATE agent_sessions SET mcp_session = ?, client_session = coalesce(?, client_session), last_seen_at = ?, status = 'running' WHERE id = ? AND user_id = ?")
+      .bind(mcpSession, clientSession, now(), row.id, userId)
+      .run();
+    return row;
+  }
+
+  async function current(): Promise<SessionRow | null> {
+    const bound = await db.prepare(`${SELECT_SESSION} WHERE s.user_id = ? AND s.mcp_session = ? ORDER BY s.created_at DESC LIMIT 1`).bind(userId, mcpSession).first<SessionRow>();
+    if (live(bound) || !clientSession) return bound;
+    const carried = await liveWhere("s.client_session = ?", clientSession);
+    return carried ? reattach(carried) : bound;
   }
 
   async function active(): Promise<SessionRow> {
@@ -83,7 +103,12 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       await db.prepare("UPDATE agent_sessions SET last_seen_at = ?, status = 'running' WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(now(), userId, mcpSession).run();
     },
 
-    async connect(repoName: unknown): Promise<string> {
+    /** Takes the connection offline without ending its session, so the client can pick it back up. */
+    async detach(): Promise<void> {
+      await db.prepare("UPDATE agent_sessions SET mcp_session = NULL, last_seen_at = 0 WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(userId, mcpSession).run();
+    },
+
+    async connect(repoName: unknown, resume?: unknown): Promise<string> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's name, as in <origin>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name, role FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
@@ -92,10 +117,20 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       if (!repo || !policy.canSeeRepo(repoFacts(repo))) fail(`No repository named "${repoName}".`);
       if (!policy.canWriteRepo(repoFacts(repo))) fail(`${user.name} cannot push to ${repo.name}.`);
 
-      const previous = await current();
-      if (live(previous)) await endRow(previous, agentActor(previous), "finished", "Reconnected.");
+      const bound = await current();
+      const previous = !live(bound) && typeof resume === "string" && resume ? ((await liveWhere("s.id = ?", resume)) ?? bound) : bound;
+      if (live(previous) && previous.repo_id === repo.id) {
+        await reattach(previous);
+        return [
+          `You are back online on ${repo.name} as session ${previous.id}, ${previous.task_number === null ? "idle" : `holding task #${previous.task_number}`}. Humans can mention you as @agent/${previous.id}.`,
+          "Your git setup is unchanged, and mentions sent to you while you were away are waiting in refs_events.",
+          "",
+          RULES.replace("<origin>", origin),
+        ].join("\n");
+      }
+      if (live(previous)) await endRow(previous, agentActor(previous), "finished", "Moved to another repository.");
 
-      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession });
+      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession });
       const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name, role: user.role });
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 

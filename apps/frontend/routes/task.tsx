@@ -121,7 +121,7 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
 }
 
 function agentLabel(agent: OnlineAgent): string {
-  return `${agent.runtime} · ${agent.onBehalfOf.name}`;
+  return `${agent.runtime} · ${agent.onBehalfOf.name} · ${agent.session.slice(0, 4)}`;
 }
 
 function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
@@ -142,7 +142,9 @@ function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly On
           {agents.map((agent) => (
             <DropdownMenu.Item key={agent.session} onClick={() => insert(agent)}>
               {agentLabel(agent)}
-              <span className="ml-2 text-kumo-subtle">{agent.task ? `#${agent.task.number}` : "idle"}</span>
+              <span className="ml-2 text-kumo-subtle">
+                {agent.task ? `#${agent.task.number}` : "idle"} · active {formatAgo(agent.lastSeen, Math.floor(Date.now() / 1000))}
+              </span>
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>
