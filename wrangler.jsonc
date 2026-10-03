@@ -3,12 +3,17 @@
   "name": "refs",
   "main": "./workers/main.ts",
   "compatibility_date": "2026-10-02",
+  "routes": [{ "pattern": "git.useref.dev", "custom_domain": true }],
   "artifacts": [
     { "binding": "ARTIFACTS", "namespace": "refs", "remote": true }
   ],
   "d1_databases": [
     { "binding": "DB", "database_name": "refs", "migrations_dir": "migrations" }
   ],
+  "durable_objects": {
+    "bindings": [{ "name": "TASK_HUB", "class_name": "TaskHub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TaskHub"] }],
   "ratelimits": [
     { "name": "LOGIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],

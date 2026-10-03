@@ -51,11 +51,17 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
       <div className="flex max-w-4xl flex-col gap-8">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.invite && (
-          <Banner title={`Send this invitation link to ${actionData.invite.email}`} description="It works once, expires in 7 days, and won't be shown again.">
-            <div className="mt-2">
-              <ClipboardText text={actionData.invite.link} size="base" />
-            </div>
-          </Banner>
+          <Banner
+            title={`Send this invitation link to ${actionData.invite.email}`}
+            description={
+              <>
+                It works once, expires in 7 days, and won't be shown again.
+                <span className="mt-2 block">
+                  <ClipboardText text={actionData.invite.link} size="base" />
+                </span>
+              </>
+            }
+          />
         )}
         <LayerCard className="p-5">
           <Form key={actionData?.invite?.link ?? "invite"} method="post" className="flex flex-wrap items-end gap-3">

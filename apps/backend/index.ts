@@ -1,3 +1,4 @@
+export { TaskHub } from "./hub.ts";
 import {
   EMAIL_PATTERN,
   SESSION_TTL_SECONDS,
@@ -18,13 +19,16 @@ import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
 import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
+import { indexAgentPush } from "./decisions.ts";
 import { recordEvent, readStream, repoStream, taskStream } from "./events.ts";
-import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, scopeFor, type Refs as GitRefs } from "./git.ts";
+import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { serveApi, taskHub } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
+import { refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -53,6 +57,7 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
     },
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
+    api: (request) => serveApi(env, ctx, request),
   };
 }
 
@@ -154,10 +159,32 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
 
   const [forwarded, inspected] = request.body.tee();
   const commands = readReceiveCommands(inspected);
+
+  if (actor.kind === "agent") {
+    const received = await commands;
+    const task = actor.grant.tasks === "all" ? null : actor.grant.tasks[0];
+    const reasons = new Map<string, string>();
+    for (const update of received.updates) {
+      const reason = task ? refProblem(task.number, update) : "this session has no task.";
+      if (reason) reasons.set(update.ref, reason);
+    }
+    if (reasons.size) {
+      ctx.waitUntil(forwarded.cancel());
+      return rejectPush(received, reasons);
+    }
+  }
+
   const response = await proxyGit(new Request(request, { body: forwarded }), env.ARTIFACTS, record!.artifacts_name, route);
   if (response.ok) {
     ctx.waitUntil(
-      commands.then((updates) => (updates.length ? recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run() : undefined)).catch((error) => console.error("push event failed", error)),
+      commands
+        .then(async ({ updates }) => {
+          if (!updates.length) return;
+          await recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run();
+          if (actor.kind === "agent") await indexAgentPush(env, actor, record!, updates);
+          await notifyTaskHubs(env, record!.id, updates);
+        })
+        .catch((error) => console.error("push event failed", error)),
     );
   }
   return response;
@@ -633,3 +660,11 @@ function openMembers(deps: Deps, policy: Policy): Members {
   };
 }
 
+
+/** Wakes the hub of every task whose branch the push touched, so connected sessions receive it. */
+async function notifyTaskHubs(env: Env, repoId: string, updates: readonly { ref: string }[]): Promise<void> {
+  const numbers = updates.map((update) => update.ref.match(/^refs\/heads\/tasks\/(\d+)$/)?.[1]).filter((number) => number !== undefined);
+  if (!numbers.length) return;
+  const { results } = await env.DB.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number IN (SELECT value FROM json_each(?))").bind(repoId, JSON.stringify(numbers.map(Number))).all<{ id: number }>();
+  await Promise.all(results.map((task) => taskHub(env, task.id).notify()));
+}

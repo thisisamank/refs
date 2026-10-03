@@ -110,19 +110,25 @@ export interface RefUpdate {
 
 const ZERO_ID = "0".repeat(40);
 
+export interface ReceiveCommands {
+  updates: RefUpdate[];
+  capabilities: string[];
+}
+
 /** Parses the command list at the start of a receive-pack request. Returns null until the flush packet has been seen. */
-export function parseReceiveCommands(bytes: Uint8Array): RefUpdate[] | null {
+export function parseReceiveCommands(bytes: Uint8Array): ReceiveCommands | null {
   const decoder = new TextDecoder();
-  const updates: RefUpdate[] = [];
+  const commands: ReceiveCommands = { updates: [], capabilities: [] };
   for (let offset = 0; offset + 4 <= bytes.length; ) {
     const length = parseInt(decoder.decode(bytes.subarray(offset, offset + 4)), 16);
-    if (Number.isNaN(length)) return updates;
-    if (length === 0) return updates;
+    if (Number.isNaN(length)) return commands;
+    if (length === 0) return commands;
     if (offset + length > bytes.length) return null;
-    const line = decoder.decode(bytes.subarray(offset + 4, offset + length)).split("\0")[0].replace(/\n$/, "");
+    const [command, capabilities] = decoder.decode(bytes.subarray(offset + 4, offset + length)).replace(/\n$/, "").split("\0");
+    if (capabilities !== undefined && !commands.updates.length) commands.capabilities = capabilities.split(" ").filter(Boolean);
     offset += length;
-    const match = line.match(/^([0-9a-f]{40}) ([0-9a-f]{40}) (refs\/\S+)$/);
-    if (match) updates.push({ ref: match[3], from: match[1] === ZERO_ID ? null : match[1], to: match[2] === ZERO_ID ? null : match[2] });
+    const match = command.match(/^([0-9a-f]{40}) ([0-9a-f]{40}) (refs\/\S+)$/);
+    if (match) commands.updates.push({ ref: match[3], from: match[1] === ZERO_ID ? null : match[1], to: match[2] === ZERO_ID ? null : match[2] });
   }
   return null;
 }
@@ -130,7 +136,7 @@ export function parseReceiveCommands(bytes: Uint8Array): RefUpdate[] | null {
 const MAX_COMMAND_BYTES = 64 * 1024;
 
 /** Reads just enough of a receive-pack body to see its ref updates, then releases the stream. */
-export async function readReceiveCommands(body: ReadableStream<Uint8Array>): Promise<RefUpdate[]> {
+export async function readReceiveCommands(body: ReadableStream<Uint8Array>): Promise<ReceiveCommands> {
   const reader = body.getReader();
   let buffered = new Uint8Array(0);
   try {
@@ -141,11 +147,35 @@ export async function readReceiveCommands(body: ReadableStream<Uint8Array>): Pro
       next.set(buffered);
       next.set(value, buffered.length);
       buffered = next;
-      const updates = parseReceiveCommands(buffered);
-      if (updates) return updates;
+      const commands = parseReceiveCommands(buffered);
+      if (commands) return commands;
     }
-    return parseReceiveCommands(buffered) ?? [];
+    return parseReceiveCommands(buffered) ?? { updates: [], capabilities: [] };
   } finally {
     await reader.cancel().catch(() => {});
   }
+}
+
+const encoder = new TextEncoder();
+
+function pktLine(payload: Uint8Array): Uint8Array<ArrayBuffer> {
+  const line = new Uint8Array(payload.length + 4);
+  line.set(encoder.encode((payload.length + 4).toString(16).padStart(4, "0")));
+  line.set(payload, 4);
+  return line;
+}
+
+/**
+ * Answers a receive-pack request without forwarding it: every ref is reported as rejected, with
+ * `reasons` naming why. Git prints each reason next to its ref, so the pusher can act on it.
+ */
+export function rejectPush(commands: ReceiveCommands, reasons: ReadonlyMap<string, string>): Response {
+  const status = [
+    pktLine(encoder.encode("unpack ok\n")),
+    ...commands.updates.map((update) => pktLine(encoder.encode(`ng ${update.ref} ${reasons.get(update.ref) ?? "rejected with the other refs in this push"}\n`))),
+    encoder.encode("0000"),
+  ];
+  const sideband = commands.capabilities.includes("side-band-64k") || commands.capabilities.includes("side-band");
+  const chunks = sideband ? [...status.map((chunk) => pktLine(new Uint8Array([1, ...chunk]))), encoder.encode("0000")] : status;
+  return new Response(new Blob(chunks), { headers: { "content-type": "application/x-git-receive-pack-result", "cache-control": "no-cache" } });
 }

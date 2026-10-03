@@ -1,0 +1,13 @@
+{
+  "name": "@refs/agent",
+  "version": "0.1.0",
+  "description": "Connects a coding agent to a refs origin over the ref protocol: an MCP server that holds the session, and a hook that hands deliveries to the agent.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "refs-agent": "./cli.ts"
+  },
+  "dependencies": {
+    "@refs/protocol": "*"
+  }
+}

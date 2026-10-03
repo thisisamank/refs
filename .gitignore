@@ -4,3 +4,4 @@ node_modules/
 build/
 .react-router/
 *.tsbuildinfo
+public/refs-agent.js

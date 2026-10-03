@@ -37,6 +37,8 @@ export interface Backend {
   gate(): Gate;
   /** Serves a Git smart-HTTP request, or returns null when the request is not a Git URL. */
   git(request: Request): Promise<Response | null>;
+  /** Serves a ref protocol request under `/api/`, or returns null for any other URL. */
+  api(request: Request): Promise<Response | null>;
 }
 
 export interface Session {

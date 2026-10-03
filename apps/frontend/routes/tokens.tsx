@@ -48,11 +48,17 @@ export default function Tokens({ loaderData, actionData }: Route.ComponentProps)
         </p>
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.created && (
-          <Banner title={`Copy your new "${actionData.created.name}" token now`} description="You won't be able to see it again.">
-            <div className="mt-2">
-              <ClipboardText text={actionData.created.token} size="base" />
-            </div>
-          </Banner>
+          <Banner
+            title={`Copy your new "${actionData.created.name}" token now`}
+            description={
+              <>
+                You won't be able to see it again.
+                <span className="mt-2 block">
+                  <ClipboardText text={actionData.created.token} size="base" />
+                </span>
+              </>
+            }
+          />
         )}
         <LayerCard className="p-5">
           <Form key={actionData?.created?.token ?? "form"} method="post" className="flex flex-wrap items-end gap-3">

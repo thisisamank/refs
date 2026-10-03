@@ -1,4 +1,5 @@
-import { SESSION_COOKIE, accessTokenUser, now, sessionUser, type User } from "./auth.ts";
+import { taskBranch } from "@refs/protocol";
+import { AGENT_TOKEN_PREFIX, SESSION_COOKIE, accessTokenUser, agentSession, now, sessionUser, type AgentSessionRow, type User } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 
 export function toPerson(user: User): Person {
@@ -25,11 +26,31 @@ export function bearerSecret(request: Request): string | null {
   }
 }
 
+/** A session token reads its task's repository and writes only the task branch, as its human. */
+export function agentActor(session: AgentSessionRow): Actor {
+  return {
+    kind: "agent",
+    agent: { id: session.id, name: session.runtime, runtime: session.runtime },
+    onBehalfOf: { id: session.user_id, name: session.name, email: session.email, role: session.role },
+    sessionId: session.id,
+    grant: {
+      repos: [{ name: session.repo_name, access: "write", branches: [taskBranch(session.task_number)] }],
+      tasks: [{ repo: session.repo_name, number: session.task_number }],
+      org: "none",
+      expiresAt: session.expires_at,
+    },
+  };
+}
+
 export type Resolved = { actor: Actor; badCredentials: boolean };
 
 /** Session cookies identify browsers; access tokens identify Git clients and API callers. */
 export async function resolveActor(db: D1Database, ctx: ExecutionContext, request: Request): Promise<Resolved> {
   const secret = bearerSecret(request);
+  if (secret?.startsWith(AGENT_TOKEN_PREFIX)) {
+    const session = await agentSession(db, secret);
+    return session ? { actor: agentActor(session), badCredentials: false } : { actor: { kind: "anonymous" }, badCredentials: true };
+  }
   if (secret) {
     const user = await accessTokenUser(db, secret);
     if (!user) return { actor: { kind: "anonymous" }, badCredentials: true };

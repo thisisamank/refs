@@ -1,5 +1,7 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { createBackend } from "@refs/backend";
+
+export { TaskHub } from "@refs/backend";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
@@ -28,6 +30,8 @@ export default {
     const backend = createBackend(env, ctx);
     const git = await backend.git(request);
     if (git) return git;
+    const api = await backend.api(request);
+    if (api) return api;
 
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD") {
