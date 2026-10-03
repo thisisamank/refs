@@ -39,13 +39,17 @@ export class TaskHub extends DurableObject<Env> {
     if (!frame) return ws.close(1008, "Malformed frame");
     const attachment = ws.deserializeAttachment() as Attachment;
 
-    if (frame.type === "ping") return ws.send(encodeFrame({ v: 1, type: "pong", id: frame.id }));
+    if (frame.type === "ping") {
+      ws.send(encodeFrame({ v: 1, type: "pong", id: frame.id }));
+      await this.seen(attachment.session, "last_seen_at = ?");
+      return;
+    }
     if (frame.type !== "hello") return;
 
     const after = frame.after === null ? await this.sessionStart(attachment.session) : Number(frame.after);
     if (!Number.isSafeInteger(after)) return ws.close(1008, "Unknown cursor");
     ws.serializeAttachment({ ...attachment, cursor: after });
-    await this.env.DB.prepare("UPDATE agent_sessions SET status = 'running' WHERE id = ? AND ended_at IS NULL").bind(attachment.session).run();
+    await this.seen(attachment.session, "status = 'running', last_seen_at = ?");
     await this.deliver();
   }
 
@@ -57,6 +61,10 @@ export class TaskHub extends DurableObject<Env> {
 
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws);
+  }
+
+  private async seen(session: string, set: string): Promise<void> {
+    await this.env.DB.prepare(`UPDATE agent_sessions SET ${set} WHERE id = ? AND ended_at IS NULL`).bind(Math.floor(Date.now() / 1000), session).run();
   }
 
   private async sessionStart(session: string): Promise<number> {

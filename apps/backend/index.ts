@@ -28,9 +28,10 @@ import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { serveApi, taskHub } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
-import { refProblem } from "@refs/protocol";
+import { HEARTBEAT_SECONDS, refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
+const AGENT_ONLINE_SECONDS = HEARTBEAT_SECONDS * 3;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
 
 interface Deps {
@@ -331,6 +332,21 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
 
   return {
     summary: repoSummary(record, policy, deps.origin),
+
+    async agents() {
+      if (!policy.canUseTasks()) return [];
+      const at = now();
+      const { results } = await db
+        .prepare(
+          `SELECT s.id, s.runtime, s.created_at, u.id AS person_id, u.name AS person_name, t.number, t.title FROM agent_sessions s JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
+           WHERE t.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.created_at`,
+        )
+        .bind(record.id, at, at - AGENT_ONLINE_SECONDS)
+        .all<{ id: string; runtime: string; created_at: number; person_id: string; person_name: string; number: number; title: string }>();
+      return results
+        .filter((row) => policy.canOpenTask(record.name, row.number))
+        .map((row) => ({ session: row.id, runtime: row.runtime, onBehalfOf: { id: row.person_id, name: row.person_name }, task: { number: row.number, title: row.title }, since: row.created_at }));
+    },
 
     async home() {
       const opened = await handle().catch((error) => {

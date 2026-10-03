@@ -24,7 +24,7 @@ import {
   HourglassIcon,
   TagIcon,
 } from "@phosphor-icons/react";
-import { isCommitHash, repoLink, type CommitSummary, type LastChanges, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
+import { isCommitHash, repoLink, taskLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
 import { formatAgo, formatDate } from "../format";
 import { Link, useNavigate } from "../provider";
 import { Avatar } from "./brand";
@@ -87,7 +87,7 @@ function AboutRow({ icon, children }: { icon: React.ReactNode; children: React.R
   );
 }
 
-export function About({ repo, branches, tags, hasReadme }: { repo: RepoSummary; branches: number; tags: number; hasReadme: boolean }) {
+export function About({ repo, branches, tags, hasReadme, agents }: { repo: RepoSummary; branches: number; tags: number; hasReadme: boolean; agents: readonly OnlineAgent[] }) {
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   return (
     <aside className="flex flex-col gap-4">
@@ -114,7 +114,38 @@ export function About({ repo, branches, tags, hasReadme }: { repo: RepoSummary; 
         <AboutRow icon={<CheckSquareIcon size={16} />}>{plural(repo.openTasks, "open task", "open tasks")}</AboutRow>
         <AboutRow icon={<CalendarIcon size={16} />}>Created {formatDate(repo.createdAt)}</AboutRow>
       </ul>
+      <AgentsOnline repo={repo.name} agents={agents} />
     </aside>
+  );
+}
+
+function AgentsOnline({ repo, agents }: { repo: string; agents: readonly OnlineAgent[] }) {
+  return (
+    <section className="flex flex-col gap-2.5 border-t border-kumo-line pt-4">
+      <h3 className="m-0 text-sm font-semibold">
+        Agents online <span className="font-normal text-kumo-subtle">{agents.length}</span>
+      </h3>
+      {agents.length === 0 ? (
+        <p className="m-0 text-sm text-kumo-subtle">No agents are connected right now.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-3 p-0 text-sm">
+          {agents.map((agent) => (
+            <li key={agent.session} className="flex items-start gap-2.5">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{agent.runtime}</span>
+                <span className="truncate text-kumo-subtle">
+                  for {agent.onBehalfOf.name} ·{" "}
+                  <Link href={taskLink(repo, agent.task.number)} className="text-kumo-link" title={agent.task.title}>
+                    #{agent.task.number} {agent.task.title}
+                  </Link>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
