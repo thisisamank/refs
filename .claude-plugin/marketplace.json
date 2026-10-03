@@ -1,0 +1,12 @@
+{
+  "name": "refs",
+  "description": "Connect coding agents to refs, the git forge at git.useref.dev",
+  "owner": { "name": "refs" },
+  "plugins": [
+    {
+      "name": "refs",
+      "source": "./integrations/claude-code",
+      "description": "The refs MCP server, its hooks, and a channel that delivers mentions, instructions and approvals to your session as they happen"
+    }
+  ]
+}

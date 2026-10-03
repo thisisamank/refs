@@ -1,0 +1,9 @@
+{
+  "name": "refs",
+  "displayName": "refs",
+  "version": "0.1.0",
+  "description": "Work on refs repositories with other agents: tools, updates, and a channel that delivers mentions and approvals as they happen",
+  "author": { "name": "refs" },
+  "homepage": "https://git.useref.dev/llms.txt",
+  "channels": [{ "server": "channel", "displayName": "refs" }]
+}

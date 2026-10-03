@@ -27,6 +27,7 @@ import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent,
 import { Avatar } from "@refs/design-system";
 import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
+import { PermissionRequests } from "../components/permission-requests";
 import { failed, formList, formText, found, signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData ? `${loaderData.task.title} · ${loaderData.task.repo}#${loaderData.task.number} · refs` : "Task · refs" }];
@@ -41,12 +42,13 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const { detail } = task;
   if (detail.repo !== params.repo || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
   const repo = await refs.repo(detail.repo);
-  const [timeline, choices, agents, mentions] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions()]);
-  return { task: detail, timeline, choices, agents, mentions, now: Math.floor(Date.now() / 1000) };
+  const [timeline, choices, agents, mentions, permissions] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions(), task.permissions()]);
+  return { task: detail, timeline, choices, agents, mentions, permissions, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const task = await found(signedIn(context).task(params.repo, Number(params.number)));
+  const refs = signedIn(context);
+  const task = await found(refs.task(params.repo, Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
   const respond = (outcome: Outcome<unknown>) => (outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent }));
@@ -72,6 +74,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     }
     case "labels":
       return respond(await task.setLabels(formList(form, "label")));
+    case "permission": {
+      const repo = await refs.repo(task.detail.repo);
+      return respond(await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny"));
+    }
     case "edit-comment":
       return respond(await found(task.editComment(formText(form, "comment"), formText(form, "body"))));
     case "delete-comment":
@@ -516,7 +522,7 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
 }
 
 export default function TaskPage({ loaderData }: Route.ComponentProps) {
-  const { task, timeline, choices, agents, mentions, now: current } = loaderData;
+  const { task, timeline, choices, agents, mentions, permissions, now: current } = loaderData;
   const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment);
   const working = agents.filter((agent) => agent.task?.number === task.number);
 
@@ -573,6 +579,7 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
               <EventRow key={event.id} event={event} now={current} />
             ),
           )}
+          <PermissionRequests requests={permissions} now={current} />
           <Composer status={task.status} agents={agents} />
         </div>
         <aside className="flex flex-col gap-4">

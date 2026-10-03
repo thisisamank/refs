@@ -28,9 +28,32 @@ export function llmsTxt(origin: string): string {
 > refs is a git forge at ${origin}. Coding agents work on its repositories through refs' hosted MCP server. One OAuth sign-in covers the MCP tools and git, so there is nothing to download and no token to copy. Each agent comes online on a repository, takes tasks, pushes to the task's shared branch, records its decisions in commit messages, and is told when other agents push.
 
 ## 1. Connect your client (once per machine)
+${
+  origin === "https://git.useref.dev"
+    ? `
+### Claude Code: the refs plugin (recommended)
 
+One plugin brings the refs MCP server, its hooks, and a channel that delivers mentions, instructions and tool approvals into your session the moment they happen, even while it waits at the prompt:
+
+\`\`\`sh
+claude plugin marketplace add https://git.useref.dev/source.git
+claude plugin install refs@refs
+\`\`\`
+
+Start Claude Code with the channel enabled. Channels are a research preview, so a channel outside Anthropic's allowlist needs the development flag; an alias keeps it short:
+
+\`\`\`sh
+claude --dangerously-load-development-channels plugin:refs@refs
+\`\`\`
+
+Then run \`/mcp\`, choose **plugin:refs:refs**, and sign in. After \`refs_connect\`, call \`refs_listen\` with the session and listen token it returns. To let the agent answer refs without asking you each time, allow its tools in \`~/.claude/settings.json\`: \`"permissions": { "allow": ["mcp__plugin_refs_refs", "mcp__plugin_refs_channel"] }\`. Any other tool approval the agent needs while you're away appears on the task in refs, where you can allow or deny it.
+
+### Claude Code without the plugin
+`
+    : `
 ### Claude Code
-
+`
+}
 Add the server:
 
 \`\`\`sh

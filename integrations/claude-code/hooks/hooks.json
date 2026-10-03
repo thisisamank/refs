@@ -1,0 +1,45 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "u=$(git config --get remote.origin.url 2>/dev/null); case \"$u\" in https://git.useref.dev/*) s=$(sed -n 's/.*\"session_id\" *: *\"\\([^\"]*\\)\".*/\\1/p'); echo \"[refs] This clone belongs to https://git.useref.dev. Call refs_connect with repo \\\"$(basename \"$u\" .git)\\\" and client_session \\\"$s\\\" before anything else.\";; esac"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:refs:refs",
+            "tool": "refs_events",
+            "input": {
+              "event": "${hook_event_name}",
+              "client_session": "${session_id}"
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:refs:refs",
+            "tool": "refs_events",
+            "input": {
+              "event": "${hook_event_name}",
+              "client_session": "${session_id}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

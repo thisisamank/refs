@@ -3,14 +3,22 @@ import { useRouteLoaderData } from "react-router";
 import { useLastChanges } from "../components/last-changes";
 import { About, Preparing, QuickSetup, RepoTitle, TreeView } from "@refs/design-system";
 import type { loader as repoLoader } from "./repo";
-import { found, refs } from "../lib/session";
+import { PermissionRequests } from "../components/permission-requests";
+import { formText, found, refs, signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `${params.repo} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(refs(context).repo(params.repo));
-  const [home, agents] = await Promise.all([repo.home(), repo.agents()]);
-  return { ...home, agents, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: Math.floor(Date.now() / 1000) };
+  const [home, agents, permissions] = await Promise.all([repo.home(), repo.agents(), repo.permissions()]);
+  return { ...home, agents, permissions, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: Math.floor(Date.now() / 1000) };
+}
+
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const repo = await found(signedIn(context).repo(params.repo));
+  const form = await request.formData();
+  const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
+  return outcome.ok ? { error: null } : { error: outcome.problem.message };
 }
 
 export default function RepoHome({ loaderData }: Route.ComponentProps) {
@@ -31,7 +39,10 @@ export default function RepoHome({ loaderData }: Route.ComponentProps) {
       <RepoTitle repo={summary} signedIn={layout.signedIn} />
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_296px]">
         {main}
-        <About repo={summary} branches={refs?.branches.length ?? 0} tags={refs?.tags.length ?? 0} hasReadme={loaderData.kind === "tree" && loaderData.tree.readme !== null} agents={loaderData.agents} />
+        <div className="flex flex-col gap-6">
+          <About repo={summary} branches={refs?.branches.length ?? 0} tags={refs?.tags.length ?? 0} hasReadme={loaderData.kind === "tree" && loaderData.tree.readme !== null} agents={loaderData.agents} />
+          <PermissionRequests requests={loaderData.permissions} now={loaderData.now} />
+        </div>
       </div>
     </>
   );

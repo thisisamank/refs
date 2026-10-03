@@ -28,7 +28,7 @@ import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
-import { AGENT_ONLINE_SECONDS, serveApi } from "./sessions.ts";
+import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
 import { refProblem } from "@refs/protocol";
 
@@ -334,6 +334,15 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
   return {
     summary: repoSummary(record, policy, deps.origin),
 
+    async permissions() {
+      return policy.person ? pendingPermissions(db, record.id, policy.person.id) : [];
+    },
+
+    async decidePermission(session, requestId, behavior) {
+      if (!(await decidePermission(db, policy.actor, record.id, session, requestId, behavior))) return invalid("Only the agent's own human can answer this, and only while it is waiting.");
+      return ok();
+    },
+
     async agents() {
       if (!policy.canUseTasks()) return [];
       const at = now();
@@ -508,6 +517,8 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
     },
 
     mentions: () => mentionStates(db, record),
+
+    permissions: () => pendingPermissions(db, record.repo_id, person.id, record.number),
 
     async setStatus(status: TaskStatus) {
       await tasks.setStatus(db, actor, record, status);

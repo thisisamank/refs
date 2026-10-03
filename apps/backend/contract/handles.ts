@@ -17,6 +17,7 @@ import type {
   Member,
   MentionState,
   OnlineAgent,
+  PermissionRequest,
   Org,
   RawFile,
   RefList,
@@ -167,6 +168,10 @@ export interface Repo {
   lastChanges(at: readonly string[]): Promise<LastChanges>;
   /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
+  /** Tool approvals agents on this repository are waiting for. */
+  permissions(): Promise<PermissionRequest[]>;
+  /** Answers one; only the agent's own human may. */
+  decidePermission(session: Id, requestId: string, behavior: "allow" | "deny"): Promise<Outcome>;
   fork(input: Omit<NewRepo, "importFrom">): Promise<Outcome<RepoSummary>>;
   /** Throws `not_found` unless the actor may administer this repository. */
   settings(): Promise<RepoSettings>;
@@ -194,6 +199,8 @@ export interface Task {
   describe(body: string, assign?: boolean): Promise<Outcome>;
   /** Delivery state of every agent mention on this task. */
   mentions(): Promise<MentionState[]>;
+  /** Tool approvals agents working on this task are waiting for. */
+  permissions(): Promise<PermissionRequest[]>;
   assign(person: Id | null): Promise<Outcome>;
   /** Moves the task to another repository, where it takes the next number. Its old address keeps resolving to it. */
   transfer(repo: string): Promise<Outcome<{ readonly repo: string; readonly number: number }>>;

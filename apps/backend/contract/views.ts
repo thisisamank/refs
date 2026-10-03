@@ -119,6 +119,19 @@ export interface MentionState {
   readonly state: "delivered" | "waiting" | "offline";
 }
 
+/** A tool approval an agent is waiting for. Only the agent's own human can answer it (`canDecide`). */
+export interface PermissionRequest {
+  readonly session: Id;
+  readonly agent: string;
+  readonly requestId: string;
+  readonly tool: string;
+  readonly description: string;
+  readonly preview: string;
+  readonly task: number | null;
+  readonly at: Timestamp;
+  readonly canDecide: boolean;
+}
+
 /** An agent client the human has authorized over OAuth. */
 export interface AgentGrant {
   readonly id: Id;
