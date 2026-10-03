@@ -1,4 +1,4 @@
-export { RepoHub } from "./hub.ts";
+export { mcpApi } from "./mcp.ts";
 import {
   EMAIL_PATTERN,
   SESSION_TTL_SECONDS,
@@ -26,12 +26,12 @@ import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
-import { repoHub, serveApi } from "./sessions.ts";
+import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
+import { AGENT_ONLINE_SECONDS, serveApi } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
-import { HEARTBEAT_SECONDS, refProblem } from "@refs/protocol";
+import { refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
-const AGENT_ONLINE_SECONDS = HEARTBEAT_SECONDS * 3;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
 
 interface Deps {
@@ -59,6 +59,7 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
     api: (request) => serveApi(env, ctx, request),
+    agentConsent: (request) => openAgentConsent(env, ctx, request),
   };
 }
 
@@ -183,7 +184,6 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
           if (!updates.length) return;
           await recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run();
           if (actor.kind === "agent") await indexAgentPush(env, actor, record!, updates);
-          if (updates.some((update) => /^refs\/heads\/tasks\/\d+$/.test(update.ref))) await repoHub(env, record!.id).notify();
         })
         .catch((error) => console.error("push event failed", error)),
     );
@@ -297,7 +297,7 @@ function openRefs(deps: Deps, policy: Policy, org: string): Refs {
     },
 
     async me() {
-      return openMe(db, signedIn());
+      return openMe(env, signedIn());
     },
 
     async members() {
@@ -596,7 +596,8 @@ function openLabels(db: D1Database, policy: Policy): Labels {
   };
 }
 
-function openMe(db: D1Database, person: Person): Me {
+function openMe(env: Env, person: Person): Me {
+  const db = env.DB;
   return {
     person,
 
@@ -618,6 +619,14 @@ function openMe(db: D1Database, person: Person): Me {
 
     async revokeToken(id) {
       await db.prepare("DELETE FROM access_tokens WHERE id = ? AND user_id = ?").bind(id, person.id).run();
+      return ok();
+    },
+
+    agentGrants: () => agentGrants(env, person.id),
+
+    async revokeAgentGrant(id) {
+      await revokeAgentGrant(env, person.id, id);
+      await env.DB.prepare("UPDATE agent_sessions SET status = 'finished', ended_at = ? WHERE user_id = ? AND ended_at IS NULL").bind(now(), person.id).run();
       return ok();
     },
   };

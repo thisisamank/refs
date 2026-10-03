@@ -3,6 +3,8 @@ import type { Id, Outcome, Page, PageRequest } from "./common.ts";
 import type { TimelineItem } from "./events.ts";
 import type {
   AccessToken,
+  AgentConsentView,
+  AgentGrant,
   Choice,
   CommitSummary,
   File,
@@ -40,6 +42,18 @@ export interface Backend {
   git(request: Request): Promise<Response | null>;
   /** Serves a ref protocol request under `/api/`, or returns null for any other URL. */
   api(request: Request): Promise<Response | null>;
+  /** The OAuth consent step for an agent client, such as Claude Code or Codex, asking to act for the signed-in human. */
+  agentConsent(request: Request): AgentConsent;
+}
+
+/** A consent step either continues, or ends in a redirect back to the client. Send `headers` with the response. */
+export type ConsentStep<T> = Outcome<T | { readonly redirectTo: string; readonly headers: Headers }>;
+
+export interface AgentConsent {
+  /** Throws `sign_in_required` unless a human is signed in with a browser session. */
+  begin(): Promise<ConsentStep<{ readonly view: AgentConsentView; readonly headers: Headers }>>;
+  approve(handle: string): Promise<ConsentStep<{ readonly redirectTo: string; readonly headers: Headers }>>;
+  deny(handle: string): Promise<ConsentStep<{ readonly redirectTo: string; readonly headers: Headers }>>;
 }
 
 export interface Session {
@@ -200,6 +214,9 @@ export interface Me {
   /** `secret` is returned once and never stored in readable form. */
   createToken(name: string): Promise<Outcome<{ readonly token: AccessToken; readonly secret: string }>>;
   revokeToken(token: Id): Promise<Outcome>;
+  /** Agent clients this person has authorized over OAuth. */
+  agentGrants(): Promise<AgentGrant[]>;
+  revokeAgentGrant(grant: Id): Promise<Outcome>;
 }
 
 export interface Members {

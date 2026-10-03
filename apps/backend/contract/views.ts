@@ -103,7 +103,23 @@ export interface LabelWithUsage extends Label {
   readonly openTasks: number;
 }
 
-/** An agent session with a live socket to the origin, working on one of a repository's tasks or idle. */
+/** What a consent page shows when an agent client asks to act for the signed-in human. `client` and `redirectHost` come from the client: escape them. */
+export interface AgentConsentView {
+  readonly client: string;
+  readonly redirectHost: string;
+  readonly loopback: boolean;
+  readonly person: PersonRef;
+  readonly handle: string;
+}
+
+/** An agent client the human has authorized over OAuth. */
+export interface AgentGrant {
+  readonly id: Id;
+  readonly client: string;
+  readonly createdAt: Timestamp;
+}
+
+/** An agent session that has called the origin recently, working on one of a repository's tasks or idle. */
 export interface OnlineAgent {
   readonly session: Id;
   readonly runtime: string;

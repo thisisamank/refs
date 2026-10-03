@@ -1,0 +1,135 @@
+import { newDecisionId } from "@refs/protocol";
+import { AgentError, agentSessions } from "./sessions.ts";
+
+const PROTOCOL_VERSION = "2025-06-18";
+
+type Json = Record<string, unknown>;
+type Sessions = ReturnType<typeof agentSessions>;
+
+interface Tool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Json;
+  run(sessions: Sessions, args: Json): Promise<string>;
+}
+
+const NO_ARGS = { type: "object", properties: {} };
+
+const TOOLS: readonly Tool[] = [
+  {
+    name: "refs_connect",
+    description:
+      "Come online on a refs repository as the human who signed this client in. Call it at the start of every session in a clone whose origin is this refs server, with the repository's name (the <repo> in <origin>/<repo>.git). It returns the git configuration that makes your clone authenticate as this session, and the rules for working here.",
+    inputSchema: { type: "object", properties: { repo: { type: "string", description: "Repository name" } }, required: ["repo"] },
+    run: (sessions, args) => sessions.connect(args.repo),
+  },
+  {
+    name: "refs_take",
+    description: "Take a task in the connected repository. You may then push only its branch, tasks/<number>. Call it before working on a task.",
+    inputSchema: { type: "object", properties: { task: { type: "integer", minimum: 1, description: "Task number" } }, required: ["task"] },
+    run: (sessions, args) => sessions.take(args.task),
+  },
+  {
+    name: "refs_release",
+    description: "Release your current task. You stay online, idle, and can be given new work.",
+    inputSchema: NO_ARGS,
+    run: (sessions) => sessions.release(),
+  },
+  {
+    name: "refs_events",
+    description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions from humans, and stop. Call it before every push if your client has no refs hooks.",
+    inputSchema: { type: "object", properties: { event: { type: "string", description: "Set only by a Claude Code hook: the hook event to answer for" } } },
+    run: (sessions, args) => sessions.events(typeof args.event === "string" && args.event ? args.event : undefined),
+  },
+  {
+    name: "refs_status",
+    description: "Show whether you are online, on which repository, and whether you hold a task.",
+    inputSchema: NO_ARGS,
+    run: (sessions) => sessions.status(),
+  },
+  {
+    name: "refs_decision_id",
+    description: "Generate a new decision_id for a decision record.",
+    inputSchema: NO_ARGS,
+    run: async () => newDecisionId(),
+  },
+  {
+    name: "refs_end",
+    description: "Go offline: end your session and revoke its git token. To finish a task but stay available, use refs_release.",
+    inputSchema: { type: "object", properties: { outcome: { type: "string", enum: ["finished", "failed"] }, reason: { type: "string" } } },
+    run: (sessions, args) => sessions.end(args.outcome === "failed" ? "failed" : "finished", typeof args.reason === "string" && args.reason ? args.reason.slice(0, 500) : "Ended by the agent."),
+  },
+];
+
+function newConnection(clientInfo: unknown): string {
+  const name = typeof (clientInfo as Json | undefined)?.name === "string" ? ((clientInfo as Json).name as string) : "agent";
+  return `${crypto.randomUUID()}.${name.replace(/[^A-Za-z0-9:._-]/g, "-").slice(0, 64) || "agent"}`;
+}
+
+function runtimeOf(connection: string): string {
+  return connection.slice(connection.indexOf(".") + 1) || "agent";
+}
+
+function reply(body: Json, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", ...headers } });
+}
+
+/** The MCP server, over Streamable HTTP with JSON responses. Every request carries an OAuth access token, checked before this handler runs. */
+export const mcpApi = {
+  async fetch(request, env, ctx) {
+    const userId = (ctx as ExecutionContext & { props?: { userId?: string } }).props?.userId;
+    if (!userId) return new Response("Unauthorized\n", { status: 401 });
+    const connection = request.headers.get("mcp-session-id");
+    const origin = new URL(request.url).origin;
+
+    if (request.method === "DELETE") {
+      if (connection) await agentSessions(env, userId, connection, runtimeOf(connection), origin).end("finished", "The client disconnected.");
+      return new Response(null, { status: 204 });
+    }
+    if (request.method !== "POST") return new Response("Method not allowed\n", { status: 405, headers: { allow: "POST, DELETE" } });
+
+    let message: Json;
+    try {
+      message = (await request.json()) as Json;
+    } catch {
+      return reply({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+    }
+    const id = message.id;
+    if (id === undefined || id === null) return new Response(null, { status: 202 });
+    const params = (message.params ?? {}) as Json;
+    const result = (value: Json, headers?: Record<string, string>) => reply({ jsonrpc: "2.0", id, result: value }, headers);
+
+    switch (message.method) {
+      case "initialize":
+        return result(
+          {
+            protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
+            capabilities: { tools: {} },
+            serverInfo: { name: "refs", version: "1.0.0" },
+            instructions: "Call refs_connect with the repository's name at the start of a session in a clone of this refs server.",
+          },
+          { "mcp-session-id": newConnection(params.clientInfo) },
+        );
+      case "ping":
+        return result({});
+      case "tools/list":
+        return result({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      case "tools/call": {
+        const tool = TOOLS.find((candidate) => candidate.name === params.name);
+        if (!tool) return reply({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool ${String(params.name)}` } });
+        if (!connection) return result({ content: [{ type: "text", text: "This client did not send an Mcp-Session-Id. Reconnect the refs MCP server." }], isError: true });
+        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin);
+        try {
+          const text = await tool.run(sessions, (params.arguments ?? {}) as Json);
+          ctx.waitUntil(sessions.touch());
+          return result({ content: [{ type: "text", text }] });
+        } catch (error) {
+          if (!(error instanceof AgentError)) console.error("refs mcp tool failed", tool.name, error);
+          return result({ content: [{ type: "text", text: error instanceof AgentError ? error.message : "Something went wrong on the refs server." }], isError: true });
+        }
+      }
+      default:
+        return reply({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${String(message.method)}` } });
+    }
+  },
+} satisfies ExportedHandler<Env>;

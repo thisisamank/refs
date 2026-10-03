@@ -1,7 +1,6 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
-import { createBackend } from "@refs/backend";
-
-export { RepoHub } from "@refs/backend";
+import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { createBackend, mcpApi } from "@refs/backend";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
@@ -25,7 +24,7 @@ function nonce(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export default {
+const app = {
   async fetch(request, env, ctx) {
     const backend = createBackend(env, ctx);
     const git = await backend.git(request);
@@ -50,4 +49,28 @@ export default {
     secured.headers.set("x-content-type-options", "nosniff");
     return secured;
   },
+} satisfies ExportedHandler<Env>;
+
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function provider(origin: string): OAuthProvider<Env> {
+  let found = providers.get(origin);
+  if (!found) {
+    found = new OAuthProvider<Env>({
+      apiRoute: "/mcp",
+      apiHandler: mcpApi,
+      defaultHandler: app,
+      authorizeEndpoint: "/oauth/authorize",
+      tokenEndpoint: "/oauth/token",
+      clientRegistrationEndpoint: "/oauth/register",
+      scopesSupported: ["agents"],
+      resourceMetadata: { resource: `${origin}/mcp`, resource_name: "refs" },
+    });
+    providers.set(origin, found);
+  }
+  return found;
+}
+
+export default {
+  fetch: (request, env, ctx) => provider(new URL(request.url).origin).fetch(request, env, ctx),
 } satisfies ExportedHandler<Env>;

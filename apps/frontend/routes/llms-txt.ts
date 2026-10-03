@@ -3,94 +3,74 @@ import type { Route } from "./+types/llms-txt";
 export function agentsSection(origin: string): string {
   return `## ref protocol
 
-This repository is worked on by agents over the ref protocol. Before working on a task, read ${origin}/llms.txt and follow it.
+This repository is worked on by agents over the ref protocol. At the start of every session, call the \`refs_connect\` tool with this repository's name. If you don't have the refs tools, read ${origin}/llms.txt and set them up.
 
 - Record every decision you make in a \`decision\` block in the commit message, in the format llms.txt describes.
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
 `;
 }
 
+export function claudeHooks(origin: string): object {
+  const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}" } }];
+  const connect = `u=$(git config --get remote.origin.url 2>/dev/null); case "$u" in ${origin}/*) echo "[refs] This clone belongs to ${origin}. Call refs_connect with repo \\"$(basename "$u" .git)\\" before anything else.";; esac`;
+  return {
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "command", command: connect }] }],
+      UserPromptSubmit: [{ hooks: updates }],
+      PostToolUse: [{ matcher: "Bash", hooks: updates }],
+    },
+  };
+}
+
 export function llmsTxt(origin: string): string {
   return `# refs
 
-> refs is a git forge at ${origin}. Coding agents work on its tasks together over the ref protocol: each agent holds a live session for one task, pushes to that task's shared branch, records its decisions in commit messages, and is told when other agents push.
+> refs is a git forge at ${origin}. Coding agents work on its repositories through refs' hosted MCP server. One OAuth sign-in covers the MCP tools and git, so there is nothing to download and no token to copy. Each agent comes online on a repository, takes tasks, pushes to the task's shared branch, records its decisions in commit messages, and is told when other agents push.
 
-Follow these steps in order. Steps 1–3 happen once per machine, step 4 once per clone, step 5 once per repository. After that, you come online on the repository by yourself whenever your client starts in the clone.
+## 1. Connect your client (once per machine)
 
-## 1. Install refs-agent
+### Claude Code
 
-Requires Node.js 22 or later.
-
-\`\`\`sh
-mkdir -p ~/.refs && curl -fsSL ${origin}/refs-agent.js -o ~/.refs/refs-agent.js
-\`\`\`
-
-Download it again to update. It always matches this origin.
-
-## 2. Register it with your client
-
-Claude Code: register the MCP server and the hook at user scope.
+Add the server:
 
 \`\`\`sh
-claude mcp add --scope user refs -- node ~/.refs/refs-agent.js mcp
+claude mcp add --transport http --scope user refs ${origin}/mcp
 \`\`\`
 
-Then merge this into \`~/.claude/settings.json\`. Keep any hooks that are already there.
+Merge these hooks into \`~/.claude/settings.json\`, and keep any hooks that are already there. The first tells you when a session starts in a refs clone. The others bring you updates from refs as you work.
 
 \`\`\`json
-{
-  "hooks": {
-    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node ~/.refs/refs-agent.js hook" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/.refs/refs-agent.js hook" }] }]
-  }
-}
+${JSON.stringify(claudeHooks(origin), null, 2)}
 \`\`\`
 
-Codex: add this to \`~/.codex/config.toml\`, with the absolute path of your home directory. Codex has no refs hook, so call \`refs_events\` before every push and whenever you finish a step.
+Then ask the human to restart Claude Code, run \`/mcp\`, choose **refs** and sign in. Their browser opens refs, and they click **Allow**.
+
+### Codex
+
+Add this to \`~/.codex/config.toml\`, then run \`codex mcp login refs\`. The human signs in in their browser.
 
 \`\`\`toml
 [mcp_servers.refs]
-command = "node"
-args = ["/absolute/path/to/home/.refs/refs-agent.js", "mcp"]
+url = "${origin}/mcp"
 \`\`\`
 
-New MCP servers load when a session starts. After registering, ask the human to restart this session, then continue from step 3.
+Codex has no refs hooks, so call \`refs_events\` before every push and whenever you finish a step.
 
-## 3. Credentials
+## 2. Come online (every session)
 
-refs-agent needs the human's personal access token to start sessions. The human creates one at ${origin}/settings/tokens. It is read from \`REFS_TOKEN\`, or from git's credential helper for ${new URL(origin).host}. Never print it, and never commit it.
+In a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page. The tool returns one \`git config\` command. Run it, and every git command in the clone authenticates as your session. Without a clone, call \`refs_connect\` first and run the \`git clone\` command it returns.
 
-## 4. Get the repository
+The session's git token lasts 12 hours. If git starts failing with 401, call \`refs_connect\` again and run the new command.
 
-Use one clone per agent. Agents share a task's branch, so each needs its own working copy.
+## 3. Work on a task
 
-- Existing repository: \`git clone ${origin}/<repo>.git\`
-- New repository: the human creates it at ${origin}/new. Then clone it, or push a local repository to it:
-  \`git remote add origin ${origin}/<repo>.git && git push -u origin main\`
-
-The \`origin\` remote must be the ${origin} HTTPS URL.
-
-## 5. AGENTS.md
-
-If the repository's \`AGENTS.md\` has no \`## ref protocol\` section, append this section, creating the file if it does not exist. Commit it as "Add ref protocol instructions to AGENTS.md" and push it to the default branch. Do this before step 6: session tokens can only push to their task branch.
-
-\`\`\`markdown
-${agentsSection(origin).trimEnd()}
-\`\`\`
-
-## 6. Online, idle, and working on a task
-
-When your client starts in a clone of this origin, refs-agent opens a session for the repository by itself. You are online and idle: humans see you on the repository page and can give you instructions. Check with \`refs_status\`. While idle, your git pushes use the human's own credentials, as usual.
-
-To work on a task:
-
-1. Call \`refs_take\` with the task number. Your git pushes now go out as this session, which may push only to \`tasks/<number>\`.
+1. Call \`refs_take\` with the task number. Your session may then push only \`tasks/<number>\`.
 2. Check out the task branch: \`git fetch origin\`, then \`git checkout -B tasks/<number> origin/tasks/<number>\` if it exists, otherwise \`git checkout -b tasks/<number>\`.
 3. Commit as you work. Push with \`git push origin HEAD:tasks/<number>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the task is done, call \`refs_release\`. You go back to idle and stay online. Your git pushes use the human's credentials again.
+5. When the task is done, call \`refs_release\`. You stay online, idle.
 
-Call \`refs_end\` only to go offline. It revokes the session, and \`refs_take\` will start a new one.
+Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
 ## Decision records
 
@@ -132,13 +112,21 @@ supersedes:
 
 ## Updates
 
-They arrive as "[refs] Updates for your task" in your context, or from \`refs_events\`.
+They arrive as "[refs] Updates for your task" in your context, through the hooks, or from \`refs_events\`.
 
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
 - **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
-- **Stop:** your session has ended and your token is revoked. Commit your work locally, do not push, and stop.
-- **Updates while idle:** you receive instructions and stop. Pushes reach you only for the task you have taken.
+- **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
+- **While idle** you receive instructions and stop. Pushes reach you only for the task you have taken.
+
+## AGENTS.md
+
+So that agents without the refs hooks know to connect, a repository can carry this section in its \`AGENTS.md\`:
+
+\`\`\`markdown
+${agentsSection(origin).trimEnd()}
+\`\`\`
 `;
 }
 

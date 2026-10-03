@@ -3,7 +3,9 @@ export type { Id, Outcome, Page, PageRequest, Problem, Timestamp } from "./commo
 export { refsErrorCode, refsErrorMessage, type RefsErrorCode } from "./errors.ts";
 export type { CommentPermissions, EventKind, EventOf, RefsEvent, Stream, TimelineItem } from "./events.ts";
 export type {
+  AgentConsent,
   Backend,
+  ConsentStep,
   Gate,
   LabelInput,
   Labels,

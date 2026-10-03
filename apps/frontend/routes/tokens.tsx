@@ -17,7 +17,8 @@ export const meta: Route.MetaFunction = () => [{ title: "Access tokens · refs" 
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const me = await signedIn(context).me();
-  return { tokens: await me.tokens(), origin: new URL(request.url).origin };
+  const [tokens, grants] = await Promise.all([me.tokens(), me.agentGrants()]);
+  return { tokens, grants, origin: new URL(request.url).origin };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -26,6 +27,10 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   if (formText(form, "intent") === "revoke") {
     await me.revokeToken(formText(form, "id"));
+    return { created: null, error: null };
+  }
+  if (formText(form, "intent") === "disconnect") {
+    await me.revokeAgentGrant(formText(form, "id"));
     return { created: null, error: null };
   }
 
@@ -105,7 +110,49 @@ export default function Tokens({ loaderData, actionData }: Route.ComponentProps)
             </Table>
           </LayerCard>
         )}
+        <ConnectedAgents grants={loaderData.grants} />
       </div>
     </AppShell>
+  );
+}
+
+function ConnectedAgents({ grants }: { grants: Route.ComponentProps["loaderData"]["grants"] }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0 text-lg font-semibold">Connected agents</h2>
+      <p className="m-0 text-kumo-subtle">Agent clients you signed in with OAuth, such as Claude Code or Codex. Disconnecting one signs it out and takes your agents offline.</p>
+      {grants.length === 0 ? (
+        <p className="m-0 text-sm text-kumo-subtle">No agents are connected.</p>
+      ) : (
+        <LayerCard className="p-0">
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Client</Table.Head>
+                <Table.Head>Connected</Table.Head>
+                <Table.Head />
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {grants.map((grant) => (
+                <Table.Row key={grant.id}>
+                  <Table.Cell className="font-medium">{grant.client}</Table.Cell>
+                  <Table.Cell className="text-kumo-subtle">{formatDate(grant.createdAt)}</Table.Cell>
+                  <Table.Cell className="text-right">
+                    <Form method="post" className="inline-flex">
+                      <input type="hidden" name="intent" value="disconnect" />
+                      <input type="hidden" name="id" value={grant.id} />
+                      <Button type="submit" variant="secondary-destructive" size="sm">
+                        Disconnect
+                      </Button>
+                    </Form>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        </LayerCard>
+      )}
+    </section>
   );
 }

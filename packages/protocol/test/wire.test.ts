@@ -1,29 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encodeFrame, parseClientFrame, parseServerFrame, refProblem } from "../wire.ts";
+import { DECISION_ID } from "../decision.ts";
+import { describeDeliveries, describeDelivery, hookOutput, newDecisionId, refProblem } from "../wire.ts";
 
-test("round-trips client and server frames", () => {
-  const hello = { v: 1, type: "hello", id: "1", after: null } as const;
-  assert.deepEqual(parseClientFrame(encodeFrame(hello)), hello);
-
-  const event = { v: 1, type: "event", id: "42", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a", to: "b", by: { session: "s", actor: "claude-code" } } as const;
-  assert.deepEqual(parseServerFrame(encodeFrame(event)), event);
-
-  const problem = { v: 1, type: "problem", id: "43", commit: "c3", message: "decision block 1: reason is required." } as const;
-  assert.deepEqual(parseServerFrame(encodeFrame(problem)), problem);
-});
-
-test("rejects malformed frames", () => {
-  assert.equal(parseClientFrame("not json"), null);
-  assert.equal(parseClientFrame(JSON.stringify({ v: 2, type: "ping", id: "1" })), null);
-  assert.equal(parseClientFrame(JSON.stringify({ v: 1, type: "ack", id: "1" })), null);
-  assert.equal(parseClientFrame(JSON.stringify({ v: 1, type: "instruction", id: "1", body: "x" })), null);
-  assert.equal(parseServerFrame(JSON.stringify({ v: 1, type: "instruction", id: "1", body: "x", by: {} })), null);
-});
+const push = { type: "event", id: "40", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a".repeat(40), to: "b".repeat(40), by: { session: "s2", actor: "codex" } } as const;
 
 test("sessions may only update their own task branch", () => {
   assert.equal(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: "b" }), null);
   assert.match(refProblem(52, { ref: "refs/heads/main", from: "a", to: "b" })!, /only push to refs\/heads\/tasks\/52/);
   assert.match(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: null })!, /cannot delete/);
   assert.match(refProblem(null, { ref: "refs/heads/tasks/52", from: "a", to: "b" })!, /no task/);
+});
+
+test("describes each delivery as an instruction the agent can act on", () => {
+  assert.match(describeDelivery(push), /^Agent codex \(session s2\) pushed tasks\/52 aaaaaaa → bbbbbbb\. .*git pull --rebase.*git log a{40}\.\.b{40}/);
+  assert.match(describeDelivery({ ...push, by: { session: null, actor: "Aman" } }), /^Aman \(human\) pushed/);
+  assert.match(describeDelivery({ ...push, from: null }), /pushed tasks\/52 nothing → bbbbbbb\. .*git log origin\/HEAD\.\.b{40}/);
+  assert.match(describeDelivery({ type: "problem", id: "41", commit: "c".repeat(40), message: "reason is required." }), /commit ccccccc .*reason is required\. Fix it/);
+  assert.equal(describeDelivery({ type: "instruction", id: "42", body: "Use KV", by: { person: "Aman" } }), "Instruction from Aman: Use KV");
+  assert.match(describeDelivery({ type: "stop", id: "43", reason: "Done." }), /stopped: Done\. Commit your work locally/);
+});
+
+test("hook output adds context for the hook's event, or nothing", () => {
+  const context = describeDeliveries([push]);
+  assert.deepEqual(JSON.parse(hookOutput("PostToolUse", context)), { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } });
+  assert.equal(hookOutput("PostToolUse", ""), "");
+});
+
+test("decision ids are DEC- plus a time-ordered ULID", () => {
+  const early = newDecisionId(1_700_000_000_000);
+  assert.match(early, DECISION_ID);
+  assert.ok(early < newDecisionId(1_800_000_000_000));
 });
