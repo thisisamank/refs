@@ -1,0 +1,22 @@
+import { Outlet, useLocation } from "react-router";
+import type { Route } from "./+types/repo";
+import { RepoTabs, type RepoTab } from "@refs/design-system";
+import { AppShell } from "../components/shell";
+import { found, refs } from "../lib/session";
+
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const handle = refs(context);
+  const repo = await found(handle.repo(params.repo));
+  return { repo: repo.summary, signedIn: handle.viewer.person !== null };
+}
+
+export default function RepoLayout({ loaderData }: Route.ComponentProps) {
+  const { repo, signedIn } = loaderData;
+  const { pathname } = useLocation();
+  const current: RepoTab = pathname.startsWith(`/${repo.name}/tasks`) ? "tasks" : pathname === `/${repo.name}/settings` ? "settings" : "code";
+  return (
+    <AppShell crumbs={[{ label: repo.name, href: `/${repo.name}` }]} subnav={<RepoTabs repo={repo} current={current} signedIn={signedIn} />}>
+      <Outlet />
+    </AppShell>
+  );
+}

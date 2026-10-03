@@ -1,0 +1,635 @@
+import {
+  EMAIL_PATTERN,
+  SESSION_TTL_SECONDS,
+  accountError,
+  createAccessToken,
+  createSession,
+  deleteSession,
+  hashPassword,
+  now,
+  pendingInvite,
+  randomToken,
+  sha256,
+  verifyPassword,
+} from "./auth.ts";
+import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
+import type { Grant, Person, Role } from "./contract/actor.ts";
+import type { Outcome } from "./contract/common.ts";
+import type { TimelineItem } from "./contract/events.ts";
+import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
+import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
+import { recordEvent, readStream, repoStream, taskStream } from "./events.ts";
+import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, scopeFor, type Refs as GitRefs } from "./git.ts";
+import { resolveActor } from "./identity.ts";
+import { invalid, ok, problem, raise } from "./outcomes.ts";
+import { Policy } from "./policy.ts";
+import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import * as tasks from "./tasks.ts";
+
+const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
+const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
+
+interface Deps {
+  env: Env;
+  ctx: ExecutionContext;
+  origin: string;
+}
+
+function session(token: string): Session {
+  return { token, maxAge: SESSION_TTL_SECONDS };
+}
+
+async function orgName(db: D1Database): Promise<string | null> {
+  return db.prepare("SELECT name FROM org WHERE id = 1").first<string>("name");
+}
+
+export function createBackend(env: Env, ctx: ExecutionContext): Backend {
+  return {
+    async refs(request) {
+      const org = await orgName(env.DB);
+      if (org === null) raise("setup_required", "The organization has not been set up.");
+      const { actor } = await resolveActor(env.DB, ctx, request);
+      return openRefs({ env, ctx, origin: new URL(request.url).origin }, new Policy(actor), org);
+    },
+    gate: () => openGate(env, ctx),
+    git: (request) => serveGit(env, ctx, request),
+  };
+}
+
+function openGate(env: Env, ctx: ExecutionContext): Gate {
+  const db = env.DB;
+  return {
+    async status() {
+      const name = await orgName(db);
+      return { org: name === null ? null : { name } };
+    },
+
+    async setup(input) {
+      const email = input.email.trim().toLowerCase();
+      if (!input.org || input.org.length > 64) return invalid("Organization name must be 1–64 characters.", "org");
+      if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address.", "email");
+      const accountProblem = accountError(input.name, input.password);
+      if (accountProblem) return invalid(accountProblem);
+
+      const id = crypto.randomUUID();
+      const at = now();
+      try {
+        await db.batch([
+          db.prepare("INSERT INTO org (id, name, created_at) VALUES (1, ?, ?)").bind(input.org, at),
+          db.prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)").bind(id, email, input.name, await hashPassword(input.password), at),
+        ]);
+      } catch {
+        return problem("conflict", "This organization is already set up. Sign in instead.");
+      }
+      return ok(session(await createSession(db, id)));
+    },
+
+    async signIn(input) {
+      const { success } = await env.LOGIN_LIMITER.limit({ key: input.ip });
+      if (!success) return problem("rate_limited", "Too many sign-in attempts. Try again in a minute.");
+      const user = await db.prepare("SELECT id, password_hash FROM users WHERE email = ?").bind(input.email.trim().toLowerCase()).first<{ id: string; password_hash: string }>();
+      const valid = await verifyPassword(input.password, user?.password_hash);
+      if (!user || !valid) return invalid("Incorrect email or password.");
+      return ok(session(await createSession(db, user.id)));
+    },
+
+    async signOut(token) {
+      await deleteSession(db, token);
+    },
+
+    async invitation(token) {
+      const [org, invite] = await Promise.all([orgName(db), pendingInvite(db, token)]);
+      if (!org || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
+      return openInvitation(db, ctx, token, org, invite);
+    },
+  };
+}
+
+function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role }): PendingInvitation {
+  return {
+    org: { name: org },
+    email: invite.email,
+    role: invite.role,
+    async accept({ name, password }) {
+      const accountProblem = accountError(name, password);
+      if (accountProblem) return invalid(accountProblem);
+
+      const id = crypto.randomUUID();
+      const tokenHash = await sha256(token);
+      const at = now();
+      try {
+        const [inserted] = await db.batch([
+          db
+            .prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) SELECT ?, lower(email), ?, ?, role, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+            .bind(id, name, await hashPassword(password), at, tokenHash, at),
+          db.prepare("UPDATE invitations SET status = 'accepted' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash),
+        ]);
+        if (!inserted.meta.changes) return problem("conflict", "This invitation is no longer valid.");
+      } catch {
+        return problem("conflict", "An account with this email already exists. Sign in instead.");
+      }
+
+      const person: Person = { id, name, email: invite.email, role: invite.role };
+      ctx.waitUntil(recordEvent(db, { kind: "human", person, via: "session" }, "org", "member.joined", { person: { id, name }, role: invite.role }, at).run());
+      return ok(session(await createSession(db, id)));
+    },
+  };
+}
+
+async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Promise<Response | null> {
+  const route = parseGitRoute(request.method, new URL(request.url));
+  if (!route) return null;
+
+  const unauthorized = () => new Response("Authentication required\n", { status: 401, headers: { "www-authenticate": 'Basic realm="refs"' } });
+  const { actor, badCredentials } = await resolveActor(env.DB, ctx, request);
+  if (badCredentials) return unauthorized();
+
+  const policy = new Policy(actor);
+  const record = await findRepoRecord(env.DB, route.repo);
+  const facts = record && repoFacts(record);
+  const allowed = facts !== null && policy.canSeeRepo(facts) && (scopeFor(route.service) === "read" || policy.canWriteRepo(facts));
+  if (!allowed) return policy.signedIn ? new Response("Repository not found\n", { status: 404 }) : unauthorized();
+
+  if (route.suffix !== "/git-receive-pack" || !request.body) return proxyGit(request, env.ARTIFACTS, record!.artifacts_name, route);
+
+  const [forwarded, inspected] = request.body.tee();
+  const commands = readReceiveCommands(inspected);
+  const response = await proxyGit(new Request(request, { body: forwarded }), env.ARTIFACTS, record!.artifacts_name, route);
+  if (response.ok) {
+    ctx.waitUntil(
+      commands.then((updates) => (updates.length ? recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run() : undefined)).catch((error) => console.error("push event failed", error)),
+    );
+  }
+  return response;
+}
+
+function openRefs(deps: Deps, policy: Policy, org: string): Refs {
+  const { env } = deps;
+  const db = env.DB;
+  const actor = policy.actor;
+
+  const signedIn = (): Person => policy.person ?? raise("sign_in_required", "Sign in to continue.");
+
+  async function visibleRepo(name: string): Promise<RepoRecord> {
+    const record = await findRepoRecord(db, name);
+    if (!record || !policy.canSeeRepo(repoFacts(record))) raise("not_found", `No repository named "${name}".`);
+    return record;
+  }
+
+  async function provision(input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.created" | "repo.forked" | "repo.imported", data: Record<string, string>): Promise<Outcome<RepoSummary>> {
+    if (!policy.canCreateRepos()) raise("sign_in_required", "Sign in to create repositories.");
+    const nameProblem = repoNameError(input.name) ?? descriptionError(input.description);
+    if (nameProblem) return invalid(nameProblem, repoNameError(input.name) ? "name" : "description");
+
+    const created = await provisionRepo(db, actor, input, create);
+    if ("error" in created) return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
+    await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
+    return ok(repoSummary((await findRepoRecord(db, input.name))!, policy, deps.origin));
+  }
+
+  const refs: Refs = {
+    viewer: {
+      org: { name: org },
+      person: policy.person,
+      agent: actor.kind === "agent" ? actor.agent : null,
+      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels() },
+    },
+
+    async repos() {
+      return (await listRepoRecords(db)).filter((record) => policy.canSeeRepo(repoFacts(record))).map((record) => repoSummary(record, policy, deps.origin));
+    },
+
+    async repo(name) {
+      return openRepo(deps, policy, await visibleRepo(name), provision);
+    },
+
+    async createRepo(input: NewRepo) {
+      const description = input.description.trim();
+      const values = { name: input.name.trim(), description, visibility: input.visibility };
+      if (!input.importFrom) {
+        return provision(values, (id) => env.ARTIFACTS.create(id, { description: description || undefined, setDefaultBranch: "main" }), "repo.created", { visibility: input.visibility });
+      }
+      const url = input.importFrom.trim();
+      const urlProblem = importUrlError(url);
+      if (urlProblem) return invalid(urlProblem, "importFrom");
+      return provision({ ...values, importUrl: url }, (id) => env.ARTIFACTS.import({ source: { url }, target: { name: id, opts: { description: description || undefined } } }), "repo.imported", { url });
+    },
+
+    async tasks(query: TaskQuery) {
+      const person = signedIn();
+      const repo = query.repo ? await visibleRepo(query.repo) : null;
+      return tasks.listTasks(db, {
+        status: query.status,
+        repoId: repo?.id,
+        label: query.label,
+        assigneeId: query.assignee === "me" ? person.id : query.assignee,
+        cursor: query.page?.cursor,
+        limit: query.page?.limit,
+      });
+    },
+
+    async task(repoName, number) {
+      signedIn();
+      const repo = await visibleRepo(repoName);
+      const record = await tasks.findTaskRecord(db, repo.id, number);
+      if (!record || !policy.canOpenTask(record.repo_name, record.number)) raise("not_found", `No task #${number} in ${repoName}.`);
+      return openTask(deps, policy, record, visibleRepo);
+    },
+
+    async createTask(input: NewTask) {
+      const author = signedIn();
+      const title = input.title.trim();
+      const body = input.body.trim();
+      const textProblem = tasks.titleError(title) ?? tasks.bodyError(body);
+      if (textProblem) return invalid(textProblem, tasks.titleError(title) ? "title" : "body");
+
+      const repo = await findRepoRecord(db, input.repo);
+      if (!repo || !policy.canSeeRepo(repoFacts(repo))) return invalid("Choose a repository.", "repo");
+      if (input.assignee && !(await tasks.personExists(db, input.assignee))) return invalid("Choose a member to assign.", "assignee");
+
+      const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
+      const record = (await tasks.findTaskRecord(db, repo.id, created.number))!;
+      const extras = await tasks.taskExtras(db, record.id);
+      return ok(tasks.toSummary(record, extras.labels, extras.comments));
+    },
+
+    async taskChoices() {
+      signedIn();
+      const [repos, people, labels] = await Promise.all([
+        refs.repos(),
+        db.prepare("SELECT id, name FROM users ORDER BY name COLLATE NOCASE").all<{ id: string; name: string }>(),
+        db.prepare("SELECT id, name, color, description FROM labels ORDER BY name COLLATE NOCASE").all<Label>(),
+      ]);
+      return { repos: repos.map((repo) => ({ id: repo.name, name: repo.name })), people: people.results, labels: labels.results };
+    },
+
+    async labels() {
+      signedIn();
+      return openLabels(db, policy);
+    },
+
+    async me() {
+      return openMe(db, signedIn());
+    },
+
+    async members() {
+      if (!policy.canManageMembers()) raise("not_found", "Members are managed by admins.");
+      return openMembers(deps, policy);
+    },
+
+    attenuate(grant: Grant) {
+      return openRefs(deps, policy.narrowed(grant), org);
+    },
+  };
+  return refs;
+}
+
+type Provision = (input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.forked", data: Record<string, string>) => Promise<Outcome<RepoSummary>>;
+
+function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Provision): Repo {
+  const { env, ctx } = deps;
+  const db = env.DB;
+  const facts = repoFacts(record);
+
+  let artifacts: Promise<ArtifactsRepo> | undefined;
+  let advertised: Promise<GitRefs> | undefined;
+  const handle = () => (artifacts ??= env.ARTIFACTS.get(record.artifacts_name));
+  const gitRefs = () => (advertised ??= handle().then(readRefs));
+
+  async function at<T>(segments: readonly string[], load: (handle: ArtifactsRepo, ref: string, path: string[]) => Promise<T | null>) {
+    const opened = await handle().catch(() => raise("not_found", "The repository is not ready yet."));
+    const found = await locate(gitRefs(), [...segments], (ref, path) => load(opened, ref, path));
+    return found ?? raise("not_found", `Nothing at ${segments.join("/")} in ${record.name}.`);
+  }
+
+  return {
+    summary: repoSummary(record, policy, deps.origin),
+
+    async home() {
+      const opened = await handle().catch((error) => {
+        console.error("repository not ready", record.artifacts_name, error);
+        return null;
+      });
+      if (!opened) return { kind: "preparing" };
+
+      const speculative = loadTree(opened, record.name, record.default_branch, []).catch(() => null);
+      const refs = await gitRefs();
+      const ref = defaultRef(refs);
+      if (ref && ref !== record.default_branch) ctx.waitUntil(db.prepare("UPDATE repos SET default_branch = ? WHERE id = ?").bind(ref, record.id).run());
+      const tree = ref && (ref === record.default_branch ? await speculative : (await Promise.all([speculative, loadTree(opened, record.name, ref, [])]))[1]);
+      if (!ref || !tree) {
+        await speculative;
+        return { kind: "empty" };
+      }
+      return { kind: "tree", refs: listRefs(refs), tree };
+    },
+
+    async refs() {
+      await handle().catch(() => raise("not_found", "The repository is not ready yet."));
+      return listRefs(await gitRefs());
+    },
+
+    async tree(segments) {
+      return (await at(segments, (opened, ref, path) => loadTree(opened, record.name, ref, path))).data;
+    },
+
+    async file(segments) {
+      return (await at(segments, (opened, ref, path) => loadFile(opened, record.name, ref, path))).data;
+    },
+
+    async raw(segments) {
+      const found = await at(segments, (opened, ref, path) => readFileAt(opened, ref, path));
+      const name = found.path[found.path.length - 1];
+      const bytes = new Uint8Array(await found.data.arrayBuffer());
+      const contentType = imageType(name) ?? (isBinary(bytes) ? "application/octet-stream" : "text/plain; charset=utf-8");
+      return { name, contentType, body: new Response(bytes).body!, cacheable: record.visibility === "public" };
+    },
+
+    async history(segments, page) {
+      const number = Math.max(1, Number(page?.cursor) || 1);
+      const found = await at(segments, (opened, ref) => loadCommits(opened, ref, number));
+      return { location: { ref: found.ref, path: found.path }, page: { items: found.data.commits, next: found.data.hasOlder ? String(number + 1) : null } };
+    },
+
+    async lastChanges(segments) {
+      const found = await at(segments, (opened, ref, path) => lastChanges(opened, ref, path));
+      return { asOf: now(), changes: found.data };
+    },
+
+    async fork(input) {
+      const values = { name: input.name.trim(), description: input.description.trim(), visibility: input.visibility, forkOf: record.id };
+      return provision(
+        values,
+        async (id) => {
+          const source = await handle();
+          await source.fork(id, { description: values.description || undefined });
+        },
+        "repo.forked",
+        { from: record.name },
+      );
+    },
+
+    async settings() {
+      if (!policy.canAdminRepo(facts)) raise("not_found", "Only admins can change repository settings.");
+      return openRepoSettings(env, policy, record);
+    },
+  };
+}
+
+function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSettings {
+  const db = env.DB;
+  return {
+    description: record.description,
+    visibility: record.visibility,
+
+    async update(changes) {
+      const description = changes.description?.trim() ?? record.description;
+      const visibility = changes.visibility ?? record.visibility;
+      const descriptionProblem = descriptionError(description);
+      if (descriptionProblem) return invalid(descriptionProblem, "description");
+      if (description === record.description && visibility === record.visibility) return ok();
+
+      const at = now();
+      const changed = { ...(description !== record.description ? { description } : {}), ...(visibility !== record.visibility ? { visibility } : {}) };
+      await db.batch([
+        db.prepare("UPDATE repos SET description = ?, visibility = ? WHERE id = ?").bind(description, visibility, record.id),
+        recordEvent(db, policy.actor, repoStream(record.id), "repo.updated", changed, at),
+      ]);
+      return ok();
+    },
+
+    async delete(confirmName) {
+      if (confirmName !== record.name) return invalid("The confirmation didn't match the repository name.", "confirm");
+      try {
+        await env.ARTIFACTS.delete(record.artifacts_name);
+      } catch (error) {
+        console.error("artifacts delete failed", record.artifacts_name, error);
+        return problem("unavailable", "Couldn't delete the repository storage. Try again.");
+      }
+      await db.batch([
+        db.prepare("DELETE FROM events WHERE stream IN (SELECT 'task:' || id FROM tasks WHERE repo_id = ?)").bind(record.id),
+        db.prepare("DELETE FROM repos WHERE id = ?").bind(record.id),
+        recordEvent(db, policy.actor, repoStream(record.id), "repo.deleted", { name: record.name }, now()),
+      ]);
+      return ok();
+    },
+  };
+}
+
+async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, visibleRepo: (name: string) => Promise<RepoRecord>): Promise<Task> {
+  const db = deps.env.DB;
+  const actor = policy.actor;
+  const person = policy.person!;
+  const extras = await tasks.taskExtras(db, record.id);
+
+  const commentAuthor = (item: TimelineItem) => item.by.onBehalfOf?.id ?? item.by.actor.id;
+
+  return {
+    detail: tasks.toDetail(record, extras.labels, extras.comments),
+
+    async timeline() {
+      const moderator = policy.canModerateComments();
+      return (await readStream(db, taskStream(record.id))).map((event) =>
+        event.kind === "task.commented" ? { ...event, can: { edit: commentAuthor(event) === person.id, delete: moderator || commentAuthor(event) === person.id } } : event,
+      );
+    },
+
+    async comment(body, then) {
+      const text = body.trim();
+      if (!text) return invalid("Write a comment first.", "body");
+      const bodyProblem = tasks.bodyError(text, "Comment");
+      if (bodyProblem) return invalid(bodyProblem, "body");
+      await tasks.addComment(db, actor, record, text, then);
+      return ok();
+    },
+
+    async setStatus(status: TaskStatus) {
+      await tasks.setStatus(db, actor, record, status);
+      return ok();
+    },
+
+    async rename(title) {
+      const text = title.trim();
+      const titleProblem = tasks.titleError(text);
+      if (titleProblem) return invalid(titleProblem, "title");
+      await tasks.rename(db, actor, record, text);
+      return ok();
+    },
+
+    async describe(body) {
+      const text = body.trim();
+      const bodyProblem = tasks.bodyError(text);
+      if (bodyProblem) return invalid(bodyProblem, "body");
+      await tasks.describe(db, record, text);
+      return ok();
+    },
+
+    async assign(id) {
+      if (id === null) {
+        await tasks.assign(db, actor, record, null);
+        return ok();
+      }
+      const name = await tasks.personExists(db, id);
+      if (!name) return invalid("Choose a member to assign.", "assignee");
+      await tasks.assign(db, actor, record, { id, name });
+      return ok();
+    },
+
+    async transfer(repoName) {
+      const target = await visibleRepo(repoName).catch(() => null);
+      if (!target) return invalid("Choose a repository.", "repo");
+      if (target.id === record.repo_id) return ok({ repo: record.repo_name, number: record.number });
+      return ok(await tasks.transfer(db, actor, record, { id: target.id, name: target.name }));
+    },
+
+    async setLabels(labels) {
+      await tasks.setLabels(db, actor, record, labels);
+      return ok();
+    },
+
+    async editComment(comment, body) {
+      const text = body.trim();
+      const bodyProblem = !text ? "Comments can't be empty." : tasks.bodyError(text, "Comment");
+      if (bodyProblem) return invalid(bodyProblem, "body");
+      if (!(await tasks.editComment(db, record, Number(comment), person.id, text))) raise("not_found", "No such comment, or it isn't yours.");
+      return ok();
+    },
+
+    async deleteComment(comment) {
+      if (!(await tasks.deleteComment(db, record, Number(comment), person.id, policy.canModerateComments()))) raise("not_found", "No such comment, or you can't delete it.");
+      return ok();
+    },
+  };
+}
+
+function openLabels(db: D1Database, policy: Policy): Labels {
+  const manage = () => {
+    if (!policy.canManageLabels()) raise("not_found", "You can't manage labels.");
+  };
+  const values = (input: LabelInput) => ({ name: input.name.trim(), color: input.color, description: input.description.trim() });
+  const byId = (id: string) => db.prepare("SELECT id, name, color, description FROM labels WHERE id = ?").bind(id).first<Label>();
+
+  return {
+    list: () => tasks.listLabels(db),
+
+    async create(input) {
+      manage();
+      const label = values(input);
+      const labelProblem = tasks.labelError(label);
+      if (labelProblem) return invalid(labelProblem);
+      const id = crypto.randomUUID();
+      try {
+        await db.prepare("INSERT INTO labels (id, name, color, description, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, label.name, label.color, label.description, now()).run();
+      } catch {
+        return problem("conflict", `A label named "${label.name}" already exists.`, "name");
+      }
+      return ok({ id, ...label });
+    },
+
+    async update(id, input) {
+      manage();
+      const label = values(input);
+      const labelProblem = tasks.labelError(label);
+      if (labelProblem) return invalid(labelProblem);
+      try {
+        const result = await db.prepare("UPDATE labels SET name = ?, color = ?, description = ? WHERE id = ?").bind(label.name, label.color, label.description, id).run();
+        if (!result.meta.changes) raise("not_found", "No such label.");
+      } catch (error) {
+        if (error instanceof Error && error.message.startsWith("refs:")) throw error;
+        return problem("conflict", `A label named "${label.name}" already exists.`, "name");
+      }
+      return ok((await byId(id))!);
+    },
+
+    async delete(id) {
+      manage();
+      await db.prepare("DELETE FROM labels WHERE id = ?").bind(id).run();
+      return ok();
+    },
+  };
+}
+
+function openMe(db: D1Database, person: Person): Me {
+  return {
+    person,
+
+    async tokens() {
+      const { results } = await db
+        .prepare("SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM access_tokens WHERE user_id = ? ORDER BY created_at DESC")
+        .bind(person.id)
+        .all<{ id: string; name: string; createdAt: number; lastUsedAt: number | null }>();
+      return results;
+    },
+
+    async createToken(name) {
+      const text = name.trim();
+      if (!text || text.length > 64) return invalid("Token name must be 1–64 characters.", "name");
+      const secret = await createAccessToken(db, person.id, text);
+      const token = (await db.prepare("SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM access_tokens WHERE token_hash = ?").bind(await sha256(secret)).first<{ id: string; name: string; createdAt: number; lastUsedAt: number | null }>())!;
+      return ok({ token, secret });
+    },
+
+    async revokeToken(id) {
+      await db.prepare("DELETE FROM access_tokens WHERE id = ? AND user_id = ?").bind(id, person.id).run();
+      return ok();
+    },
+  };
+}
+
+function openMembers(deps: Deps, policy: Policy): Members {
+  const db = deps.env.DB;
+  const roles = policy.invitableRoles();
+
+  return {
+    invitableRoles: roles,
+
+    async list() {
+      const { results } = await db.prepare(`SELECT id, name, email, role, created_at AS joinedAt FROM users ORDER BY ${ROLE_ORDER}, name COLLATE NOCASE`).all<Member>();
+      return results;
+    },
+
+    async invitations() {
+      const at = now();
+      const { results } = await db
+        .prepare(
+          "SELECT i.id, i.email, i.role, i.expires_at AS expiresAt, i.inviter_id AS inviterId, u.name AS inviterName FROM invitations i JOIN users u ON u.id = i.inviter_id WHERE i.status = 'pending' ORDER BY i.created_at DESC",
+        )
+        .all<{ id: string; email: string; role: Role; expiresAt: number; inviterId: string; inviterName: string }>();
+      return results.map(({ inviterId, inviterName, ...row }): Invitation => ({ ...row, invitedBy: { id: inviterId, name: inviterName }, expired: row.expiresAt <= at }));
+    },
+
+    async invite(input) {
+      const email = input.email.trim().toLowerCase();
+      if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address.", "email");
+      if (!roles.includes(input.role)) return invalid("You can't invite someone with that role.", "role");
+
+      const at = now();
+      const existing = await db
+        .prepare("SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1) AS member, EXISTS (SELECT 1 FROM invitations WHERE email = ?1 AND status = 'pending' AND expires_at > ?2) AS invited")
+        .bind(email, at)
+        .first<{ member: number; invited: number }>();
+      if (existing?.member) return problem("conflict", `${email} is already a member.`, "email");
+      if (existing?.invited) return problem("conflict", `${email} already has a pending invitation. Revoke it to send a new one.`, "email");
+
+      const token = randomToken();
+      const id = crypto.randomUUID();
+      const inviter = policy.person!;
+      await db.batch([
+        db.prepare("INSERT INTO invitations (id, email, role, token_hash, expires_at, inviter_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, email, input.role, await sha256(token), at + INVITE_TTL_SECONDS, inviter.id, at),
+        recordEvent(db, policy.actor, "org", "member.invited", { email, role: input.role }, at),
+      ]);
+      const invitation: Invitation = { id, email, role: input.role, invitedBy: { id: inviter.id, name: inviter.name }, expiresAt: at + INVITE_TTL_SECONDS, expired: false };
+      return ok({ invitation, link: `${deps.origin}/invite/${token}` });
+    },
+
+    async revokeInvitation(id) {
+      const revoked = await db
+        .prepare("UPDATE invitations SET status = 'revoked' WHERE id = ? AND status = 'pending' AND role IN (SELECT value FROM json_each(?)) RETURNING email")
+        .bind(id, JSON.stringify(roles))
+        .first<string>("email");
+      if (revoked) await recordEvent(db, policy.actor, "org", "invitation.revoked", { email: revoked }, now()).run();
+      return ok();
+    },
+  };
+}
+

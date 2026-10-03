@@ -1,0 +1,107 @@
+import type { Actor, Grant, Person, RepoAccess, Role } from "./contract/actor.ts";
+import type { Visibility } from "./contract/views.ts";
+
+const ROLES: Role[] = ["owner", "admin", "member"];
+
+export interface RepoFacts {
+  readonly name: string;
+  readonly visibility: Visibility;
+  readonly creatorId: string;
+}
+
+/** The person whose access applies: the human, or the human an agent works for. */
+export function principal(actor: Actor): Person | null {
+  if (actor.kind === "human") return actor.person;
+  if (actor.kind === "agent") return actor.onBehalfOf;
+  return null;
+}
+
+function grantsFor(actor: Actor, extra: readonly Grant[]): Grant[] {
+  return actor.kind === "agent" ? [actor.grant, ...extra] : [...extra];
+}
+
+function grantAllowsRepo(grant: Grant, name: string, access: RepoAccess): boolean {
+  if (grant.expiresAt !== undefined && grant.expiresAt * 1000 < Date.now()) return false;
+  if (grant.repos === "all") return true;
+  const entry = grant.repos.find((repo) => repo.name.toLowerCase() === name.toLowerCase());
+  return Boolean(entry && (access === "read" || entry.access === "write"));
+}
+
+function grantAllowsOrg(grant: Grant, level: "member" | "admin"): boolean {
+  return grant.org === "admin" || (grant.org === "member" && level === "member");
+}
+
+export class Policy {
+  constructor(
+    readonly actor: Actor,
+    private readonly grants: readonly Grant[] = [],
+  ) {}
+
+  narrowed(grant: Grant): Policy {
+    return new Policy(this.actor, [...this.grants, grant]);
+  }
+
+  get person(): Person | null {
+    return principal(this.actor);
+  }
+
+  get signedIn(): boolean {
+    return this.person !== null;
+  }
+
+  private allGrants(): Grant[] {
+    return grantsFor(this.actor, this.grants);
+  }
+
+  private repoGranted(name: string, access: RepoAccess): boolean {
+    return this.allGrants().every((grant) => grantAllowsRepo(grant, name, access));
+  }
+
+  private orgGranted(level: "member" | "admin"): boolean {
+    return this.allGrants().every((grant) => grantAllowsOrg(grant, level));
+  }
+
+  canSeeRepo(repo: RepoFacts): boolean {
+    const visible = repo.visibility === "public" || this.signedIn;
+    return visible && this.repoGranted(repo.name, "read");
+  }
+
+  canWriteRepo(repo: RepoFacts): boolean {
+    return this.signedIn && this.repoGranted(repo.name, "write");
+  }
+
+  canAdminRepo(repo: RepoFacts): boolean {
+    const person = this.person;
+    if (!person || !this.repoGranted(repo.name, "write") || !this.orgGranted("member")) return false;
+    return person.role !== "member" || person.id === repo.creatorId;
+  }
+
+  canCreateRepos(): boolean {
+    return this.signedIn && this.orgGranted("member");
+  }
+
+  canUseTasks(): boolean {
+    return this.signedIn;
+  }
+
+  canOpenTask(repo: string, number: number): boolean {
+    return this.signedIn && this.allGrants().every((grant) => grant.tasks === "all" || grant.tasks.some((task) => task.repo.toLowerCase() === repo.toLowerCase() && task.number === number));
+  }
+
+  canManageLabels(): boolean {
+    return this.signedIn && this.orgGranted("member");
+  }
+
+  canManageMembers(): boolean {
+    return this.person !== null && this.person.role !== "member" && this.orgGranted("admin");
+  }
+
+  invitableRoles(): Role[] {
+    if (!this.canManageMembers()) return [];
+    return this.person!.role === "owner" ? ROLES : ["admin", "member"];
+  }
+
+  canModerateComments(): boolean {
+    return this.person !== null && this.person.role !== "member";
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@refs/design-system",
+  "version": "0.1.0",
+  "description": "The refs design system: Cloudflare Kumo plus refs components. Replace this package to restyle refs.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./styles.css": "./styles.css"
+  },
+  "peerDependencies": {
+    "@cloudflare/kumo": "^2.14.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "@refs/backend": "*"
+  }
+}

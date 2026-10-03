@@ -1,0 +1,12 @@
+{
+  "name": "@refs/backend",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./contract": "./contract/index.ts"
+  },
+  "dependencies": {
+    "marked": "^18.0.14"
+  }
+}

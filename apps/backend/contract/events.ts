@@ -1,0 +1,61 @@
+import type { Attribution, Role } from "./actor.ts";
+import type { Id, Timestamp } from "./common.ts";
+import type { Label, PersonRef, TaskStatus, Visibility } from "./views.ts";
+
+/**
+ * The thing an event belongs to. Streams use internal ids, which never change, so a
+ * repository rename or task transfer keeps its history. A task's timeline is its stream.
+ */
+export type Stream = "org" | `repo:${string}` | `task:${number}`;
+
+interface Payloads {
+  "task.opened": { readonly title: string };
+  "task.commented": { readonly body: string; readonly html: string; readonly editedAt: Timestamp | null };
+  "task.closed": Record<string, never>;
+  "task.reopened": Record<string, never>;
+  "task.renamed": { readonly from: string; readonly to: string };
+  "task.assigned": { readonly assignee: PersonRef };
+  "task.unassigned": { readonly assignee: PersonRef };
+  "task.transferred": { readonly from: { readonly repo: string; readonly number: number }; readonly to: { readonly repo: string; readonly number: number } };
+  "task.labeled": { readonly label: Pick<Label, "name" | "color"> };
+  "task.unlabeled": { readonly label: Pick<Label, "name" | "color"> };
+  "repo.created": { readonly name: string; readonly visibility: Visibility };
+  "repo.forked": { readonly name: string; readonly from: string };
+  "repo.imported": { readonly name: string; readonly url: string };
+  "repo.updated": { readonly description?: string; readonly visibility?: Visibility };
+  "repo.deleted": { readonly name: string };
+  "repo.pushed": { readonly updates: readonly { readonly ref: string; readonly from: string | null; readonly to: string | null }[] };
+  "member.invited": { readonly email: string; readonly role: Role };
+  "member.joined": { readonly person: PersonRef; readonly role: Role };
+  "invitation.revoked": { readonly email: string };
+}
+
+export type EventKind = keyof Payloads;
+
+export type RefsEvent = {
+  [K in EventKind]: {
+    readonly id: Id;
+    readonly stream: Stream;
+    readonly kind: K;
+    readonly data: Payloads[K];
+    readonly by: Attribution;
+    readonly at: Timestamp;
+    /**
+     * The event this one follows from, when it is not simply the previous event on its stream.
+     * Reserved for the code graph, where work can branch from any earlier point.
+     */
+    readonly parent: Id | null;
+  };
+}[EventKind];
+
+export type EventOf<K extends EventKind> = Extract<RefsEvent, { kind: K }>;
+
+/** A comment's status from the viewer's side, so the UI can offer edit and delete. */
+export interface CommentPermissions {
+  readonly edit: boolean;
+  readonly delete: boolean;
+}
+
+export type TimelineItem = RefsEvent & { readonly can?: CommentPermissions };
+
+export type { TaskStatus };

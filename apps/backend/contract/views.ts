@@ -1,0 +1,160 @@
+import type { AgentIdentity, Attribution, Person, Role } from "./actor.ts";
+import type { Id, Timestamp } from "./common.ts";
+
+export type Visibility = "public" | "private";
+export type TaskStatus = "open" | "closed";
+export type LabelColor = "blue" | "green" | "orange" | "purple" | "red" | "teal" | "neutral";
+
+export interface Org {
+  readonly name: string;
+}
+
+export interface Viewer {
+  readonly org: Org;
+  readonly person: Person | null;
+  readonly agent: AgentIdentity | null;
+  /** Permission hints for rendering. The handles enforce the real rules. */
+  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean };
+}
+
+export interface RepoSummary {
+  readonly name: string;
+  readonly description: string;
+  readonly visibility: Visibility;
+  readonly createdAt: Timestamp;
+  readonly openTasks: number;
+  readonly forks: number;
+  readonly origin: { readonly kind: "fork"; readonly repo: string | null } | { readonly kind: "import"; readonly url: string } | null;
+  readonly cloneUrl: string;
+  readonly can: { readonly write: boolean; readonly admin: boolean };
+}
+
+export interface RefList {
+  readonly defaultRef: string | null;
+  readonly branches: readonly string[];
+  readonly tags: readonly string[];
+}
+
+/** Where a path inside a repository resolved to. `ref` may be a branch, tag or full commit hash. */
+export interface Location {
+  readonly ref: string;
+  readonly path: readonly string[];
+}
+
+export interface CommitSummary {
+  readonly hash: string;
+  readonly title: string;
+  readonly author: string;
+  readonly committedAt: Timestamp;
+  /** Who pushed it through refs, when known. Absent for commits imported from elsewhere. */
+  readonly pushedBy?: Attribution;
+}
+
+export type EntryType = "tree" | "blob" | "symlink" | "gitlink" | "exec";
+
+export interface TreeEntry {
+  readonly name: string;
+  readonly type: EntryType;
+}
+
+export interface Tree {
+  readonly location: Location;
+  readonly commit: CommitSummary;
+  readonly entries: readonly TreeEntry[];
+  /** Sanitized HTML. */
+  readonly readme: { readonly name: string; readonly html: string } | null;
+}
+
+export type FileBody =
+  | { readonly kind: "text"; readonly lines: readonly string[] }
+  | { readonly kind: "markdown"; readonly html: string }
+  | { readonly kind: "image"; readonly rawUrl: string }
+  | { readonly kind: "binary"; readonly rawUrl: string }
+  | { readonly kind: "too_large"; readonly rawUrl: string };
+
+export interface File {
+  readonly location: Location;
+  readonly name: string;
+  readonly size: number;
+  readonly body: FileBody;
+}
+
+export interface RawFile {
+  readonly name: string;
+  readonly contentType: string;
+  readonly body: ReadableStream<Uint8Array>;
+  readonly cacheable: boolean;
+}
+
+export interface LastChanges {
+  readonly asOf: Timestamp;
+  /** Keyed by entry name. Entries changed before the searched history are absent. */
+  readonly changes: Readonly<Record<string, CommitSummary>>;
+}
+
+export interface Label {
+  readonly id: Id;
+  readonly name: string;
+  readonly color: LabelColor;
+  readonly description: string;
+}
+
+export interface LabelWithUsage extends Label {
+  readonly openTasks: number;
+}
+
+export interface PersonRef {
+  readonly id: Id;
+  readonly name: string;
+}
+
+export interface TaskSummary {
+  /** The task's number within its repository, as in `/<repo>/tasks/<number>`. */
+  readonly number: number;
+  readonly repo: string;
+  readonly title: string;
+  readonly status: TaskStatus;
+  readonly author: PersonRef;
+  readonly assignee: PersonRef | null;
+  readonly labels: readonly Label[];
+  readonly comments: number;
+  readonly createdAt: Timestamp;
+  readonly closedAt: Timestamp | null;
+}
+
+export interface TaskDetail extends TaskSummary {
+  readonly body: string;
+  /** Sanitized HTML of `body`, or null when it is empty. */
+  readonly bodyHtml: string | null;
+  readonly updatedAt: Timestamp;
+}
+
+export interface TaskCounts {
+  readonly open: number;
+  readonly closed: number;
+}
+
+export interface Member extends Person {
+  readonly joinedAt: Timestamp;
+}
+
+export interface Invitation {
+  readonly id: Id;
+  readonly email: string;
+  readonly role: Role;
+  readonly invitedBy: PersonRef;
+  readonly expiresAt: Timestamp;
+  readonly expired: boolean;
+}
+
+export interface AccessToken {
+  readonly id: Id;
+  readonly name: string;
+  readonly createdAt: Timestamp;
+  readonly lastUsedAt: Timestamp | null;
+}
+
+export interface Choice {
+  readonly id: Id;
+  readonly name: string;
+}

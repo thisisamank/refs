@@ -1,0 +1,208 @@
+import type { Grant, Person, Role } from "./actor.ts";
+import type { Id, Outcome, Page, PageRequest } from "./common.ts";
+import type { TimelineItem } from "./events.ts";
+import type {
+  AccessToken,
+  Choice,
+  CommitSummary,
+  File,
+  Invitation,
+  Label,
+  LabelColor,
+  LabelWithUsage,
+  LastChanges,
+  Location,
+  Member,
+  Org,
+  RawFile,
+  RefList,
+  RepoSummary,
+  TaskCounts,
+  TaskDetail,
+  TaskStatus,
+  TaskSummary,
+  Tree,
+  Viewer,
+  Visibility,
+} from "./views.ts";
+
+/**
+ * The backend's entire public surface. Everything a caller can do starts here, and
+ * every permission check happens behind it: a handle only exists if the actor may use it.
+ */
+export interface Backend {
+  /** Resolves the request's session cookie or access token, then opens a handle bound to that actor. Anonymous requests get an anonymous handle. */
+  refs(request: Request): Promise<Refs>;
+  /** Operations that happen before there is a signed-in actor. */
+  gate(): Gate;
+  /** Serves a Git smart-HTTP request, or returns null when the request is not a Git URL. */
+  git(request: Request): Promise<Response | null>;
+}
+
+export interface Session {
+  readonly token: string;
+  readonly maxAge: number;
+}
+
+export interface SetupInput {
+  readonly org: string;
+  readonly name: string;
+  readonly email: string;
+  readonly password: string;
+}
+
+export interface SignInInput {
+  readonly email: string;
+  readonly password: string;
+  /** The client address, used to rate-limit attempts. */
+  readonly ip: string;
+}
+
+export interface Gate {
+  status(): Promise<{ readonly org: Org | null }>;
+  setup(input: SetupInput): Promise<Outcome<Session>>;
+  signIn(input: SignInInput): Promise<Outcome<Session>>;
+  signOut(sessionToken: string): Promise<void>;
+  /** Throws `not_found` when the token is unknown, used or expired. */
+  invitation(token: string): Promise<PendingInvitation>;
+}
+
+export interface PendingInvitation {
+  readonly org: Org;
+  readonly email: string;
+  readonly role: Role;
+  accept(input: { readonly name: string; readonly password: string }): Promise<Outcome<Session>>;
+}
+
+export interface NewRepo {
+  readonly name: string;
+  readonly description: string;
+  readonly visibility: Visibility;
+  /** Copy an existing public HTTPS Git repository instead of starting empty. */
+  readonly importFrom?: string;
+}
+
+export interface TaskQuery {
+  readonly status: TaskStatus;
+  readonly repo?: string;
+  readonly label?: string;
+  readonly assignee?: "me" | Id;
+  readonly page?: PageRequest;
+}
+
+export interface NewTask {
+  readonly title: string;
+  readonly body: string;
+  readonly repo: string;
+  readonly assignee: Id | null;
+  readonly labels: readonly Id[];
+}
+
+/**
+ * Everything the current actor can reach. Anonymous actors can read public repositories
+ * and nothing else; any method that needs more throws `sign_in_required`.
+ */
+export interface Refs {
+  readonly viewer: Viewer;
+  repos(): Promise<RepoSummary[]>;
+  /** Throws `not_found` when the repository is missing or the actor may not see it. */
+  repo(name: string): Promise<Repo>;
+  createRepo(input: NewRepo): Promise<Outcome<RepoSummary>>;
+  tasks(query: TaskQuery): Promise<{ readonly page: Page<TaskSummary>; readonly counts: TaskCounts }>;
+  /**
+   * Throws `not_found` when the task is missing or outside the actor's grant. A task that was
+   * transferred is still found by its old repository and number; `detail` then holds its
+   * current location, so callers can redirect.
+   */
+  task(repo: string, number: number): Promise<Task>;
+  createTask(input: NewTask): Promise<Outcome<TaskSummary>>;
+  /** The repositories, people and labels a task can be linked to. */
+  taskChoices(): Promise<{ readonly repos: Choice[]; readonly people: Choice[]; readonly labels: Label[] }>;
+  labels(): Promise<Labels>;
+  /** Throws `sign_in_required` for anonymous actors. */
+  me(): Promise<Me>;
+  /** Throws `not_found` unless the actor may manage members. */
+  members(): Promise<Members>;
+  /** A narrower handle for the same actor. Grants only ever intersect, so this can never widen access. */
+  attenuate(grant: Grant): Refs;
+}
+
+export type RepoHome =
+  | { readonly kind: "preparing" }
+  | { readonly kind: "empty" }
+  | { readonly kind: "tree"; readonly refs: RefList; readonly tree: Tree };
+
+/**
+ * One repository the actor can see. Paths are passed as the URL segments after the view
+ * (for example `["feature", "x", "src", "app.ts"]`); the handle works out which part is
+ * the branch, tag or commit and which part is the path.
+ */
+export interface Repo {
+  readonly summary: RepoSummary;
+  home(): Promise<RepoHome>;
+  refs(): Promise<RefList>;
+  /** Each throws `not_found` when the ref or path does not exist. */
+  tree(at: readonly string[]): Promise<Tree>;
+  file(at: readonly string[]): Promise<File>;
+  raw(at: readonly string[]): Promise<RawFile>;
+  history(at: readonly string[], page?: PageRequest): Promise<{ readonly location: Location; readonly page: Page<CommitSummary> }>;
+  lastChanges(at: readonly string[]): Promise<LastChanges>;
+  fork(input: Omit<NewRepo, "importFrom">): Promise<Outcome<RepoSummary>>;
+  /** Throws `not_found` unless the actor may administer this repository. */
+  settings(): Promise<RepoSettings>;
+}
+
+export interface RepoSettings {
+  readonly description: string;
+  readonly visibility: Visibility;
+  update(changes: { readonly description?: string; readonly visibility?: Visibility }): Promise<Outcome>;
+  /** Permanently deletes the repository and its history. `confirmName` must equal the repository's name. */
+  delete(confirmName: string): Promise<Outcome>;
+}
+
+export interface Task {
+  readonly detail: TaskDetail;
+  timeline(): Promise<TimelineItem[]>;
+  /** Adds a comment. With `then`, also closes or reopens the task in the same change. */
+  comment(body: string, then?: TaskStatus): Promise<Outcome>;
+  setStatus(status: TaskStatus): Promise<Outcome>;
+  rename(title: string): Promise<Outcome>;
+  describe(body: string): Promise<Outcome>;
+  assign(person: Id | null): Promise<Outcome>;
+  /** Moves the task to another repository, where it takes the next number. Its old address keeps resolving to it. */
+  transfer(repo: string): Promise<Outcome<{ readonly repo: string; readonly number: number }>>;
+  setLabels(labels: readonly Id[]): Promise<Outcome>;
+  editComment(comment: Id, body: string): Promise<Outcome>;
+  deleteComment(comment: Id): Promise<Outcome>;
+}
+
+export interface LabelInput {
+  readonly name: string;
+  readonly color: LabelColor;
+  readonly description: string;
+}
+
+export interface Labels {
+  list(): Promise<LabelWithUsage[]>;
+  create(input: LabelInput): Promise<Outcome<Label>>;
+  update(label: Id, input: LabelInput): Promise<Outcome<Label>>;
+  delete(label: Id): Promise<Outcome>;
+}
+
+export interface Me {
+  readonly person: Person;
+  tokens(): Promise<AccessToken[]>;
+  /** `secret` is returned once and never stored in readable form. */
+  createToken(name: string): Promise<Outcome<{ readonly token: AccessToken; readonly secret: string }>>;
+  revokeToken(token: Id): Promise<Outcome>;
+}
+
+export interface Members {
+  /** The roles this actor may hand out. */
+  readonly invitableRoles: readonly Role[];
+  list(): Promise<Member[]>;
+  invitations(): Promise<Invitation[]>;
+  /** `link` is returned once; only its hash is stored. */
+  invite(input: { readonly email: string; readonly role: Role }): Promise<Outcome<{ readonly invitation: Invitation; readonly link: string }>>;
+  revokeInvitation(invitation: Id): Promise<Outcome>;
+}

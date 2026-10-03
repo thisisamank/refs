@@ -1,0 +1,103 @@
+import { LinkButton } from "@cloudflare/kumo/components/button";
+import { Empty } from "@cloudflare/kumo/components/empty";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { ClockCounterClockwiseIcon, FileDashedIcon } from "@phosphor-icons/react";
+import { data } from "react-router";
+import type { Route } from "./+types/repo-blob";
+import { repoLink, splatSegments, type File } from "@refs/backend/contract";
+import { BranchPicker, PathBreadcrumbs } from "@refs/design-system";
+import { found, refs } from "../lib/session";
+
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `${params["*"]} · ${params.repo} · refs` }];
+
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const segments = splatSegments(params["*"]);
+  if (!segments) throw data(null, { status: 404 });
+  const repo = await found(refs(context).repo(params.repo));
+  const [file, refList] = await found(Promise.all([repo.file(segments), repo.refs()]));
+  return { repo: repo.summary.name, refs: refList, file };
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function FileBodyView({ file }: { file: File }) {
+  const body = file.body;
+  if (body.kind === "image") {
+    return (
+      <div className="checkerboard flex justify-center p-8">
+        <img src={body.rawUrl} alt={file.name} className="max-w-full" />
+      </div>
+    );
+  }
+  if (body.kind === "markdown") return <article className="markdown px-8 py-6" dangerouslySetInnerHTML={{ __html: body.html }} />;
+  if (body.kind === "text") {
+    return (
+      <div className="overflow-x-auto">
+        <table className="code-view">
+          <tbody>
+            {body.lines.map((line, i) => (
+              <tr key={i} id={`L${i + 1}`}>
+                <td className="line-number">
+                  <a href={`#L${i + 1}`}>{i + 1}</a>
+                </td>
+                <td className="line">{line}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <div className="p-6">
+      <Empty
+        size="sm"
+        icon={<FileDashedIcon size={32} className="text-kumo-subtle" />}
+        title={body.kind === "binary" ? "Binary file not shown" : "File too large to display"}
+        contents={
+          <LinkButton variant="secondary" href={body.rawUrl}>
+            View raw
+          </LinkButton>
+        }
+      />
+    </div>
+  );
+}
+
+export default function RepoBlob({ loaderData }: Route.ComponentProps) {
+  const { repo, refs: refList, file } = loaderData;
+  const { ref, path } = file.location;
+  const rawUrl = repoLink(repo, "raw", ref, path);
+  const lines = file.body.kind === "text" ? `${file.body.lines.length} lines · ` : "";
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <BranchPicker repo={repo} refs={refList} current={ref} />
+          <PathBreadcrumbs repo={repo} current={ref} path={path} />
+        </div>
+        <LinkButton variant="secondary" href={repoLink(repo, "commits", ref)} icon={<ClockCounterClockwiseIcon />}>
+          History
+        </LinkButton>
+      </div>
+      <LayerCard>
+        <LayerCard.Secondary className="flex items-center justify-between font-normal">
+          <span className="text-sm">
+            {lines}
+            {formatSize(file.size)}
+          </span>
+          <LinkButton variant="secondary" size="sm" href={rawUrl}>
+            Raw
+          </LinkButton>
+        </LayerCard.Secondary>
+        <LayerCard.Primary className="gap-0 p-0">
+          <FileBodyView file={file} />
+        </LayerCard.Primary>
+      </LayerCard>
+    </div>
+  );
+}

@@ -1,0 +1,108 @@
+import { now } from "./auth.ts";
+import type { Actor } from "./contract/actor.ts";
+import { MAX_DESCRIPTION_LENGTH } from "./contract/limits.ts";
+import type { RepoSummary, Visibility } from "./contract/views.ts";
+import type { Policy, RepoFacts } from "./policy.ts";
+import { principal } from "./policy.ts";
+
+export interface RepoRecord {
+  id: string;
+  name: string;
+  description: string;
+  visibility: Visibility;
+  default_branch: string;
+  artifacts_name: string;
+  creator_id: string;
+  created_at: number;
+  forked_from_url: string | null;
+  forked_from_name: string | null;
+  open_tasks: number;
+  forks: number;
+}
+
+const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest"]);
+
+const SELECT_REPO =
+  "SELECT r.*, f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r LEFT JOIN repos f ON f.id = r.forked_from_repo_id";
+
+export function repoFacts(record: RepoRecord): RepoFacts {
+  return { name: record.name, visibility: record.visibility, creatorId: record.creator_id };
+}
+
+export async function findRepoRecord(db: D1Database, name: string): Promise<RepoRecord | null> {
+  return db.prepare(`${SELECT_REPO} WHERE r.name = ?`).bind(name).first<RepoRecord>();
+}
+
+export async function listRepoRecords(db: D1Database): Promise<RepoRecord[]> {
+  const { results } = await db.prepare(`${SELECT_REPO} ORDER BY r.name COLLATE NOCASE`).all<RepoRecord>();
+  return results;
+}
+
+export function toSummary(record: RepoRecord, policy: Policy, origin: string): RepoSummary {
+  const facts = repoFacts(record);
+  return {
+    name: record.name,
+    description: record.description,
+    visibility: record.visibility,
+    createdAt: record.created_at,
+    openTasks: record.open_tasks,
+    forks: record.forks,
+    origin: record.forked_from_url ? { kind: "import", url: record.forked_from_url } : record.forked_from_name ? { kind: "fork", repo: record.forked_from_name } : null,
+    cloneUrl: `${origin}/${record.name}.git`,
+    can: { write: policy.canWriteRepo(facts), admin: policy.canAdminRepo(facts) },
+  };
+}
+
+export function repoNameError(name: string): string | undefined {
+  if (!REPO_NAME_PATTERN.test(name)) return "Use 1–100 letters, numbers, '.', '-' or '_', starting with a letter or number.";
+  if (name.toLowerCase().endsWith(".git")) return "Repository names can't end in .git.";
+  if (RESERVED_NAMES.has(name.toLowerCase())) return `"${name}" is a reserved name.`;
+}
+
+export function descriptionError(description: string): string | undefined {
+  if (description.length > MAX_DESCRIPTION_LENGTH) return "Description is too long.";
+}
+
+export function importUrlError(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return "Use a public HTTPS URL without credentials.";
+  } catch {
+    return "Enter a valid HTTPS URL.";
+  }
+}
+
+export interface ProvisionInput {
+  name: string;
+  description: string;
+  visibility: Visibility;
+  forkOf?: string;
+  importUrl?: string;
+}
+
+/** Reserves the name in D1, then creates the Artifacts repository; rolls the row back if Artifacts fails. */
+export async function provisionRepo(db: D1Database, actor: Actor, input: ProvisionInput, provision: (id: string) => Promise<unknown>): Promise<{ id: string } | { error: string; conflict: boolean }> {
+  const creator = principal(actor);
+  if (!creator) return { error: "Sign in to create repositories.", conflict: false };
+  const id = crypto.randomUUID();
+  try {
+    await db
+      .prepare(
+        "INSERT INTO repos (id, name, description, visibility, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(id, input.name, input.description, input.visibility, id, creator.id, input.forkOf ?? null, input.importUrl ?? null, now())
+      .run();
+  } catch {
+    return { error: `A repository named "${input.name}" already exists.`, conflict: true };
+  }
+
+  try {
+    await provision(id);
+  } catch (error) {
+    console.error("artifacts provisioning failed", id, error);
+    await db.prepare("DELETE FROM repos WHERE id = ?").bind(id).run();
+    return { error: input.importUrl ? "Couldn't import from that URL. Make sure it's a public Git repository." : "Couldn't create the repository storage. Try again.", conflict: false };
+  }
+  return { id };
+}
