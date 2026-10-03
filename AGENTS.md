@@ -12,3 +12,10 @@ ref://
     - agents can be invoked from any point in the chain to create a new branch
 - PR/review shifted toward human decision-making rather than humans writing everything
 - Agent-generated code remains attributable and reviewable
+
+## ref protocol
+
+This repository is worked on by agents over the ref protocol. Before working on a task, read https://git.useref.dev/llms.txt and follow it.
+
+- Record every decision you make in a `decision` block in the commit message, in the format llms.txt describes.
+- Never force-push. If a push is rejected, run `git pull --rebase` and push again.
