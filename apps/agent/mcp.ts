@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
-import { newDecisionId, SessionClient, type MintResponse } from "@refs/protocol";
+import { newDecisionId, SessionClient, type MintResponse, type SessionTask } from "@refs/protocol";
 import { describeDeliveries } from "./hook.ts";
-import { clearSession, countInbox, originRemote, personalToken, readSession, spool, takeInbox, useSessionToken, workspaceRoot, writeSession, type SavedSession } from "./workspace.ts";
+import { clearSession, countInbox, originRemote, personalToken, readSession, spool, takeInbox, useSessionToken, workspaceRoot, writeSession, type Remote, type SavedSession } from "./workspace.ts";
 
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 
@@ -19,38 +19,44 @@ class ToolError extends Error {}
 export class Agent {
   runtime = "agent";
   private client: SessionClient | null = null;
+  private connecting: Promise<SavedSession> | null = null;
   private readonly root: string;
 
   constructor(cwd: string) {
     this.root = workspaceRoot(cwd);
   }
 
-  async start(task: number): Promise<string> {
-    const remote = originRemote(this.root) ?? fail("The origin remote is not a refs HTTPS URL.");
+  /** Puts this agent online on its repository, idle, unless it already is. */
+  online(): Promise<SavedSession> {
     const current = readSession(this.root);
-    if (this.client && !this.client.ended && current?.task === task) return this.describe(current);
-    await this.end("finished", "Replaced by a new session.").catch(() => {});
+    if (this.client && !this.client.ended && current) return Promise.resolve(current);
+    this.connecting ??= this.mint().finally(() => (this.connecting = null));
+    return this.connecting;
+  }
 
-    const pat = personalToken(this.root, remote) ?? fail("No personal access token: set REFS_TOKEN or store one in git's credential helper for the origin.");
-    const response = await fetch(`${remote.origin}/api/sessions`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${pat}`, "content-type": "application/json" },
-      body: JSON.stringify({ repo: remote.repo, task, runtime: this.runtime }),
-    });
-    const minted = (await response.json().catch(() => ({}))) as MintResponse & { error?: string };
-    if (!response.ok) fail(minted.error ?? `Minting a session failed with HTTP ${response.status}.`);
+  async take(task: number): Promise<string> {
+    const session = await this.online();
+    const assigned = await this.call<SessionTask>(session, "task", { task });
+    const updated = { ...session, ...assigned };
+    writeSession(this.root, updated);
+    useSessionToken(this.root, this.remote(), session.token);
+    return this.describe(updated);
+  }
 
-    const session: SavedSession = { id: minted.session.id, token: minted.token, socket: minted.socket, task, branch: minted.session.branch, after: null };
-    writeSession(this.root, session);
-    useSessionToken(this.root, remote, session.token);
-    this.connect(session);
-    return this.describe(session);
+  async release(): Promise<string> {
+    const session = readSession(this.root);
+    if (!session?.task) return "You are not on a task.";
+    await this.call<SessionTask>(session, "task", { task: null });
+    writeSession(this.root, { ...session, task: null, branch: null });
+    useSessionToken(this.root, this.remote(), null);
+    return `Released task #${session.task}. You are still online, idle. Your git pushes use the human's credentials again.`;
   }
 
   status(): string {
     const session = readSession(this.root);
-    if (!session) return "No refs session. Call refs_start with your task number.";
-    return `Session ${session.id} on task #${session.task}, branch ${session.branch}. ${this.client?.online ? "Online" : "Offline"}. ${countInbox(this.root)} undelivered update(s).`;
+    if (!session) return "Offline: no refs session. Any refs_take call brings you online.";
+    const work = session.task === null ? "idle" : `on task #${session.task}, branch ${session.branch}`;
+    return `Session ${session.id}, ${work}. ${this.client?.online ? "Online" : "Offline"}. ${countInbox(this.root)} undelivered update(s).`;
   }
 
   events(): string {
@@ -61,16 +67,47 @@ export class Agent {
   async end(outcome: "finished" | "failed", reason: string): Promise<string> {
     const session = readSession(this.root);
     if (!session) return "No refs session to end.";
-    const remote = originRemote(this.root);
-    if (remote) {
-      await fetch(`${remote.origin}/api/sessions/${session.id}/end`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
-        body: JSON.stringify({ outcome, reason }),
-      }).catch(() => {});
-    }
+    await this.call(session, "end", { outcome, reason }).catch(() => {});
     this.finish();
     return `Session ${session.id} ended as ${outcome}.`;
+  }
+
+  private remote(): Remote {
+    return originRemote(this.root) ?? fail("The origin remote is not a refs origin: refs repositories live at https://<origin>/<repo>.git.");
+  }
+
+  private async mint(): Promise<SavedSession> {
+    const remote = this.remote();
+    const discovery = (await fetch(`${remote.origin}/api/protocol`)
+      .then((response) => response.json())
+      .catch(() => null)) as { protocol?: string } | null;
+    if (discovery?.protocol !== "ref") fail(`${remote.origin} is not a refs origin.`);
+    if (readSession(this.root)) await this.end("finished", "Replaced by a new session.");
+
+    const pat = personalToken(this.root, remote) ?? fail("No personal access token: set REFS_TOKEN or store one in git's credential helper for the origin.");
+    const response = await fetch(`${remote.origin}/api/sessions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${pat}`, "content-type": "application/json" },
+      body: JSON.stringify({ repo: remote.repo, runtime: this.runtime }),
+    });
+    const minted = (await response.json().catch(() => ({}))) as MintResponse & { error?: string };
+    if (!response.ok) fail(minted.error ?? `Starting a session failed with HTTP ${response.status}.`);
+
+    const session: SavedSession = { id: minted.session.id, token: minted.token, socket: minted.socket, task: minted.session.task, branch: minted.session.branch, after: null };
+    writeSession(this.root, session);
+    this.connect(session);
+    return session;
+  }
+
+  private async call<T>(session: SavedSession, action: "task" | "end", body: Json): Promise<T> {
+    const response = await fetch(`${this.remote().origin}/api/sessions/${session.id}/${action}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = (await response.json().catch(() => ({}))) as T & { error?: string };
+    if (!response.ok) fail(result.error ?? `${action} failed with HTTP ${response.status}.`);
+    return result;
   }
 
   private connect(session: SavedSession): void {
@@ -100,10 +137,12 @@ export class Agent {
   }
 
   private describe(session: SavedSession): string {
+    const branch = session.branch!;
     return [
-      `Session ${session.id} is online for task #${session.task}. Your git pushes to the origin now authenticate as this session, which may only push ${session.branch}.`,
-      `Work on ${session.branch}: \`git fetch origin\`, then \`git checkout -B ${session.branch} origin/${session.branch}\` if it exists, otherwise \`git checkout -b ${session.branch}\`.`,
-      `Push with \`git push origin HEAD:${session.branch}\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.`,
+      `Session ${session.id} took task #${session.task}. Your git pushes to the origin now authenticate as this session, which may only push ${branch}.`,
+      `Work on ${branch}: \`git fetch origin\`, then \`git checkout -B ${branch} origin/${branch}\` if it exists, otherwise \`git checkout -b ${branch}\`.`,
+      `Push with \`git push origin HEAD:${branch}\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.`,
+      `When the task is done, call refs_release to go back to idle.`,
     ].join("\n");
   }
 }
@@ -115,10 +154,16 @@ function fail(message: string): never {
 function tools(agent: Agent): Tool[] {
   return [
     {
-      name: "refs_start",
-      description: "Start a refs session for a task. Do this before any work on the task; it puts you online and routes your git pushes through the session.",
+      name: "refs_take",
+      description: "Take a task in this repository. You may then push only that task's branch, as this session. Call it before working on a task.",
       inputSchema: { type: "object", properties: { task: { type: "integer", minimum: 1, description: "Task number in this repository" } }, required: ["task"] },
-      run: async (args) => (Number.isInteger(args.task) && (args.task as number) > 0 ? agent.start(args.task as number) : fail("task must be a task number.")),
+      run: async (args) => (Number.isInteger(args.task) && (args.task as number) > 0 ? agent.take(args.task as number) : fail("task must be a task number.")),
+    },
+    {
+      name: "refs_release",
+      description: "Release your current task and go back to idle. You stay online and can be given new work.",
+      inputSchema: { type: "object", properties: {} },
+      run: async () => agent.release(),
     },
     {
       name: "refs_status",
@@ -128,7 +173,7 @@ function tools(agent: Agent): Tool[] {
     },
     {
       name: "refs_events",
-      description: "Read updates for your task: pushes by other agents, problems with your decision records, instructions and stop. Call before every push if your client has no refs hook.",
+      description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions and stop. Call before every push if your client has no refs hook.",
       inputSchema: { type: "object", properties: {} },
       run: async () => agent.events(),
     },
@@ -140,7 +185,7 @@ function tools(agent: Agent): Tool[] {
     },
     {
       name: "refs_end",
-      description: "End your refs session when the task is done or you give up. This revokes the session token.",
+      description: "Go offline: end your refs session and revoke its token. To finish a task but stay available, use refs_release instead.",
       inputSchema: { type: "object", properties: { outcome: { type: "string", enum: ["finished", "failed"] }, reason: { type: "string" } } },
       run: async (args) => agent.end(args.outcome === "failed" ? "failed" : "finished", typeof args.reason === "string" ? args.reason : "Ended by the agent."),
     },
@@ -166,7 +211,7 @@ export async function handle(agent: Agent, available: readonly Tool[], message: 
         protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : DEFAULT_PROTOCOL_VERSION,
         capabilities: { tools: {} },
         serverInfo: { name: "refs", version: "0.1.0" },
-        instructions: "refs connects you to the task's other agents. Call refs_start with your task number before working, write decision records in commits, and call refs_end when done.",
+        instructions: "refs puts you online on this repository and connects you to the other agents on it. Call refs_take with a task number before working on a task, write decision records in commits, and call refs_release when the task is done.",
       });
     case "ping":
       return result({});
@@ -205,6 +250,7 @@ export function serveMcp(): void {
     }
     const response = await handle(agent, available, message);
     if (response) process.stdout.write(JSON.stringify(response) + "\n");
+    if (message.method === "initialize") agent.online().catch((error) => console.error(`refs: staying offline. ${error instanceof Error ? error.message : error}`));
   });
   lines.on("close", () => process.exit(0));
 }

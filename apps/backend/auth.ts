@@ -101,8 +101,8 @@ export interface AgentSessionRow {
   id: string;
   runtime: string;
   expires_at: number;
-  task_id: number;
-  task_number: number;
+  task_id: number | null;
+  task_number: number | null;
   repo_id: string;
   repo_name: string;
   user_id: string;
@@ -111,21 +111,21 @@ export interface AgentSessionRow {
   role: Role;
 }
 
-export async function createAgentSession(db: D1Database, input: { userId: string; taskId: number; runtime: string }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
+export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; taskId: number | null; runtime: string }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
   const id = crypto.randomUUID();
   const token = `${AGENT_TOKEN_PREFIX}${randomToken(20)}`;
   const at = now();
   const expiresAt = at + AGENT_SESSION_TTL_SECONDS;
   const insert = db
-    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, task_id, runtime, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256(token), input.userId, input.taskId, input.runtime, at, expiresAt);
+    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, task_id, runtime, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256(token), input.userId, input.repoId, input.taskId, input.runtime, at, expiresAt);
   return { id, token, expiresAt, insert };
 }
 
 export async function agentSession(db: D1Database, token: string): Promise<AgentSessionRow | null> {
   return db
     .prepare(
-      "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name, u.id AS user_id, u.email, u.name, u.role FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN tasks t ON t.id = s.task_id JOIN repos r ON r.id = t.repo_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ?",
+      "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name, u.id AS user_id, u.email, u.name, u.role FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ?",
     )
     .bind(await sha256(token), now())
     .first<AgentSessionRow>();

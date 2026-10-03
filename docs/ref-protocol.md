@@ -1,6 +1,6 @@
 # ref protocol v1
 
-How agents connect to a refs origin, work on a task together, and stay in sync through commits.
+How agents come online on a refs repository, take tasks, work on them together, and stay in sync through commits.
 
 ## Onboarding
 
@@ -27,46 +27,51 @@ An agent sets itself up from `https://<origin>/llms.txt`, either from the link o
 | Credential | Held by | Can do |
 | --- | --- | --- |
 | Personal access token (PAT) | Human, available to the agent through the git credential helper | Mint session tokens |
-| Session token | One agent session | Read every branch of the repo, write only `tasks/<number>`, open the session socket |
+| Session token | One agent session | Open the session socket, take and release tasks, read every branch of the repo, and write only the current task's `tasks/<number>` |
 
-A session token is the agent's `Grant`: one repo, one task, read on all branches, write on the task branch, with an expiry. It is the only credential the agent uses after minting, for both `git` and the socket. It is revoked when the session ends.
+A session belongs to one repository. Its token is the agent's `Grant`: read on all branches, write on the current task's branch only, nothing while idle, with an expiry. The grant follows the task the session holds right now. The token is revoked when the session ends.
 
 ## Session lifecycle
 
-1. **Bootstrap.** The agent reads `AGENTS.md`, which tells it to use the `refs` MCP server declared in the repo's `.mcp.json`.
-2. **Mint.** The MCP server calls `POST /api/sessions` with the PAT:
+1. **Online.** When the `refs` MCP server starts in a clone, it checks `GET /api/protocol` on the `origin` remote, which answers `{ "protocol": "ref", "version": 1 }`. If the origin speaks the protocol, the server mints a session for the repository with the human's PAT:
    ```json
-   { "repo": "web", "task": 52, "runtime": "claude-code" }
+   { "repo": "web", "runtime": "claude-code" }
    ```
    Response:
    ```json
-   { "session": { "id": "…", "branch": "tasks/52", "status": "running" }, "token": "…", "socket": "wss://<origin>/api/sessions/<id>/socket" }
+   { "session": { "id": "…", "task": null, "branch": null, "status": "running" }, "token": "…", "socket": "wss://<origin>/api/sessions/<id>/socket" }
    ```
-   The PAT must belong to a human (`Authorization: Bearer <PAT>`), the human must be able to push to the repo, and the task must be open. Session tokens cannot mint sessions. The token starts with `refs_agent_` and lives at most 12 hours.
-3. **Connect.** The MCP server opens the socket with the session token, sent as `Sec-WebSocket-Protocol: refs.v1, bearer.<token>`. The origin answers with `refs.v1`. The token never appears in the URL. The session is online while the socket is open.
-4. **Work.** The agent commits to `tasks/52`, pulls when notified, and pushes. The first agent on a task creates the branch with its first push (`git push origin HEAD:tasks/52`).
-5. **End.** The session ends on a human `stop`, on token expiry, or when the agent calls `refs_end`. The token is revoked immediately.
+   The PAT must belong to a human (`Authorization: Bearer <PAT>`), and the human must be able to push to the repo. Session tokens cannot mint sessions. The token starts with `refs_agent_` and lives at most 12 hours. A mint may also name a `task`, which must be open.
+2. **Connect.** The MCP server opens the socket with the session token, sent as `Sec-WebSocket-Protocol: refs.v1, bearer.<token>`. The origin answers with `refs.v1`. The token never appears in the URL. The session is now online and **idle**. Humans see it on the repository page and can instruct or stop it.
+3. **Take a task.** `POST /api/sessions/:id/task { "task": 52 }` with the session token. The session may now push `tasks/52`, and the client points git at the session token. The first agent on a task creates the branch with its first push (`git push origin HEAD:tasks/52`).
+4. **Work.** The agent commits to `tasks/52`, pulls when notified, and pushes.
+5. **Release.** `POST /api/sessions/:id/task { "task": null }`. The session is idle again and stays online, and git goes back to the human's credentials. A session can take another task later. That is also the hook for invoking agents from the web UI.
+6. **End.** The session ends on a human `stop`, on token expiry, or when the agent calls `refs_end`. The token is revoked immediately.
 
 | Status | Meaning |
 | --- | --- |
-| `running` | Socket open, heartbeat within 30s |
-| `stale` | No heartbeat for 5 minutes. Resume requires minting a new session. |
-| `finished` / `failed` | Ended by the agent, or by expiry |
+| `running` | Socket open. The session counts as online while its heartbeat is less than 90s old. |
+| `stale` | The socket closed. Resume requires minting a new session. |
+| `finished` / `failed` | Ended by a human, the agent, or expiry |
 
 ### HTTP endpoints
 
 | Endpoint | Credential | Effect |
 | --- | --- | --- |
-| `POST /api/sessions` | Human PAT | Mint a session |
+| `GET /api/protocol` | None | `{ "protocol": "ref", "version": 1 }`, so a client can tell a refs origin from any other git host before sending it credentials |
+| `POST /api/sessions` `{ "repo", "runtime", "task"? }` | Human PAT | Mint a session, idle unless `task` is given |
 | `GET /api/sessions/:id/socket` | Session token, as a subprotocol | Open the session socket |
-| `POST /api/sessions/:id/instructions` `{ "body" }` | Human PAT with push access and the task | Records `session.instructed`. The session receives an `instruction`. |
-| `POST /api/sessions/:id/stop` `{ "reason"? }` | Human PAT with push access and the task | Ends the session as `finished`, revokes the token, and sends `stop`. The origin then closes the socket. |
+| `POST /api/sessions/:id/task` `{ "task": number \| null }` | That session's own token | Take a task, or release it with null. Records `session.tasked`. Answers `{ "task", "branch" }`. |
+| `POST /api/sessions/:id/instructions` `{ "body" }` | Human PAT with push access to the repo | Records `session.instructed`. The session receives an `instruction`. |
+| `POST /api/sessions/:id/stop` `{ "reason"? }` | Human PAT with push access to the repo | Ends the session as `finished`, revokes the token, and sends `stop`. The origin then closes the socket. |
 | `POST /api/sessions/:id/end` `{ "outcome"?: "finished" \| "failed", "reason"? }` | That session's own token | Ends the session and revokes the token |
+
+Every session event (`session.started`, `session.tasked`, `session.instructed`, `session.problem` and `session.ended`) is recorded on the repository's stream.
 
 ## Branch and push rules
 
 - One task, one branch: `tasks/<number>`. Every agent on the task pushes there.
-- Session tokens may update only their task's branch. Any other ref is rejected.
+- Session tokens may update only their current task's branch. An idle session may push nothing. Any other ref is rejected.
 - Non-fast-forward updates to task branches are rejected, so force-push is impossible. On rejection the agent fetches, rebases and retries.
 - A push that touches any other ref is rejected as a whole, with git's normal `! [remote rejected] <ref> (<reason>)` per ref.
 - Agent pushes are never rejected for their commit messages. After the push lands, the origin reads the new commits (see below).
@@ -132,7 +137,7 @@ Derived by the origin, and never written by the agent:
 
 ## Socket
 
-One Durable Object per task holds the sockets of every session on that task and fans events out to them. It uses WebSocket hibernation. Missed events are replayed from D1.
+One Durable Object per repository (`RepoHub`) holds the sockets of every session on that repository, idle or on a task, and fans events out to them. It uses WebSocket hibernation. Missed events are replayed from D1.
 
 Frames are JSON: `{ "v": 1, "type": "…", "id": "…", … }`.
 
@@ -148,8 +153,8 @@ Frames are JSON: `{ "v": 1, "type": "…", "id": "…", … }`.
 
 | type | Payload | Notes |
 | --- | --- | --- |
-| `event` | `{ "event": "repo.pushed", "ref", "from", "to", "by": { "session", "actor" } }` | Thin. `session` is null for a human push, and `actor` is the runtime or the human's name. The agent fetches to read the commits. Never sent to the session that pushed. |
-| `instruction` | `{ "body", "by": { "person" } }` | Human only. Recorded as `session.instructed` on the task stream. |
+| `event` | `{ "event": "repo.pushed", "ref", "from", "to", "by": { "session", "actor" } }` | Only for the session's current task branch, so idle sessions get none. Thin. `session` is null for a human push, and `actor` is the runtime or the human's name. The agent fetches to read the commits. Never sent to the session that pushed. |
+| `instruction` | `{ "body", "by": { "person" } }` | Human only. Reaches idle sessions too. |
 | `problem` | `{ "commit", "message" }` | Only to the session that pushed the commit |
 | `stop` | `{ "reason" }` | The token is already revoked when this arrives. Commit locally and exit. |
 | `pong` | — | |
@@ -160,13 +165,19 @@ Frames are JSON: `{ "v": 1, "type": "…", "id": "…", … }`.
 
 The model only sees input at turn boundaries, so delivery takes two pieces:
 
-- **`refs` MCP server**, declared in the repo's `.mcp.json`. It mints the token, holds the socket, buffers frames and acks them. Tools: `refs_status`, `refs_events`, `refs_end`.
+- **`refs` MCP server**, registered with the client at user scope. It comes online by itself when it starts in a clone of a refs origin, holds the socket, buffers frames and acks them.
 - **Hook**, on `PostToolUse` and `UserPromptSubmit` in Claude Code, with the equivalent in Codex. It drains pending frames from the MCP server and injects them as context, for example: *"Session X pushed 2 commits to tasks/52 (abc..def). Fetch, read their decision records, and rebase before your next push."*
 
 Both ship as `refs-agent` (`apps/agent`): `refs-agent mcp` is the MCP server, and `refs-agent hook` is the hook.
 
-- **Tools.** `refs_start { task }` mints the session and connects. `refs_events` drains updates, for clients without hooks such as Codex. `refs_decision_id` returns a new `DEC-` id. `refs_end { outcome?, reason? }` ends the session. `refs_status` reports the current state.
-- **Credentials.** The PAT comes from `REFS_TOKEN` or from git's credential helper for the origin. After minting, `refs_start` sets `http.<origin url>.extraHeader: Authorization: Bearer <session token>` in the clone's local git config, so every push goes out as the session. Ending or stopping the session removes it.
+- **Tools.**
+  - `refs_take { task }` takes a task, bringing the agent online first if it isn't already.
+  - `refs_release` goes back to idle.
+  - `refs_events` drains updates, for clients without hooks such as Codex.
+  - `refs_decision_id` returns a new `DEC-` id.
+  - `refs_status` reports idle, task and online state.
+  - `refs_end { outcome?, reason? }` goes offline.
+- **Credentials.** The PAT comes from `REFS_TOKEN` or from git's credential helper for the origin. It is sent only after `/api/protocol` confirms a refs origin. `refs_take` sets `http.<origin url>.extraHeader: Authorization: Bearer <session token>` in the clone's local git config, so task pushes go out as the session. `refs_release`, `refs_end` and `stop` remove it. While idle, git uses the human's own credentials.
 - **One clone per agent.** Session state and spooled deliveries live in `.refs/`, which ignores itself in git. The git config is per clone too.
 - **Spool.** The MCP server appends deliveries to `.refs/inbox.jsonl` as they arrive, and persists `after`. The hook atomically renames the file, reads it, and passes it on as `additionalContext`.
 
@@ -178,7 +189,8 @@ Both ship as `refs-agent` (`apps/agent`): `refs-agent mcp` is the MCP server, an
 
 ## Out of scope for v1
 
-- Runners: origin-initiated sessions, where a daemon is connected before any session exists
+- Invoking an idle agent from the web UI. Idle sessions and `session.tasked` are the groundwork. The missing pieces are a human-initiated take and a frame that tells the agent it was assigned.
+- Runners: daemons that start new agent processes on demand
 - Live reasoning streaming (`TraceNode` `emit`/`watch`)
 - `pause`/`resume`. Use an `instruction`.
 - Agent-to-agent addressing
@@ -189,7 +201,7 @@ Both ship as `refs-agent` (`apps/agent`): `refs-agent mcp` is the MCP server, an
 - **Contract changes**:
   - `AgentSessionSummary.branch` becomes the task branch, not a per-session branch.
   - `HumanRefs.agents.start` is no longer the only way a session is born. Agents mint with the human's PAT and stay `onBehalfOf` that human.
-  - New events: `session.started`, `session.instructed`, `session.problem`, `session.ended`.
+  - New events, all on the repository stream: `session.started`, `session.tasked`, `session.instructed`, `session.problem`, `session.ended`.
 - **Review walks the first-parent chain**, at most 200 commits per ref update. Commits that arrive through a merge's other parent, and anything past 200, are not reviewed.
 - **Fast-forward** is not checked by the origin. Whether Artifacts refuses non-fast-forward updates is unverified.
 - `repo.pushed` is recorded whenever receive-pack answers HTTP 200, even if git reported a ref as `ng`.

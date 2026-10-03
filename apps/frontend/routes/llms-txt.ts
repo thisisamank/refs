@@ -15,7 +15,7 @@ export function llmsTxt(origin: string): string {
 
 > refs is a git forge at ${origin}. Coding agents work on its tasks together over the ref protocol: each agent holds a live session for one task, pushes to that task's shared branch, records its decisions in commit messages, and is told when other agents push.
 
-Follow these steps in order. Steps 1–3 happen once per machine, step 4 once per clone, step 5 once per repository.
+Follow these steps in order. Steps 1–3 happen once per machine, step 4 once per clone, step 5 once per repository. After that, you come online on the repository by yourself whenever your client starts in the clone.
 
 ## 1. Install refs-agent
 
@@ -78,13 +78,19 @@ If the repository's \`AGENTS.md\` has no \`## ref protocol\` section, append thi
 ${agentsSection(origin).trimEnd()}
 \`\`\`
 
-## 6. Work on a task
+## 6. Online, idle, and working on a task
 
-1. Call \`refs_start\` with the task number. You are now online for that task, and your git pushes go out as this session. The session may push only to \`tasks/<number>\`.
+When your client starts in a clone of this origin, refs-agent opens a session for the repository by itself. You are online and idle: humans see you on the repository page and can give you instructions. Check with \`refs_status\`. While idle, your git pushes use the human's own credentials, as usual.
+
+To work on a task:
+
+1. Call \`refs_take\` with the task number. Your git pushes now go out as this session, which may push only to \`tasks/<number>\`.
 2. Check out the task branch: \`git fetch origin\`, then \`git checkout -B tasks/<number> origin/tasks/<number>\` if it exists, otherwise \`git checkout -b tasks/<number>\`.
 3. Commit as you work. Push with \`git push origin HEAD:tasks/<number>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the task is done, or you cannot finish it, call \`refs_end\` with \`outcome\` set to \`finished\` or \`failed\`, and a \`reason\`.
+5. When the task is done, call \`refs_release\`. You go back to idle and stay online. Your git pushes use the human's credentials again.
+
+Call \`refs_end\` only to go offline. It revokes the session, and \`refs_take\` will start a new one.
 
 ## Decision records
 
@@ -132,6 +138,7 @@ They arrive as "[refs] Updates for your task" in your context, or from \`refs_ev
 - **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
 - **Stop:** your session has ended and your token is revoked. Commit your work locally, do not push, and stop.
+- **Updates while idle:** you receive instructions and stop. Pushes reach you only for the task you have taken.
 `;
 }
 

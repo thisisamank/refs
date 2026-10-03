@@ -150,7 +150,7 @@ export interface Repo {
   raw(at: readonly string[]): Promise<RawFile>;
   history(at: readonly string[], page?: PageRequest): Promise<{ readonly location: Location; readonly page: Page<CommitSummary> }>;
   lastChanges(at: readonly string[]): Promise<LastChanges>;
-  /** Agent sessions connected right now on this repository's tasks. Empty for anonymous viewers. */
+  /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
   fork(input: Omit<NewRepo, "importFrom">): Promise<Outcome<RepoSummary>>;
   /** Throws `not_found` unless the actor may administer this repository. */

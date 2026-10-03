@@ -136,9 +136,13 @@ function AgentsOnline({ repo, agents }: { repo: string; agents: readonly OnlineA
                 <span className="truncate font-medium">{agent.runtime}</span>
                 <span className="truncate text-kumo-subtle">
                   for {agent.onBehalfOf.name} ·{" "}
-                  <Link href={taskLink(repo, agent.task.number)} className="text-kumo-link" title={agent.task.title}>
-                    #{agent.task.number} {agent.task.title}
-                  </Link>
+                  {agent.task ? (
+                    <Link href={taskLink(repo, agent.task.number)} className="text-kumo-link" title={agent.task.title}>
+                      #{agent.task.number} {agent.task.title}
+                    </Link>
+                  ) : (
+                    "idle"
+                  )}
                 </span>
               </div>
             </li>

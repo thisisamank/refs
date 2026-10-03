@@ -1,21 +1,24 @@
 import { DurableObject } from "cloudflare:workers";
-import { encodeFrame, parseClientFrame, SUBPROTOCOL } from "@refs/protocol";
-import { DELIVERABLE_KINDS, framesFor, type DeliverableRow, type Recipient } from "./deliveries.ts";
+import { encodeFrame, parseClientFrame, SUBPROTOCOL, taskBranch } from "@refs/protocol";
+import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
 
 const REPLAY_BATCH = 500;
 
-interface Attachment extends Recipient {
+export interface HubSession {
+  session: string;
+  repoStream: string;
+}
+
+interface Attachment extends HubSession {
   cursor: number | null;
 }
 
-export type HubSession = Recipient;
-
 /**
- * One per task. Holds the sockets of every session on the task and delivers task events to them.
- * Delivery is driven by each socket's cursor into the `events` table, so replay after a reconnect
- * and live delivery are the same code path.
+ * One per repository. Holds the sockets of every session on the repository, idle or on a task, and
+ * delivers the repository's events to them. Delivery is driven by each socket's cursor into the
+ * `events` table, so replay after a reconnect and live delivery are the same code path.
  */
-export class TaskHub extends DurableObject<Env> {
+export class RepoHub extends DurableObject<Env> {
   private delivering: Promise<void> = Promise.resolve();
 
   async fetch(request: Request): Promise<Response> {
@@ -24,12 +27,12 @@ export class TaskHub extends DurableObject<Env> {
 
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [session.session]);
-    const attachment: Attachment = { session: session.session, taskStream: session.taskStream, repoStream: session.repoStream, branchRef: session.branchRef, cursor: null };
+    const attachment: Attachment = { session: session.session, repoStream: session.repoStream, cursor: null };
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: client, headers: { "sec-websocket-protocol": SUBPROTOCOL } });
   }
 
-  /** Called after an event lands on this task's streams. */
+  /** Called after an event lands on this repository's stream. */
   async notify(): Promise<void> {
     await this.deliver();
   }
@@ -73,28 +76,34 @@ export class TaskHub extends DurableObject<Env> {
   }
 
   private deliver(): Promise<void> {
-    this.delivering = this.delivering.then(() => this.deliverPending()).catch((error) => console.error("task hub delivery failed", error));
+    this.delivering = this.delivering.then(() => this.deliverPending()).catch((error) => console.error("repo hub delivery failed", error));
     return this.delivering;
   }
 
   private async deliverPending(): Promise<void> {
     const sockets = this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() as Attachment).cursor !== null);
     if (!sockets.length) return;
-    const { taskStream, repoStream } = sockets[0].deserializeAttachment() as Attachment;
+    const { repoStream } = sockets[0].deserializeAttachment() as Attachment;
+    const sessions = [...new Set(sockets.map((ws) => (ws.deserializeAttachment() as Attachment).session))];
+    const { results: tasks } = await this.env.DB.prepare("SELECT s.id, t.number FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id WHERE s.id IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify(sessions))
+      .all<{ id: string; number: number | null }>();
+    const branchOf = new Map(tasks.map((row) => [row.id, row.number === null ? null : `refs/heads/${taskBranch(row.number)}`]));
 
     for (;;) {
       const from = Math.min(...sockets.map((ws) => (ws.deserializeAttachment() as Attachment).cursor!));
       const { results } = await this.env.DB.prepare(
-        `SELECT e.id, e.stream, e.kind, e.data, e.session_id, coalesce(s.runtime, u.name) AS actor FROM events e LEFT JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN users u ON u.id = e.actor_id WHERE e.id > ? AND e.stream IN (?, ?) AND e.kind IN (${DELIVERABLE_KINDS.map(() => "?").join(", ")}) ORDER BY e.id LIMIT ${REPLAY_BATCH}`,
+        `SELECT e.id, e.kind, e.data, e.session_id, coalesce(s.runtime, u.name) AS actor FROM events e LEFT JOIN agent_sessions s ON s.id = e.session_id LEFT JOIN users u ON u.id = e.actor_id WHERE e.id > ? AND e.stream = ? AND e.kind IN (${DELIVERABLE_KINDS.map(() => "?").join(", ")}) ORDER BY e.id LIMIT ${REPLAY_BATCH}`,
       )
-        .bind(from, taskStream, repoStream, ...DELIVERABLE_KINDS)
+        .bind(from, repoStream, ...DELIVERABLE_KINDS)
         .all<DeliverableRow>();
 
       for (const ws of sockets) {
         const attachment = ws.deserializeAttachment() as Attachment;
         const fresh = results.filter((row) => row.id > attachment.cursor!);
         if (!fresh.length) continue;
-        const frames = fresh.flatMap((row) => framesFor(row, attachment));
+        const recipient = { session: attachment.session, branchRef: branchOf.get(attachment.session) ?? null };
+        const frames = fresh.flatMap((row) => framesFor(row, recipient));
         for (const frame of frames) ws.send(encodeFrame(frame));
         ws.serializeAttachment({ ...attachment, cursor: fresh[fresh.length - 1].id });
         if (frames.some((frame) => frame.type === "stop")) ws.close(1000, "Session ended");

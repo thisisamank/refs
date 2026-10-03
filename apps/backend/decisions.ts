@@ -1,7 +1,7 @@
 import { reviewCommits, type ReviewedCommit } from "@refs/protocol";
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
-import { recordEvent, taskStream } from "./events.ts";
+import { recordEvent, repoStream } from "./events.ts";
 import type { RefUpdate } from "./git.ts";
 import type { RepoRecord } from "./repos.ts";
 
@@ -23,7 +23,7 @@ async function addedCommits(repo: ArtifactsRepo, update: RefUpdate, defaultBranc
 export async function indexAgentPush(env: Env, actor: Extract<Actor, { kind: "agent" }>, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
   const db = env.DB;
   const task = actor.grant.tasks === "all" ? null : actor.grant.tasks[0];
-  const taskId = await db.prepare("SELECT task_id FROM agent_sessions WHERE id = ?").bind(actor.sessionId).first<number>("task_id");
+  const taskId = await db.prepare("SELECT task_id FROM agent_sessions WHERE id = ?").bind(actor.sessionId).first<number | null>("task_id");
   if (!task || taskId === null) return;
 
   using artifacts = await env.ARTIFACTS.get(repo.artifacts_name);
@@ -40,7 +40,7 @@ export async function indexAgentPush(env: Env, actor: Extract<Actor, { kind: "ag
       db.prepare("INSERT OR IGNORE INTO decisions (id, task_id, session_id, commit_sha, data, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(record.decisionId, taskId, actor.sessionId, commit, JSON.stringify(record), at),
       db.prepare("UPDATE decisions SET superseded_by = ? WHERE id IN (SELECT value FROM json_each(?)) AND superseded_by IS NULL").bind(record.decisionId, JSON.stringify(record.supersedes)),
     ]),
-    ...review.problems.map((problem) => recordEvent(db, actor, taskStream(taskId), "session.problem", problem, at)),
+    ...review.problems.map((problem) => recordEvent(db, actor, repoStream(repo.id), "session.problem", problem, at)),
   ];
   if (statements.length) await db.batch(statements);
 }

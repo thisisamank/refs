@@ -7,8 +7,8 @@ export interface SavedSession {
   readonly id: string;
   readonly token: string;
   readonly socket: string;
-  readonly task: number;
-  readonly branch: string;
+  readonly task: number | null;
+  readonly branch: string | null;
   readonly after: string | null;
 }
 

@@ -4,16 +4,28 @@ export const STALE_AFTER_SECONDS = 300;
 
 export type SessionStatus = "running" | "stale" | "finished" | "failed";
 
+/** A session belongs to a repository. It may start on a task, or idle until it takes one. */
 export interface MintRequest {
   readonly repo: string;
-  readonly task: number;
   readonly runtime: string;
+  readonly task?: number;
+}
+
+/** The task a session is working on, and the only branch it may push. Both are null while it idles. */
+export interface SessionTask {
+  readonly task: number | null;
+  readonly branch: string | null;
 }
 
 export interface MintResponse {
-  readonly session: { readonly id: string; readonly branch: string; readonly status: SessionStatus };
+  readonly session: { readonly id: string; readonly status: SessionStatus } & SessionTask;
   readonly token: string;
   readonly socket: string;
+}
+
+/** Body of `POST /api/sessions/:id/task`: take a task, or release the current one with null. */
+export interface TaskRequest {
+  readonly task: number | null;
 }
 
 export interface RefUpdate {
@@ -50,7 +62,8 @@ export function taskBranch(task: number): string {
 }
 
 /** Why a session on `task` may not apply `update`, or null when it may. Fast-forward checks need the object graph and stay with the origin. */
-export function refProblem(task: number, update: RefUpdate): string | null {
+export function refProblem(task: number | null, update: RefUpdate): string | null {
+  if (task === null) return `${update.ref}: this session has no task. Take one with refs_take before pushing.`;
   const allowed = `refs/heads/${taskBranch(task)}`;
   if (update.ref !== allowed) return `${update.ref}: this session may only push to ${allowed}.`;
   if (update.to === null) return `${update.ref}: sessions cannot delete their task branch.`;

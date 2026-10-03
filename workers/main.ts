@@ -1,7 +1,7 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { createBackend } from "@refs/backend";
 
-export { TaskHub } from "@refs/backend";
+export { RepoHub } from "@refs/backend";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);

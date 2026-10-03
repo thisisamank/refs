@@ -25,4 +25,5 @@ test("sessions may only update their own task branch", () => {
   assert.equal(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: "b" }), null);
   assert.match(refProblem(52, { ref: "refs/heads/main", from: "a", to: "b" })!, /only push to refs\/heads\/tasks\/52/);
   assert.match(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: null })!, /cannot delete/);
+  assert.match(refProblem(null, { ref: "refs/heads/tasks/52", from: "a", to: "b" })!, /no task/);
 });

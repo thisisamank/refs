@@ -11,9 +11,12 @@
     { "binding": "DB", "database_name": "refs", "migrations_dir": "migrations" }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "TASK_HUB", "class_name": "TaskHub" }]
+    "bindings": [{ "name": "REPO_HUB", "class_name": "RepoHub" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TaskHub"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TaskHub"] },
+    { "tag": "v2", "renamed_classes": [{ "from": "TaskHub", "to": "RepoHub" }] }
+  ],
   "ratelimits": [
     { "name": "LOGIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],

@@ -25,7 +25,8 @@ interface Payloads {
   "repo.updated": { readonly description?: string; readonly visibility?: Visibility };
   "repo.deleted": { readonly name: string };
   "repo.pushed": { readonly updates: readonly { readonly ref: string; readonly from: string | null; readonly to: string | null }[] };
-  "session.started": { readonly runtime: string };
+  "session.started": { readonly runtime: string; readonly task: number | null };
+  "session.tasked": { readonly session: string; readonly task: number | null };
   "session.problem": { readonly commit: string; readonly message: string };
   "session.instructed": { readonly session: string; readonly body: string };
   "session.ended": { readonly session: string; readonly outcome: "finished" | "failed"; readonly reason: string };

@@ -26,7 +26,7 @@ export function bearerSecret(request: Request): string | null {
   }
 }
 
-/** A session token reads its task's repository and writes only the task branch, as its human. */
+/** A session token reads its repository as its human, and writes only its current task's branch. An idle session writes nothing. */
 export function agentActor(session: AgentSessionRow): Actor {
   return {
     kind: "agent",
@@ -34,8 +34,8 @@ export function agentActor(session: AgentSessionRow): Actor {
     onBehalfOf: { id: session.user_id, name: session.name, email: session.email, role: session.role },
     sessionId: session.id,
     grant: {
-      repos: [{ name: session.repo_name, access: "write", branches: [taskBranch(session.task_number)] }],
-      tasks: [{ repo: session.repo_name, number: session.task_number }],
+      repos: [{ name: session.repo_name, access: "write", branches: session.task_number === null ? [] : [taskBranch(session.task_number)] }],
+      tasks: session.task_number === null ? [] : [{ repo: session.repo_name, number: session.task_number }],
       org: "none",
       expiresAt: session.expires_at,
     },

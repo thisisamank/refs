@@ -103,12 +103,12 @@ export interface LabelWithUsage extends Label {
   readonly openTasks: number;
 }
 
-/** An agent session with a live socket to the origin, working on one of a repository's tasks. */
+/** An agent session with a live socket to the origin, working on one of a repository's tasks or idle. */
 export interface OnlineAgent {
   readonly session: Id;
   readonly runtime: string;
   readonly onBehalfOf: PersonRef;
-  readonly task: { readonly number: number; readonly title: string };
+  readonly task: { readonly number: number; readonly title: string } | null;
   readonly since: Timestamp;
 }
 

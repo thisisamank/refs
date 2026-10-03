@@ -1,4 +1,4 @@
-export { TaskHub } from "./hub.ts";
+export { RepoHub } from "./hub.ts";
 import {
   EMAIL_PATTERN,
   SESSION_TTL_SECONDS,
@@ -26,7 +26,7 @@ import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
-import { serveApi, taskHub } from "./sessions.ts";
+import { repoHub, serveApi } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
 import { HEARTBEAT_SECONDS, refProblem } from "@refs/protocol";
 
@@ -163,10 +163,10 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
 
   if (actor.kind === "agent") {
     const received = await commands;
-    const task = actor.grant.tasks === "all" ? null : actor.grant.tasks[0];
+    const task = actor.grant.tasks === "all" ? undefined : actor.grant.tasks[0];
     const reasons = new Map<string, string>();
     for (const update of received.updates) {
-      const reason = task ? refProblem(task.number, update) : "this session has no task.";
+      const reason = refProblem(task?.number ?? null, update);
       if (reason) reasons.set(update.ref, reason);
     }
     if (reasons.size) {
@@ -183,7 +183,7 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
           if (!updates.length) return;
           await recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run();
           if (actor.kind === "agent") await indexAgentPush(env, actor, record!, updates);
-          await notifyTaskHubs(env, record!.id, updates);
+          if (updates.some((update) => /^refs\/heads\/tasks\/\d+$/.test(update.ref))) await repoHub(env, record!.id).notify();
         })
         .catch((error) => console.error("push event failed", error)),
     );
@@ -338,14 +338,18 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       const at = now();
       const { results } = await db
         .prepare(
-          `SELECT s.id, s.runtime, s.created_at, u.id AS person_id, u.name AS person_name, t.number, t.title FROM agent_sessions s JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
-           WHERE t.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.created_at`,
+          `SELECT s.id, s.runtime, s.created_at, u.id AS person_id, u.name AS person_name, t.number, t.title FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id
+           WHERE s.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.last_seen_at > ? ORDER BY s.created_at`,
         )
         .bind(record.id, at, at - AGENT_ONLINE_SECONDS)
-        .all<{ id: string; runtime: string; created_at: number; person_id: string; person_name: string; number: number; title: string }>();
-      return results
-        .filter((row) => policy.canOpenTask(record.name, row.number))
-        .map((row) => ({ session: row.id, runtime: row.runtime, onBehalfOf: { id: row.person_id, name: row.person_name }, task: { number: row.number, title: row.title }, since: row.created_at }));
+        .all<{ id: string; runtime: string; created_at: number; person_id: string; person_name: string; number: number | null; title: string | null }>();
+      return results.map((row) => ({
+        session: row.id,
+        runtime: row.runtime,
+        onBehalfOf: { id: row.person_id, name: row.person_name },
+        task: row.number !== null && policy.canOpenTask(record.name, row.number) ? { number: row.number, title: row.title! } : null,
+        since: row.created_at,
+      }));
     },
 
     async home() {
@@ -677,10 +681,3 @@ function openMembers(deps: Deps, policy: Policy): Members {
 }
 
 
-/** Wakes the hub of every task whose branch the push touched, so connected sessions receive it. */
-async function notifyTaskHubs(env: Env, repoId: string, updates: readonly { ref: string }[]): Promise<void> {
-  const numbers = updates.map((update) => update.ref.match(/^refs\/heads\/tasks\/(\d+)$/)?.[1]).filter((number) => number !== undefined);
-  if (!numbers.length) return;
-  const { results } = await env.DB.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number IN (SELECT value FROM json_each(?))").bind(repoId, JSON.stringify(numbers.map(Number))).all<{ id: number }>();
-  await Promise.all(results.map((task) => taskHub(env, task.id).notify()));
-}

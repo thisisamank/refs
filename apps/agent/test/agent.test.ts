@@ -44,13 +44,13 @@ test("speaks enough MCP to list and call tools", async () => {
   const listed = (await call("tools/list"))!.result as { tools: { name: string }[] };
   assert.deepEqual(
     listed.tools.map((tool) => tool.name),
-    ["refs_start", "refs_status", "refs_events", "refs_decision_id", "refs_end"],
+    ["refs_take", "refs_release", "refs_status", "refs_events", "refs_decision_id", "refs_end"],
   );
 
   const id = (await call("tools/call", { name: "refs_decision_id" }))!.result as { content: { text: string }[] };
   assert.match(id.content[0].text, DECISION_ID);
 
-  const bad = (await call("tools/call", { name: "refs_start", arguments: { task: 0 } }))!.result as { isError: boolean; content: { text: string }[] };
+  const bad = (await call("tools/call", { name: "refs_take", arguments: { task: 0 } }))!.result as { isError: boolean; content: { text: string }[] };
   assert.equal(bad.isError, true);
   assert.equal((await call("nope"))!.error && true, true);
 });
