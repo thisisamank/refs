@@ -21,6 +21,7 @@ import {
   GearIcon,
   GitBranchIcon,
   GitForkIcon,
+  GitPullRequestIcon,
   HourglassIcon,
   TagIcon,
 } from "@phosphor-icons/react";
@@ -29,11 +30,11 @@ import { formatAgo, formatDate } from "../format";
 import { Link, useNavigate } from "../provider";
 import { Avatar } from "./brand";
 
-export type RepoTab = "code" | "tasks" | "settings";
+export type RepoTab = "code" | "tasks" | "pulls" | "settings";
 
 export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; current: RepoTab; signedIn: boolean }) {
   const navigate = useNavigate();
-  const hrefs: Record<RepoTab, string> = { code: `/${repo.name}`, tasks: `/${repo.name}/tasks`, settings: `/${repo.name}/settings` };
+  const hrefs: Record<RepoTab, string> = { code: `/${repo.name}`, tasks: `/${repo.name}/tasks`, pulls: `/${repo.name}/pulls`, settings: `/${repo.name}/settings` };
   const tab = (icon: React.ReactNode, label: string, count?: number) => (
     <span className="flex items-center gap-2">
       {icon}
@@ -43,7 +44,12 @@ export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; curre
   );
   const tabs = [
     { value: "code", label: tab(<CodeIcon size={16} />, "Code") },
-    ...(signedIn ? [{ value: "tasks", label: tab(<CheckSquareIcon size={16} />, "Tasks", repo.openTasks) }] : []),
+    ...(signedIn
+      ? [
+          { value: "tasks", label: tab(<CheckSquareIcon size={16} />, "Tasks", repo.openTasks) },
+          { value: "pulls", label: tab(<GitPullRequestIcon size={16} />, "Pull requests") },
+        ]
+      : []),
     ...(repo.can.admin ? [{ value: "settings", label: tab(<GearIcon size={16} />, "Settings") }] : []),
   ];
   return (

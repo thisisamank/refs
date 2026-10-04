@@ -13,7 +13,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 export default function RepoLayout({ loaderData }: Route.ComponentProps) {
   const { repo, signedIn } = loaderData;
   const { pathname } = useLocation();
-  const current: RepoTab = pathname.startsWith(`/${repo.name}/tasks`) ? "tasks" : pathname === `/${repo.name}/settings` ? "settings" : "code";
+  const current: RepoTab = pathname.startsWith(`/${repo.name}/tasks`) ? "tasks" : pathname === `/${repo.name}/pulls` ? "pulls" : pathname === `/${repo.name}/settings` ? "settings" : "code";
   return (
     <AppShell crumbs={[{ label: repo.name, href: `/${repo.name}` }]} subnav={<RepoTabs repo={repo} current={current} signedIn={signedIn} />}>
       <Outlet />
