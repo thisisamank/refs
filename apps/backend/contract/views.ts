@@ -116,7 +116,10 @@ export interface AgentConsentView {
 export interface MentionState {
   readonly comment: Id | null;
   readonly agent: string;
-  readonly state: "delivered" | "waiting" | "offline";
+  /** `working`, `approval`, `answered` and `failed` are a sub-agent's run on the agent's machine. */
+  readonly state: "delivered" | "waiting" | "offline" | "working" | "approval" | "answered" | "failed";
+  /** Why a sub-agent couldn't finish; null otherwise. */
+  readonly reason: string | null;
 }
 
 /** A tool approval an agent is waiting for. Only the agent's own human can answer it (`canDecide`). */
@@ -149,8 +152,6 @@ export interface OnlineAgent {
   readonly lastSeen: Timestamp;
   /** The machine whose refs daemon the session runs under, when it came through the refs CLI. */
   readonly machine: string | null;
-  /** For a sub-agent, the session it works for. */
-  readonly parent: Id | null;
 }
 
 export interface PersonRef {

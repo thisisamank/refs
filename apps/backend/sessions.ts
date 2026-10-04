@@ -303,19 +303,19 @@ export async function pendingPermissions(db: D1Database, repoId: string, viewerI
     .prepare(
       `SELECT e.id, json_extract(e.data, '$.session') AS session, json_extract(e.data, '$.request_id') AS request_id, json_extract(e.data, '$.tool') AS tool,
          json_extract(e.data, '$.description') AS description, json_extract(e.data, '$.preview') AS preview, json_extract(e.data, '$.task') AS task, e.created_at,
-         s.runtime, s.user_id, u.name AS person
+         s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, u.name AS person
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
        WHERE e.stream = ? AND e.kind = 'agent.permission_requested' AND e.created_at > ? AND s.ended_at IS NULL AND s.expires_at > ?
          AND NOT EXISTS (SELECT 1 FROM events d WHERE d.stream = e.stream AND d.kind = 'agent.permission_decided' AND json_extract(d.data, '$.session') = json_extract(e.data, '$.session') AND json_extract(d.data, '$.request_id') = json_extract(e.data, '$.request_id'))
        ORDER BY e.id`,
     )
     .bind(repoStream(repoId), now() - PERMISSION_TTL_SECONDS, now())
-    .all<{ id: number; session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; person: string }>();
+    .all<{ id: number; session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; shown: string; person: string }>();
   return results
     .filter((row) => task === undefined || row.task === task)
     .map((row) => ({
       session: row.session,
-      agent: `${row.runtime} · ${row.person} · ${row.session.slice(0, 4)}`,
+      agent: `${row.runtime} · ${row.person} · ${row.shown.slice(0, 4)}`,
       requestId: row.request_id,
       tool: row.tool,
       description: row.description,
@@ -336,21 +336,25 @@ export async function decidePermission(db: D1Database, actor: Actor, repoId: str
 }
 
 /**
- * The daemon reports that a sub-agent run ended. The parent session hears about it at its next turn,
- * through `agent.run_finished`.
+ * The daemon reports that a sub-agent run ended. The sub-agent's session ends with it, and the parent
+ * session hears about it at its next turn, through `agent.run_finished`.
  */
 export async function recordRunFinished(env: Env, userId: string, input: Record<string, unknown>): Promise<boolean> {
   const db = env.DB;
   const child = typeof input.session === "string" ? await db.prepare(`${SELECT_SESSION} WHERE s.id = ? AND s.user_id = ?`).bind(input.session, userId).first<SessionRow>() : null;
   if (!child?.parent_session) return false;
   const summary = typeof input.summary === "string" ? input.summary.slice(0, MAX_PREVIEW) : "";
-  await recordEvent(db, agentActor(child), repoStream(child.repo_id), "agent.run_finished", {
-    session: child.parent_session,
-    run: child.id,
-    mention: typeof input.mention === "string" ? input.mention : null,
-    ok: input.ok === true,
-    summary,
-  }, now()).run();
+  const at = now();
+  await db.batch([
+    db.prepare("UPDATE agent_sessions SET status = 'finished', ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(at, child.id),
+    recordEvent(db, agentActor(child), repoStream(child.repo_id), "agent.run_finished", {
+      session: child.parent_session,
+      run: child.id,
+      mention: typeof input.mention === "string" ? input.mention : null,
+      ok: input.ok === true,
+      summary,
+    }, at),
+  ]);
   return true;
 }
 

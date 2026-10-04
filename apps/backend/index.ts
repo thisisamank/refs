@@ -359,13 +359,13 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       const at = now();
       const { results } = await db
         .prepare(
-          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, s.parent_session, u.id AS person_id, u.name AS person_name, t.number, t.title
+          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, u.id AS person_id, u.name AS person_name, t.number, t.title
            FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
-           WHERE s.repo_id = ? AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND (m.connected = 1 OR s.last_seen_at > ?)
+           WHERE s.repo_id = ? AND s.parent_session IS NULL AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND (m.connected = 1 OR s.last_seen_at > ?)
            ORDER BY s.last_seen_at DESC`,
         )
         .bind(record.id, at, at - AGENT_ONLINE_SECONDS)
-        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; parent_session: string | null; person_id: string; person_name: string; number: number | null; title: string | null }>();
+        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; person_id: string; person_name: string; number: number | null; title: string | null }>();
       return results.map((row) => ({
         session: row.id,
         runtime: row.runtime,
@@ -374,7 +374,6 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
         since: row.created_at,
         lastSeen: row.last_seen_at,
         machine: row.machine,
-        parent: row.parent_session,
       }));
     },
 

@@ -7,6 +7,7 @@ import type { TaskRecord } from "./tasks.ts";
 
 const MENTION = /@agent\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const MAX_MENTION_BODY = 4000;
+const MAX_REASON = 300;
 
 export function mentionedSessions(text: string): string[] {
   return [...new Set([...text.matchAll(MENTION)].map((match) => match[1]))];
@@ -88,19 +89,41 @@ export async function decorateMentions(db: D1Database, html: string): Promise<st
   });
 }
 
-/** Whether each agent mentioned on the task has picked up its mention yet. `comment` is null for the description. */
+/**
+ * Where each mention on the task stands: picked up by the agent, or, when a sub-agent answers it, how
+ * that run is going. `comment` is null for the description.
+ */
 export async function mentionStates(db: D1Database, task: TaskRecord): Promise<MentionState[]> {
   const { results } = await db
     .prepare(
-      `SELECT e.id, json_extract(e.data, '$.comment') AS comment, s.id AS session, s.runtime, u.name AS person, s.delivered_through, (s.ended_at IS NULL AND s.expires_at > ?) AS live
+      `SELECT e.id, json_extract(e.data, '$.comment') AS comment, s.id AS session, s.runtime, u.name AS person, s.delivered_through, (s.ended_at IS NULL AND s.expires_at > ?) AS live,
+         coalesce(json_extract(e.data, '$.run'), 0) AS run,
+         (SELECT json_extract(f.data, '$.ok') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS finished,
+         (SELECT json_extract(f.data, '$.summary') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS summary,
+         EXISTS (SELECT 1 FROM events p JOIN agent_sessions c ON c.id = json_extract(p.data, '$.session')
+                 WHERE p.stream = e.stream AND p.kind = 'agent.permission_requested' AND p.id > e.id AND c.parent_session = s.id AND c.ended_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM events d WHERE d.stream = p.stream AND d.kind = 'agent.permission_decided' AND json_extract(d.data, '$.session') = c.id AND json_extract(d.data, '$.request_id') = json_extract(p.data, '$.request_id'))) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
        WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.task') = ? ORDER BY e.id`,
     )
     .bind(now(), repoStream(task.repo_id), task.number)
-    .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number }>();
+    .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number; run: number; finished: number | null; summary: string | null; asking: number }>();
   return results.map((row) => ({
     comment: row.comment === null ? null : String(row.comment),
     agent: `${row.runtime} · ${row.person} · ${row.session.slice(0, 4)}`,
-    state: row.delivered_through !== null && row.delivered_through >= row.id ? "delivered" : row.live ? "waiting" : "offline",
+    reason: row.finished === 0 ? (row.summary || "no reason given").slice(0, MAX_REASON) : null,
+    state: row.run
+      ? row.finished !== null
+        ? row.finished
+          ? "answered"
+          : "failed"
+        : row.asking
+          ? "approval"
+          : "working"
+      : row.delivered_through !== null && row.delivered_through >= row.id
+        ? "delivered"
+        : row.live
+          ? "waiting"
+          : "offline",
   }));
 }

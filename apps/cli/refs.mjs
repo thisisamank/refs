@@ -332,14 +332,20 @@ async function runSubAgent(run, log) {
   }
   log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
   const summary = String(result.result ?? stderr ?? "").trim().slice(0, 2000);
-  if (!ok) {
-    await mcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "refs_reply", arguments: { mention: run.mention, client_session: conversation, body: `The sub-agent on ${MACHINE} couldn't answer this: ${summary || `exit ${code}`}` } } }, connection).catch(() => {});
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await api("/api/cli/runs/finished", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session: child, mention: run.mention, ok, summary }),
+      });
+      if (response.ok || response.status === 404) return;
+      throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      if (attempt === 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    }
   }
-  await api("/api/cli/runs/finished", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ session: child, mention: run.mention, ok, summary }),
-  });
 }
 
 async function mcpRequest(body, session) {

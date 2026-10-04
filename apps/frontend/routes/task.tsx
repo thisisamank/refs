@@ -10,17 +10,20 @@ import {
   ArrowsLeftRightIcon,
   AtIcon,
   CheckCircleIcon,
+  CircleNotchIcon,
   ClockIcon,
   DotsThreeIcon,
   GearIcon,
   PencilSimpleIcon,
   RecordIcon,
+  ShieldWarningIcon,
   TagIcon,
   TextAaIcon,
   TrashIcon,
   UserCircleIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
 import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
@@ -128,7 +131,7 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
 }
 
 function agentLabel(agent: OnlineAgent): string {
-  return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4), agent.parent && `sub-agent of ${agent.parent.slice(0, 4)}`].filter(Boolean).join(" · ");
+  return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
 }
 
 function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
@@ -164,18 +167,48 @@ function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly On
   );
 }
 
+const MENTION_TEXT: Record<MentionState["state"], (agent: string) => string> = {
+  delivered: (agent) => `Delivered to ${agent}`,
+  waiting: (agent) => `Waiting for ${agent}: it picks this up at its next prompt or tool call`,
+  offline: (agent) => `${agent} went offline before picking this up`,
+  working: (agent) => `A sub-agent of ${agent} is working on this`,
+  approval: (agent) => `A sub-agent of ${agent} is waiting for approval`,
+  answered: (agent) => `A sub-agent of ${agent} answered this`,
+  failed: (agent) => `A sub-agent of ${agent} couldn't finish this`,
+};
+
+const RUN_STATES: ReadonlySet<MentionState["state"]> = new Set(["working", "approval", "answered", "failed"]);
+
+function RunRows({ mentions }: { mentions: readonly MentionState[] }) {
+  return mentions.map((mention, index) => (
+    <div key={index} className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
+      <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
+        <MentionIcon state={mention.state} />
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {MENTION_TEXT[mention.state](mention.agent)}
+        {mention.reason && `: ${mention.reason}`}
+      </span>
+    </div>
+  ));
+}
+
+function MentionIcon({ state }: { state: MentionState["state"] }) {
+  if (state === "delivered" || state === "answered") return <CheckCircleIcon size={16} className="text-kumo-success" />;
+  if (state === "approval") return <ShieldWarningIcon size={16} className="text-kumo-warning" />;
+  if (state === "failed") return <WarningCircleIcon size={16} className="text-kumo-danger" />;
+  if (state === "working") return <CircleNotchIcon size={16} className="animate-spin" />;
+  return <ClockIcon size={16} />;
+}
+
 function MentionStates({ mentions }: { mentions: readonly MentionState[] }) {
   if (!mentions.length) return null;
   return (
     <ul className="m-0 flex list-none flex-col gap-1 border-t border-kumo-hairline px-5 py-2.5 text-sm text-kumo-subtle">
       {mentions.map((mention, index) => (
         <li key={index} className="flex items-center gap-2">
-          {mention.state === "delivered" ? <CheckCircleIcon size={16} className="text-kumo-success" /> : <ClockIcon size={16} />}
-          {mention.state === "delivered"
-            ? `Delivered to ${mention.agent}`
-            : mention.state === "waiting"
-              ? `Waiting for ${mention.agent}: it picks this up at its next prompt or tool call`
-              : `${mention.agent} went offline before picking this up`}
+          <MentionIcon state={mention.state} />
+          {MENTION_TEXT[mention.state](mention.agent)}
         </li>
       ))}
     </ul>
@@ -525,7 +558,8 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
 export default function TaskPage({ loaderData }: Route.ComponentProps) {
   const { task, timeline, choices, agents, mentions, permissions, now: current } = loaderData;
   useLive(task.repo, task.number);
-  const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment);
+  const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
+  const runsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const working = agents.filter((agent) => agent.task?.number === task.number);
 
   return (
@@ -559,29 +593,32 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
             mentions={mentionsOf(null)}
             canAssign={task.status === "open"}
           />
+          <RunRows mentions={runsOf(null)} />
           {timeline.map((event) =>
             event.kind === "task.opened" ? null : event.kind === "task.commented" ? (
-              <CommentCard
-                key={event.id}
-                author={actorName(event.by)}
-                verb="commented"
-                at={event.at}
-                edited={event.data.editedAt !== null}
-                html={event.data.html}
-                body={event.data.body}
-                now={current}
-                editIntent="edit-comment"
-                commentId={event.id}
-                canEdit={event.can?.edit ?? false}
-                canDelete={event.can?.delete ?? false}
-                agents={agents}
-                mentions={mentionsOf(event.id)}
-              />
+              <Fragment key={event.id}>
+                <CommentCard
+                  author={actorName(event.by)}
+                  verb="commented"
+                  at={event.at}
+                  edited={event.data.editedAt !== null}
+                  html={event.data.html}
+                  body={event.data.body}
+                  now={current}
+                  editIntent="edit-comment"
+                  commentId={event.id}
+                  canEdit={event.can?.edit ?? false}
+                  canDelete={event.can?.delete ?? false}
+                  agents={agents}
+                  mentions={mentionsOf(event.id)}
+                />
+                <RunRows mentions={runsOf(event.id)} />
+              </Fragment>
             ) : (
               <EventRow key={event.id} event={event} now={current} />
             ),
           )}
-          <PermissionRequests requests={permissions} now={current} />
+          <PermissionRequests requests={permissions} now={current} timeline />
           <Composer status={task.status} agents={agents} />
         </div>
         <aside className="flex flex-col gap-4">
