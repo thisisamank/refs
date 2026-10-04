@@ -11,13 +11,14 @@ import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
+import { PermissionRequests } from "../components/permission-requests";
 import { failed, formText, found, signedIn } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(params.repo));
   const pull = await found(repo.pull(Number(params.number)));
-  const [timeline, agents, mentions] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions()]);
-  return { timeline, agents, mentions };
+  const [timeline, agents, mentions, permissions] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.permissions()]);
+  return { timeline, agents, mentions, permissions };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -25,6 +26,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
+  if (intent === "permission") {
+    const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
+    return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
+  }
   if (intent !== "comment") return data({ intent, error: "Unknown action." }, { status: 400 });
   const then = formText(form, "toggle") === "1" ? (pull.detail.status === "open" ? "closed" : "open") : undefined;
   const outcome = await pull.comment(formText(form, "body"), then, formText(form, "assign") === "1");
@@ -135,7 +140,7 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline, agents, mentions } = loaderData;
+  const { timeline, agents, mentions, permissions } = loaderData;
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
   const runsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
@@ -155,6 +160,7 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
             <EventRow key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
           ),
         )}
+        <PermissionRequests requests={permissions} now={now} timeline />
         <Composer status={pull.status} agents={agents} task={pull.task?.number ?? null} />
       </div>
       <aside className="flex flex-col gap-4">

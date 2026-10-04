@@ -689,6 +689,10 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
       return Promise.all(events.map(async (event) => (event.kind === "pull.commented" ? { ...event, data: { ...event.data, html: await decorateMentions(db, event.data.html) } } : event)));
     },
 
+    async permissions() {
+      return row.task_number !== null && policy.person ? pendingPermissions(db, row.repo_id, policy.person.id, row.task_number) : [];
+    },
+
     async mentions() {
       const task = await linkedTask();
       if (!task) return [];

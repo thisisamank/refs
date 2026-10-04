@@ -249,6 +249,8 @@ export interface Pull {
   comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
   /** Delivery state of agent mentions made in this pull request's comments. */
   mentions(): Promise<MentionState[]>;
+  /** Tool approvals agents working on the linked task are waiting for. */
+  permissions(): Promise<PermissionRequest[]>;
   setStatus(status: "open" | "closed"): Promise<Outcome>;
   rename(title: string): Promise<Outcome>;
 }
