@@ -5,7 +5,7 @@ import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { FileCodeIcon, FileDashedIcon, UserIcon, XIcon } from "@phosphor-icons/react";
 import type { ChangeFile, ChangeSet, Choice, DiffLine, OnlineAgent } from "@refs/backend/contract";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form } from "react-router";
 import { MentionTools } from "./mentions";
 
@@ -43,7 +43,7 @@ function LineComposer({ file, selection, revision, review, onClose }: { file: Ch
           <input type="hidden" name="code" value={rows.map((line) => line.text).join("\n")} />
           <div className="flex items-center justify-between gap-3">
             <strong className="text-sm">
-              Comment on {range} <span className="font-normal text-kumo-subtle">· shift-click another line to extend</span>
+              Comment on {range} <span className="font-normal text-kumo-subtle">· drag, shift-click or highlight code to change the lines</span>
             </strong>
             <Button type="button" variant="ghost" size="sm" shape="square" aria-label="Cancel line comment" onClick={onClose}>
               <XIcon />
@@ -82,8 +82,26 @@ function LineComposer({ file, selection, revision, review, onClose }: { file: Ch
 
 function FileDiff({ file, revision, review }: { file: ChangeFile; revision: string; review: ReviewContext | null }) {
   const [selection, setSelection] = useState<Selection | null>(null);
-  const select = (index: number, extend: boolean) =>
-    setSelection(extend && selection ? { anchor: selection.anchor, from: Math.min(selection.anchor, index), to: Math.max(selection.anchor, index) } : { anchor: index, from: index, to: index });
+  const dragFrom = useRef<number | null>(null);
+  const span = (anchor: number, index: number): Selection => ({ anchor, from: Math.min(anchor, index), to: Math.max(anchor, index) });
+  const select = (index: number, extend: boolean) => {
+    const anchor = extend && selection ? selection.anchor : index;
+    setSelection(span(anchor, index));
+    return anchor;
+  };
+  useEffect(() => {
+    const stop = () => (dragFrom.current = null);
+    window.addEventListener("mouseup", stop);
+    return () => window.removeEventListener("mouseup", stop);
+  }, []);
+  const selectText = (table: HTMLElement) => {
+    const text = window.getSelection();
+    if (dragFrom.current !== null || !text || text.isCollapsed || !text.anchorNode || !text.focusNode) return;
+    const row = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>("tr[data-index]");
+    const start = row(text.anchorNode);
+    const end = row(text.focusNode);
+    if (start && end && table.contains(start) && table.contains(end)) setSelection(span(Number(start.dataset.index), Number(end.dataset.index)));
+  };
   return (
     <LayerCard id={fileId(file.path)}>
       <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-3 font-normal">
@@ -101,7 +119,7 @@ function FileDiff({ file, revision, review }: { file: ChangeFile; revision: stri
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="diff-view w-full border-collapse font-mono text-xs">
+            <table className="diff-view w-full border-collapse font-mono text-xs" onMouseUp={review ? (event) => selectText(event.currentTarget) : undefined}>
               <tbody>
                 {file.lines.map((line, index) => {
                   if (line.kind === "hunk") {
@@ -114,16 +132,23 @@ function FileDiff({ file, revision, review }: { file: ChangeFile; revision: stri
                   }
                   const anchor = `${fileId(file.path)}-${lineLabel(line)}`;
                   const selected = selection !== null && index >= selection.from && index <= selection.to;
-                  const pick = review ? (event: React.MouseEvent) => select(index, event.shiftKey) : undefined;
+                  const press = review
+                    ? (event: React.MouseEvent) => {
+                        event.preventDefault();
+                        dragFrom.current = select(index, event.shiftKey);
+                      }
+                    : undefined;
+                  const keyboard = review ? (event: React.MouseEvent) => event.detail === 0 && select(index, event.shiftKey) : undefined;
+                  const drag = review ? () => dragFrom.current !== null && setSelection(span(dragFrom.current, index)) : undefined;
                   const numberCell = `w-12 select-none border-r border-kumo-hairline px-2 py-0.5 text-right text-kumo-subtle tabular-nums${review ? " cursor-pointer hover:text-kumo-link" : ""}`;
                   return [
-                    <tr key={anchor} id={anchor} className={selected ? "bg-kumo-brand/15" : line.kind === "add" ? "bg-kumo-success/10" : line.kind === "delete" ? "bg-kumo-danger/10" : undefined}>
-                      <td className={numberCell} onClick={pick}>{line.oldLine}</td>
-                      <td className={numberCell} onClick={pick}>{line.newLine}</td>
+                    <tr key={anchor} id={anchor} data-index={index} onMouseEnter={drag} className={selected ? "bg-kumo-brand/15" : line.kind === "add" ? "bg-kumo-success/10" : line.kind === "delete" ? "bg-kumo-danger/10" : undefined}>
+                      <td className={numberCell} onMouseDown={press}>{line.oldLine}</td>
+                      <td className={numberCell} onMouseDown={press}>{line.newLine}</td>
                       <td className="w-7 select-none px-2 py-0.5 text-center text-kumo-subtle">{line.kind === "add" ? "+" : line.kind === "delete" ? "−" : " "}</td>
                       <td className="group relative min-w-max whitespace-pre px-2 py-0.5">
                         {review && (
-                          <button type="button" className="absolute -left-7 top-0 hidden size-6 rounded bg-kumo-brand text-white group-hover:block focus:block" aria-label={`Comment on ${lineLabel(line)}`} title="Comment on this line; shift-click to select a range" onClick={pick}>
+                          <button type="button" className="absolute -left-7 top-0 hidden size-6 rounded bg-kumo-brand text-white group-hover:block focus:block" aria-label={`Comment on ${lineLabel(line)}`} title="Comment on this line; drag or shift-click to select a range" onMouseDown={press} onClick={keyboard}>
                             +
                           </button>
                         )}
