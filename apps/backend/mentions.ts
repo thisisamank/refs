@@ -16,8 +16,8 @@ export function mentionedSessions(text: string): string[] {
 /**
  * Delivers `text` to every live session it newly mentions on the task's repository, skipping sessions
  * `before` already mentioned. With `assign`, each of them also takes the task. When a human mentions
- * their own agent and that agent's machine is connected, the mention becomes a run: the machine's
- * refs daemon starts a sub-agent for it at once.
+ * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
+ * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
  */
 export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean } = {}): Promise<void> {
   const db = env.DB;
@@ -27,29 +27,32 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
   if (!fresh.length) return;
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.user_id, s.machine, (s.parent_session IS NULL AND m.connected = 1) AS runnable
+      `SELECT s.id, s.user_id, s.machine, s.runtime, s.client_session, (s.parent_session IS NULL AND m.connected = 1) AS runnable
        FROM agent_sessions s LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
        WHERE s.id IN (SELECT value FROM json_each(?)) AND s.repo_id = ? AND s.ended_at IS NULL AND s.expires_at > ?`,
     )
     .bind(JSON.stringify(fresh), task.repo_id, now())
-    .all<{ id: string; user_id: string; machine: string | null; runnable: number | null }>();
+    .all<{ id: string; user_id: string; machine: string | null; runtime: string; client_session: string | null; runnable: number | null }>();
   const at = now();
   const stream = repoStream(task.repo_id);
   const assign = Boolean(options.assign) && task.status === "open";
   const owner = actor.kind === "human" ? actor.person.id : null;
   const statements: D1PreparedStatement[] = [];
   const runs: { userId: string; machine: string; index: number; session: string }[] = [];
+  const wakes: { userId: string; machine: string; index: number; clientSession: string }[] = [];
   for (const session of results) {
-    const run = session.user_id === owner && Boolean(session.runnable) && session.machine !== null;
+    const reachable = session.user_id === owner && Boolean(session.runnable) && session.machine !== null;
+    const run = reachable && session.runtime === "claude-code";
     if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task.number }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
+    if (reachable && session.runtime === "opencode" && session.client_session) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session });
     statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run }, at));
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
   const repo = await db.prepare("SELECT name FROM repos WHERE id = ?").bind(task.repo_id).first<string>("name");
-  await Promise.all(
-    runs.map(async ({ userId, machine, index, session }) => {
+  await Promise.all([
+    ...runs.map(async ({ userId, machine, index, session }) => {
       const mention = written[index].meta.last_row_id;
       const dispatched = await env.USER_HUB.get(env.USER_HUB.idFromName(userId)).dispatch(machine, {
         type: "run",
@@ -63,7 +66,17 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
       });
       if (!dispatched) await db.prepare("UPDATE events SET data = json_set(data, '$.run', json('false')) WHERE id = ?").bind(mention).run();
     }),
-  );
+    ...wakes.map(({ userId, machine, index, clientSession }) =>
+      env.USER_HUB.get(env.USER_HUB.idFromName(userId)).dispatch(machine, {
+        type: "wake",
+        session: clientSession,
+        mention: String(written[index].meta.last_row_id),
+        task: task.number,
+        title: task.title,
+        by: actor.kind === "human" ? actor.person.name : "someone",
+      }),
+    ),
+  ]);
 }
 
 interface AgentName {

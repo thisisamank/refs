@@ -28,12 +28,13 @@ function fail(message: string): never {
 
 interface SessionRow extends AgentSessionRow {
   parent_session: string | null;
+  mcp_session: string | null;
   ended_at: number | null;
   delivered_through: number | null;
   started: number | null;
 }
 
-const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
+const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
   u.id AS user_id, u.email, u.name, u.role, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
@@ -102,10 +103,9 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
   }
 
   async function current(): Promise<SessionRow | null> {
-    const bound = await db.prepare(`${SELECT_SESSION} WHERE s.user_id = ? AND s.mcp_session = ? ORDER BY s.created_at DESC LIMIT 1`).bind(userId, mcpSession).first<SessionRow>();
-    if (live(bound) || !clientSession) return bound;
-    const carried = await liveWhere("s.client_session = ?", clientSession);
-    return carried ? reattach(carried) : bound;
+    const carried = clientSession ? await liveWhere("s.client_session = ?", clientSession) : null;
+    if (carried) return carried.mcp_session === mcpSession ? carried : reattach(carried);
+    return db.prepare(`${SELECT_SESSION} WHERE s.user_id = ? AND s.mcp_session = ? ORDER BY s.created_at DESC LIMIT 1`).bind(userId, mcpSession).first<SessionRow>();
   }
 
   async function active(): Promise<SessionRow> {

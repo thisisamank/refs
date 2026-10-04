@@ -17,6 +17,16 @@ export interface RunMessage {
   readonly assigned: boolean;
 }
 
+/** A mention of an OpenCode session: the daemon starts a turn in that live session. */
+export interface WakeMessage {
+  readonly type: "wake";
+  readonly session: string;
+  readonly mention: string;
+  readonly task: number;
+  readonly title: string;
+  readonly by: string;
+}
+
 type DaemonMessage = { type: "hello"; machine: string; runtimes: string[]; version: string } | { type: "ping" };
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
@@ -35,8 +45,8 @@ export class UserHub extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Hands a run to the named machine's daemon. False when that machine isn't connected. */
-  async dispatch(machine: string, run: RunMessage): Promise<boolean> {
+  /** Hands a run or a wake to the named machine's daemon. False when that machine isn't connected. */
+  async dispatch(machine: string, run: RunMessage | WakeMessage): Promise<boolean> {
     const socket = this.ctx.getWebSockets().find((ws) => (ws.deserializeAttachment() as Machine).name === machine);
     if (!socket) return false;
     socket.send(JSON.stringify(run));

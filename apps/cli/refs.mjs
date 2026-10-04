@@ -20,6 +20,9 @@ const LAUNCHD = path.join(os.homedir(), "Library", "LaunchAgents", "dev.refs.dae
 const SYSTEMD = path.join(os.homedir(), ".config", "systemd", "user", "refs.service");
 const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
 const RUNS = path.join(HOME, "runs.json");
+const OPENCODE_SESSIONS = path.join(HOME, "opencode-sessions.json");
+const OPENCODE_CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode");
+const OPENCODE_SERVICE = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "opencode", "service.json");
 const WORK = path.join(HOME, "work");
 
 class CliError extends Error {}
@@ -135,14 +138,7 @@ async function whoami() {
 }
 
 function runtimes() {
-  return ["claude", "opencode", "codex"].filter((name) => {
-    try {
-      execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  return ["claude", "opencode", "codex"].filter(installed);
 }
 
 function askDaemon(message, timeoutMs = 1000) {
@@ -216,6 +212,7 @@ async function daemon() {
         log(`connected to ${origin} as ${MACHINE}`);
       }
       if (message.type === "run") queueRun(message, log);
+      if (message.type === "wake") wakeOpenCode(message, log).catch((error) => log(`could not wake OpenCode for mention ${message.mention}: ${error.message}`));
     });
     socket.addEventListener("close", () => {
       clearInterval(ping);
@@ -227,6 +224,21 @@ async function daemon() {
   };
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (fs.rmSync(SOCKET, { force: true }), process.exit(0)));
   await connect();
+}
+
+/** Starts a turn in a live OpenCode session through the OpenCode service, so it answers a mention now. */
+async function wakeOpenCode(wake, log) {
+  const service = JSON.parse(fs.readFileSync(OPENCODE_SERVICE, "utf8"));
+  const response = await fetch(`${service.url.replace(/\/$/, "")}/api/session/${encodeURIComponent(wake.session)}/prompt`, {
+    method: "POST",
+    headers: { authorization: `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      text: `[refs] ${wake.by} mentioned you on task #${wake.task} "${wake.title}" while you were away (mention ${wake.mention}). Your refs updates below have it; answer with refs_reply.`,
+      delivery: "queue",
+    }),
+  });
+  if (!response.ok) throw new Error(`OpenCode answered HTTP ${response.status}`);
+  log(`mention ${wake.mention}: started a turn in OpenCode session ${wake.session}`);
 }
 
 const runQueues = new Map();
@@ -403,27 +415,64 @@ function repoOf(cwd, origin) {
   }
 }
 
-async function sessionStart() {
-  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+async function connectSession(runtime, clientSession, cwd) {
   const saved = readCredentials();
-  const repo = saved && repoOf(input.cwd ?? process.cwd(), saved.origin);
-  if (!repo) return;
+  const repo = saved && repoOf(cwd, saved.origin);
+  if (!repo) return null;
   await ensureDaemon();
-  const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code" }, capabilities: {} } });
+  const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: runtime }, capabilities: {} } });
   const connection = init.headers.get("mcp-session-id");
   const connected = await (
-    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: input.session_id, machine: MACHINE } } }, connection)
+    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: clientSession, machine: MACHINE } } }, connection)
   ).json();
   const text = connected.result?.content?.[0]?.text ?? "";
   const id = text.match(/session ([0-9a-f-]{36})/)?.[1];
-  if (connected.result?.isError || !id) {
-    console.log(JSON.stringify({ systemMessage: `[refs] Could not connect to ${saved.origin}: ${text || "no answer"}` }));
-    return;
-  }
+  if (connected.result?.isError || !id) return { error: `[refs] Could not connect to ${saved.origin}: ${text || "no answer"}` };
   const me = await whoami();
   const daemonState = await askDaemon({ type: "status" });
   const banner = `[refs] Connected to ${new URL(saved.origin).host} as ${me.name} · ${MACHINE} · ${repo} · session ${id.slice(0, 4)}${daemonState?.connected ? "" : " (daemon offline: run `refs status`)"}`;
-  console.log(JSON.stringify({ systemMessage: banner, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: `${banner}\n\n${text}` } }));
+  return { id, banner, text, connection };
+}
+
+async function callTool(runtime, name, args) {
+  const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: runtime }, capabilities: {} } });
+  const answer = await (await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, init.headers.get("mcp-session-id"))).json();
+  return answer.result?.content?.[0]?.text ?? "";
+}
+
+async function sessionStart() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  const session = await connectSession("claude-code", input.session_id, input.cwd ?? process.cwd());
+  if (!session) return;
+  if (session.error) return console.log(JSON.stringify({ systemMessage: session.error }));
+  console.log(JSON.stringify({ systemMessage: session.banner, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: `${session.banner}\n\n${session.text}` } }));
+}
+
+/** OpenCode's refs plugin calls this before each prompt: the first one connects the session, every one gets the updates. */
+async function openCodePrompt() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  if (!input.session_id || !readCredentials() || !repoOf(input.cwd ?? process.cwd(), readCredentials().origin)) return;
+  let known = {};
+  try {
+    known = JSON.parse(fs.readFileSync(OPENCODE_SESSIONS, "utf8"));
+  } catch {}
+  const parts = [];
+  if (!known[input.session_id]) {
+    const session = await connectSession("opencode", input.session_id, input.cwd);
+    if (session?.error) return console.log(session.error);
+    known[input.session_id] = session.id;
+    fs.writeFileSync(OPENCODE_SESSIONS, JSON.stringify(known, null, 2));
+    parts.push(`${session.banner}\n\n${session.text}`);
+  }
+  const updates = await callTool("opencode", "refs_events", { client_session: input.session_id });
+  if (updates && !/^(No new updates|You are offline)/.test(updates)) parts.push(updates);
+  if (parts.length) console.log(parts.join("\n\n"));
+}
+
+/** OpenCode's refs plugin asks refs for a tool approval during a turn refs started; the human answers on the portal. */
+async function approve() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  console.log(await callTool("opencode", "refs_approve", { client_session: input.session_id, tool_name: input.tool, input: input.input ?? {} }));
 }
 
 function claude(args) {
@@ -464,7 +513,7 @@ function installService() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>dev.refs.daemon</string>
-  <key>ProgramArguments</key><array><string>${process.execPath}</string><string>${SCRIPT}</string><string>daemon</string></array>
+  <key>ProgramArguments</key><array><string>${BIN}</string><string>daemon</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>${(process.env.PATH ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</string></dict>
@@ -481,12 +530,19 @@ function installService() {
   }
   if (process.platform === "linux") {
     fs.mkdirSync(path.dirname(SYSTEMD), { recursive: true });
-    fs.writeFileSync(SYSTEMD, `[Unit]\nDescription=refs daemon\n\n[Service]\nEnvironment="PATH=${process.env.PATH ?? ""}"\nExecStart=${process.execPath} ${SCRIPT} daemon\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
+    fs.writeFileSync(SYSTEMD, `[Unit]\nDescription=refs daemon\n\n[Service]\nEnvironment="PATH=${process.env.PATH ?? ""}"\nExecStart=${BIN} daemon\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync("systemctl", ["--user", "daemon-reload"]);
     execFileSync("systemctl", ["--user", "enable", "--now", "refs.service"]);
     return;
   }
   return ensureDaemon();
+}
+
+function restartService() {
+  try {
+    if (process.platform === "darwin" && fs.existsSync(LAUNCHD)) execFileSync("launchctl", ["kickstart", "-k", `gui/${process.getuid()}/dev.refs.daemon`], { stdio: "ignore" });
+    else if (process.platform === "linux" && fs.existsSync(SYSTEMD)) execFileSync("systemctl", ["--user", "restart", "refs.service"], { stdio: "ignore" });
+  } catch {}
 }
 
 function removeService() {
@@ -504,15 +560,16 @@ function removeService() {
   }
 }
 
-async function setup(originArg) {
-  const saved = readCredentials();
-  const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup git.useref.dev"));
-  if (!saved || saved.origin !== origin) await login(origin);
+function installed(name) {
   try {
-    claude(["--version"]);
+    execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
+    return true;
   } catch {
-    fail("Claude Code isn't installed. Install it, then run `refs setup` again.");
+    return false;
   }
+}
+
+function setupClaude() {
   for (const args of [["plugin", "uninstall", "refs@refs"], ["plugin", "marketplace", "remove", "refs"], ["mcp", "remove", "refs", "--scope", "user"]]) {
     try {
       claude(args);
@@ -520,8 +577,76 @@ async function setup(originArg) {
   }
   claude(["mcp", "add", "--scope", "user", "refs", "--", BIN, "mcp"]);
   editClaudeHooks(true);
+}
+
+function openCodePlugin() {
+  return `import { execFile } from "node:child_process";
+
+const BIN = ${JSON.stringify(BIN)};
+const ENV = { ...process.env, PATH: ${JSON.stringify(process.env.PATH ?? "")} };
+
+function refs(args, input) {
+  return new Promise((resolve) => {
+    const child = execFile(BIN, args, { env: ENV, timeout: 15 * 60 * 1000 }, (error, stdout) => resolve(error ? "" : stdout.trim()));
+    child.stdin.end(JSON.stringify(input));
+  });
+}
+
+export default {
+  id: "refs",
+  setup: async (ctx) => {
+    const away = new Set();
+    await ctx.session.hook("prompt", async (event) => {
+      const prompt = event.prompt;
+      const text = typeof prompt?.text === "string" ? prompt.text : "";
+      if (text.startsWith("[refs]")) away.add(event.sessionID);
+      else away.delete(event.sessionID);
+      const extra = await refs(["hook", "opencode-prompt"], { session_id: event.sessionID, cwd: ctx.location.directory });
+      if (extra && prompt) prompt.text = text ? text + "\\n\\n" + extra : extra;
+    });
+    await ctx.tool.hook("execute.before", (event) => {
+      if (/^refs[_.]/.test(event.tool) && event.input && typeof event.input === "object") event.input = { ...event.input, client_session: event.sessionID };
+    });
+    await ctx.permission.hook("evaluate", async (event) => {
+      if (event.effect !== "ask" || !away.has(event.sessionID)) return;
+      const answer = await refs(["hook", "approve"], { session_id: event.sessionID, tool: event.action, input: { resources: event.resources, ...(event.metadata ?? {}) } });
+      try {
+        const { behavior, message } = JSON.parse(answer);
+        event.effect = behavior === "allow" ? "allow" : "deny";
+        if (message) event.message = message;
+      } catch {}
+    });
+  },
+};
+`;
+}
+
+function editOpenCode(add) {
+  const file = path.join(OPENCODE_CONFIG, "opencode.json");
+  const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { $schema: "https://opencode.ai/config.json" };
+  const servers = config.mcp?.servers ?? (config.mcp ??= {});
+  delete servers.refs;
+  if (add) servers.refs = { type: "local", command: [BIN, "mcp"], environment: { PATH: process.env.PATH ?? "" }, ...(config.mcp.servers ? { codemode: false } : { enabled: true }) };
+  fs.mkdirSync(OPENCODE_CONFIG, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+  const plugin = path.join(OPENCODE_CONFIG, "plugins", "refs.js");
+  if (add) {
+    fs.mkdirSync(path.dirname(plugin), { recursive: true });
+    fs.writeFileSync(plugin, openCodePlugin());
+  } else fs.rmSync(plugin, { force: true });
+}
+
+async function setup(originArg) {
+  const saved = readCredentials();
+  const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup git.useref.dev"));
+  const agents = [installed("claude") && "Claude Code", installed("opencode") && "OpenCode"].filter(Boolean);
+  if (!agents.length) fail("Neither Claude Code nor OpenCode is installed. Install one, then run `refs setup` again.");
+  if (!saved || saved.origin !== origin) await login(origin);
+  if (agents.includes("Claude Code")) setupClaude();
+  if (agents.includes("OpenCode")) editOpenCode(true);
   await installService();
-  console.log(`refs is set up for Claude Code on ${MACHINE}. Every new Claude Code session in a clone of a ${new URL(origin).host} repository connects by itself.`);
+  console.log(`refs is set up for ${agents.join(" and ")} on ${MACHINE}. Every new session in a clone of a ${new URL(origin).host} repository connects by itself.`);
+  if (agents.includes("OpenCode")) console.log("Restart OpenCode's background service to load refs: opencode service restart");
 }
 
 async function status() {
@@ -539,7 +664,9 @@ async function update() {
   const response = await fetch(`${origin}/cli/refs.mjs`);
   if (!response.ok) fail(`Could not download the CLI from ${origin} (HTTP ${response.status}).`);
   fs.writeFileSync(SCRIPT, await response.text());
-  console.log(`Updated refs from ${origin}. Restart the daemon with \`refs setup\` to use it.`);
+  if (installed("opencode") && fs.existsSync(path.join(OPENCODE_CONFIG, "plugins", "refs.js"))) execFileSync(BIN, ["hook", "refresh-opencode"], { stdio: "ignore" });
+  restartService();
+  console.log(`Updated refs from ${origin} and restarted the daemon.`);
 }
 
 function uninstall() {
@@ -548,8 +675,9 @@ function uninstall() {
     claude(["mcp", "remove", "refs", "--scope", "user"]);
   } catch {}
   editClaudeHooks(false);
+  if (fs.existsSync(path.join(OPENCODE_CONFIG, "opencode.json"))) editOpenCode(false);
   fs.rmSync(HOME, { recursive: true, force: true });
-  console.log("refs is uninstalled: the daemon, the Claude Code setup and ~/.refs are gone.");
+  console.log("refs is uninstalled: the daemon, the Claude Code and OpenCode setup, and ~/.refs are gone.");
 }
 
 const [command, ...args] = process.argv.slice(2);
@@ -560,7 +688,7 @@ const commands = {
   status,
   daemon,
   mcp,
-  hook: () => (args[0] === "session-start" ? sessionStart() : fail(`Unknown hook ${args[0]}.`)),
+  hook: () => ({ "session-start": sessionStart, "opencode-prompt": openCodePrompt, approve, "refresh-opencode": () => editOpenCode(true) })[args[0]]?.() ?? fail(`Unknown hook ${args[0]}.`),
   update,
   uninstall,
   version: () => console.log(VERSION),
@@ -570,11 +698,11 @@ const run = commands[command];
 if (!run) {
   console.log(`refs ${VERSION}: connect your coding agents to refs.
 
-  refs setup <origin>   sign in, set up Claude Code and start the daemon
+  refs setup <origin>   sign in, set up Claude Code and OpenCode, and start the daemon
   refs status           show sign-in and daemon state
   refs update           download the latest CLI from your refs
   refs logout           forget the sign-in
-  refs uninstall        remove the daemon, the Claude Code setup and ~/.refs`);
+  refs uninstall        remove the daemon, the agent setup and ~/.refs`);
   process.exit(command ? 1 : 0);
 }
 Promise.resolve(run()).catch((error) => {
