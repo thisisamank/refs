@@ -26,8 +26,11 @@ export default [
     route("commits/*", "routes/repo-commits.tsx"),
     route("commit/:hash", "routes/repo-commit.tsx"),
     route("tasks", "routes/repo-tasks.tsx"),
-    route("tasks/:number", "routes/task.tsx"),
-    route("tasks/:number/changes", "routes/task-changes.tsx"),
+    route("tasks/:number", "routes/task-layout.tsx", [
+      index("routes/task.tsx"),
+      route("commits", "routes/task-commits.tsx"),
+      route("files", "routes/task-files.tsx"),
+    ]),
     route("settings", "routes/repo-settings.tsx"),
     route("fork", "routes/repo-fork.tsx"),
   ]),

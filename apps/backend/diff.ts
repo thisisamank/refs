@@ -109,8 +109,8 @@ async function ancestors(handle: ArtifactsRepo, start: string): Promise<Map<stri
   return distances;
 }
 
-export async function mergeBase(handle: ArtifactsRepo, base: string, head: string): Promise<string> {
-  const baseAncestors = await ancestors(handle, base);
+export async function mergeBase(handle: ArtifactsRepo, base: string, head: string, baseAncestors?: Map<string, number>): Promise<string> {
+  baseAncestors ??= await ancestors(handle, base);
   const visited = new Set<string>();
   const queue = [head];
   while (queue.length && visited.size < MAX_ANCESTORS) {
@@ -128,19 +128,23 @@ function summary(commit: ArtifactsCommitMetadata) {
   return { hash: commit.hash, title: commit.message.split("\n")[0], author: commit.author.name, committedAt: commit.committedAt };
 }
 
-async function commitsBetween(handle: ArtifactsRepo, head: string, stop: string) {
+async function commitsOnlyIn(handle: ArtifactsRepo, head: string, excluded: Map<string, number>) {
   const commits: ReturnType<typeof summary>[] = [];
-  let current: string | undefined = head;
-  while (current && current !== stop && commits.length < 200) {
-    const commit = await handle.readCommit(current);
-    if (!commit) break;
+  const seen = new Set<string>();
+  const queue = [head];
+  while (queue.length && commits.length < 200) {
+    const hash = queue.shift()!;
+    if (seen.has(hash) || excluded.has(hash)) continue;
+    seen.add(hash);
+    const commit = await handle.readCommit(hash);
+    if (!commit) continue;
     commits.push(summary(commit));
-    current = commit.parents[0];
+    queue.push(...commit.parents);
   }
-  return commits;
+  return commits.sort((a, b) => a.committedAt - b.committedAt);
 }
 
-export async function compareCommits(handle: ArtifactsRepo, baseHash: string, headHash: string): Promise<ChangeSet> {
+export async function compareCommits(handle: ArtifactsRepo, baseHash: string, headHash: string, excluded?: Map<string, number>): Promise<ChangeSet> {
   const [base, head] = await Promise.all([handle.readCommit(baseHash), handle.readCommit(headHash)]);
   if (!base || !head) throw new Error("Commit not found");
   const [before, after] = await Promise.all([flattenTree(handle, base.treeHash), flattenTree(handle, head.treeHash)]);
@@ -150,7 +154,7 @@ export async function compareCommits(handle: ArtifactsRepo, baseHash: string, he
   return {
     base: baseHash,
     head: headHash,
-    commits: await commitsBetween(handle, headHash, baseHash),
+    commits: excluded ? await commitsOnlyIn(handle, headHash, excluded) : [summary(head)],
     files,
     additions: files.reduce((total, file) => total + file.additions, 0),
     deletions: files.reduce((total, file) => total + file.deletions, 0),
@@ -159,7 +163,8 @@ export async function compareCommits(handle: ArtifactsRepo, baseHash: string, he
 }
 
 export async function taskChanges(handle: ArtifactsRepo, defaultHead: string, taskHead: string): Promise<ChangeSet> {
-  return compareCommits(handle, await mergeBase(handle, defaultHead, taskHead), taskHead);
+  const onDefault = await ancestors(handle, defaultHead);
+  return compareCommits(handle, await mergeBase(handle, defaultHead, taskHead, onDefault), taskHead, onDefault);
 }
 
 export async function commitDetail(handle: ArtifactsRepo, hash: string): Promise<CommitDetail | null> {

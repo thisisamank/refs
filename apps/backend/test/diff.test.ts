@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCommits, lineDiff, mergeBase } from "../diff.ts";
+import { compareCommits, lineDiff, mergeBase, taskChanges } from "../diff.ts";
 
 function fakeRepo() {
   const commits: Record<string, { treeHash: string; parents: string[] }> = {
@@ -8,6 +8,7 @@ function fakeRepo() {
     b: { treeHash: "tb", parents: ["a"] },
     c: { treeHash: "tc", parents: ["b"] },
     d: { treeHash: "td", parents: ["b"] },
+    m: { treeHash: "tm", parents: ["d", "c"] },
   };
   const trees: Record<string, ArtifactsTreeEntry[]> = {
     ta: [{ name: "file.txt", hash: "one", type: "blob", mode: "100644" }],
@@ -17,6 +18,10 @@ function fakeRepo() {
       { name: "new.txt", hash: "new", type: "blob", mode: "100644" },
     ],
     td: [{ name: "file.txt", hash: "four", type: "blob", mode: "100644" }],
+    tm: [
+      { name: "file.txt", hash: "four", type: "blob", mode: "100644" },
+      { name: "new.txt", hash: "new", type: "blob", mode: "100644" },
+    ],
   };
   const blobs: Record<string, string> = { one: "one\n", two: "one\ntwo\n", three: "one\nchanged\n", four: "branch\n", new: "new\n" };
   return {
@@ -54,4 +59,11 @@ test("compares trees and blobs with file totals", async () => {
   assert.equal(changes.files[1].status, "added");
   assert.equal(changes.additions, 2);
   assert.equal(changes.deletions, 1);
+});
+
+test("a task that merged the default branch lists only its own commits", async () => {
+  const changes = await taskChanges(fakeRepo(), "c", "m");
+  assert.equal(changes.base, "c");
+  assert.deepEqual(changes.commits.map((commit) => commit.hash).sort(), ["d", "m"]);
+  assert.deepEqual(changes.files.map((file) => file.path), ["file.txt"]);
 });
