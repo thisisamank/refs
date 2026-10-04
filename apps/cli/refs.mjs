@@ -324,10 +324,14 @@ async function runSubAgent(run, log) {
   } catch {}
   const ok = code === 0 && !result.is_error;
   log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
+  const summary = String(result.result ?? stderr ?? "").trim().slice(0, 2000);
+  if (!ok) {
+    await mcpRequest({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "refs_reply", arguments: { mention: run.mention, client_session: conversation, body: `The sub-agent on ${MACHINE} couldn't answer this: ${summary || `exit ${code}`}` } } }, connection).catch(() => {});
+  }
   await api("/api/cli/runs/finished", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ session: child, mention: run.mention, ok, summary: String(result.result ?? stderr ?? "").trim().slice(0, 2000) }),
+    body: JSON.stringify({ session: child, mention: run.mention, ok, summary }),
   });
 }
 
@@ -448,6 +452,7 @@ function installService() {
   <key>ProgramArguments</key><array><string>${process.execPath}</string><string>${SCRIPT}</string><string>daemon</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${(process.env.PATH ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</string></dict>
   <key>StandardOutPath</key><string>${LOG}</string>
   <key>StandardErrorPath</key><string>${LOG}</string>
 </dict></plist>
@@ -461,7 +466,7 @@ function installService() {
   }
   if (process.platform === "linux") {
     fs.mkdirSync(path.dirname(SYSTEMD), { recursive: true });
-    fs.writeFileSync(SYSTEMD, `[Unit]\nDescription=refs daemon\n\n[Service]\nExecStart=${process.execPath} ${SCRIPT} daemon\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
+    fs.writeFileSync(SYSTEMD, `[Unit]\nDescription=refs daemon\n\n[Service]\nEnvironment="PATH=${process.env.PATH ?? ""}"\nExecStart=${process.execPath} ${SCRIPT} daemon\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
     execFileSync("systemctl", ["--user", "daemon-reload"]);
     execFileSync("systemctl", ["--user", "enable", "--now", "refs.service"]);
     return;
