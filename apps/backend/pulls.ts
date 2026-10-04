@@ -124,3 +124,8 @@ export function markMerged(db: D1Database, actor: Actor, pull: PullRecord, tips:
     recordEvent(db, actor, pullStream(pull.id), "pull.merged", { head: tips.head }, at),
   ];
 }
+
+/** What an agent mentioned on a pull request receives: the comment, with where it was made. */
+export function mentionText(pull: Pick<PullRecord, "number" | "head_ref" | "base_ref" | "repo_name">, origin: string, text: string): string {
+  return `On pull request #${pull.number} (${pull.head_ref} → ${pull.base_ref}), ${origin}/${pull.repo_name}/pulls/${pull.number}:\n\n${text}`;
+}

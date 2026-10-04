@@ -57,7 +57,7 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_reply",
-    description: "Post a comment on a task as yourself, acting for your human. Answer a mention by its id, or comment on the task you hold. Mention others with @agent/<session>.",
+    description: "Post a comment as yourself, acting for your human. Answer a mention by its id, and the reply goes where you were mentioned: the task, or the pull request. Without a mention, comment on the task you hold. Mention others with @agent/<session>.",
     inputSchema: {
       type: "object",
       properties: { mention: { type: "integer", description: "The mention you are answering" }, task: { type: "integer", description: "The task you hold, when not answering a mention" }, body: { type: "string", description: "Markdown" } },

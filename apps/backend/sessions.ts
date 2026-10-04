@@ -8,6 +8,7 @@ import { agentActor, resolveActor } from "./identity.ts";
 import { Policy } from "./policy.ts";
 import { findRepoRecord, repoFacts, type RepoRecord } from "./repos.ts";
 import { deliverMentions } from "./mentions.ts";
+import { commentOnPull, findPull, mentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
 
 /** A session counts as online while it has called the origin within this window. */
@@ -217,13 +218,15 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const tooLong = bodyError(text, "The reply");
       if (tooLong) fail(tooLong);
       let number: number;
+      let pullNumber: number | null = null;
       if (mention !== undefined && mention !== null) {
         const event = await db
-          .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
+          .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task, json_extract(data, '$.pull') AS pull FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
           .bind(Number(mention), repoStream(row.repo_id))
-          .first<{ session: string; task: number }>();
+          .first<{ session: string; task: number; pull: number | null }>();
         if (!event || (event.session !== row.id && event.session !== row.parent_session)) fail(`Mention ${mention} was not addressed to you.`);
         number = event.task;
+        pullNumber = event.pull;
       } else {
         if (row.task_number === null || (task !== undefined && task !== row.task_number)) fail("Reply to a mention with its id, or comment on the task you hold.");
         number = row.task_number;
@@ -232,6 +235,12 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const record = await findTaskRecord(db, repo.id, number);
       if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
       const actor = agentActor(row);
+      const pull = pullNumber === null ? null : await findPull(db, repo.id, pullNumber);
+      if (pull) {
+        const comment = await commentOnPull(db, actor, pull, text);
+        await deliverMentions(env, actor, record, mentionText(pull, origin, text), comment, { pull: pull.number });
+        return `Posted your comment on pull request #${pull.number}: ${origin}/${repo.name}/pulls/${pull.number}`;
+      }
       const comment = await addComment(db, actor, record, text);
       await deliverMentions(env, actor, record, text, comment);
       return `Posted your comment on task #${record.number}: ${origin}/${repo.name}/tasks/${record.number}`;

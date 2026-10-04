@@ -724,7 +724,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
         return ok();
       }
       const comment = await pulls.commentOnPull(db, actor, row, text, change);
-      if (task) await deliverMentions(deps.env, actor, task, `On pull request #${row.number} (${row.head_ref} → ${row.base_ref}), ${deps.origin}/${row.repo_name}/pulls/${row.number}:\n\n${text}`, comment, { assign });
+      if (task) await deliverMentions(deps.env, actor, task, pulls.mentionText(row, deps.origin, text), comment, { assign, pull: row.number });
       return ok();
     },
 

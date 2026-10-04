@@ -18,8 +18,9 @@ export function mentionedSessions(text: string): string[] {
  * `before` already mentioned. With `assign`, each of them also takes the task. When a human mentions
  * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
  * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
+ * With `pull`, the mention was made on that pull request, and the agent's reply goes back there.
  */
-export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean } = {}): Promise<void> {
+export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean; pull?: number } = {}): Promise<void> {
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
@@ -47,7 +48,7 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
     const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
-    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}) }, at));
+    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), ...(options.pull ? { pull: options.pull } : {}) }, at));
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
