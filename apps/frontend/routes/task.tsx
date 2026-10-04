@@ -27,6 +27,7 @@ import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent,
 import { Avatar } from "@refs/design-system";
 import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
+import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
 import { failed, formList, formText, found, signedIn } from "../lib/session";
 
@@ -523,6 +524,7 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
 
 export default function TaskPage({ loaderData }: Route.ComponentProps) {
   const { task, timeline, choices, agents, mentions, permissions, now: current } = loaderData;
+  useLive(task.repo, task.number);
   const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment);
   const working = agents.filter((agent) => agent.task?.number === task.number);
 

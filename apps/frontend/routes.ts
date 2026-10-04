@@ -18,6 +18,7 @@ export default [
   route("settings/members", "routes/members.tsx"),
   route(":repo/raw/*", "routes/repo-raw.ts"),
   route(":repo/last-commits/*", "routes/repo-last-commits.ts"),
+  route(":repo/live", "routes/repo-live.ts"),
   route(":repo", "routes/repo.tsx", [
     index("routes/repo-home.tsx"),
     route("tree/*", "routes/repo-tree.tsx"),

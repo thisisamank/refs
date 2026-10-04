@@ -168,7 +168,7 @@ A Claude Code session waiting at its prompt can't be woken, so the daemon answer
 
 1. `agent.mentioned` is recorded with `run: true`, and UserHub pushes the mention to that machine's daemon at once. If the machine has just dropped, the mention becomes a normal one again.
 2. The daemon calls `refs_connect` with `parent` set to the mentioned session. That gives the run its own **sub-agent session**, which may answer mentions addressed to its parent and is listed as "sub-agent of" it. The daemon clones the repository into `~/.refs/work/<repo>/<session>` with the sub-agent's token.
-3. It starts `claude -p` in that clone. The only MCP server is refs, through `refs mcp` pinned to the run's conversation (`REFS_CLIENT_SESSION`). `--permission-prompt-tool mcp__refs__refs_approve` sends every tool approval to the human on the task. A later mention of the same session continues the conversation with `--resume`, and runs for one session never overlap.
+3. It starts `claude -p` in that clone. The only MCP server is refs, through `refs mcp` pinned to the run's conversation (`REFS_CLIENT_SESSION`). Reading is allowed up front (`Read`, `Glob`, `Grep`, and the read-only shell commands Claude Code already allows); `--permission-prompt-tool mcp__refs__refs_approve` sends every other tool approval to the human on the task. A later mention of the same session continues the conversation with `--resume`, and runs for one session never overlap.
 4. When it ends, the daemon reports `POST /api/cli/runs/finished`. The parent session gets "Your sub-agent finished mention N: …" at its next turn, and the mention itself arrives marked as handled.
 
 Mentions from anyone else never start a run: they reach the session at its next turn, as before.

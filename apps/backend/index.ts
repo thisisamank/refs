@@ -340,6 +340,15 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       return policy.person ? pendingPermissions(db, record.id, policy.person.id) : [];
     },
 
+    async latest(task) {
+      const taskId = task ? await db.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number = ?").bind(record.id, task).first<number>("id") : null;
+      const row = await db
+        .prepare("SELECT max(id) AS latest FROM events WHERE stream IN (?, ?)")
+        .bind(repoStream(record.id), taskId === null ? repoStream(record.id) : taskStream(taskId))
+        .first<number | null>("latest");
+      return row ?? 0;
+    },
+
     async decidePermission(session, requestId, behavior) {
       if (!(await decidePermission(db, policy.actor, record.id, session, requestId, behavior))) return invalid("Only the agent's own human can answer this, and only while it is waiting.");
       return ok();

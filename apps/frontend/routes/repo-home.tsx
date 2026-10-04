@@ -3,6 +3,7 @@ import { useRouteLoaderData } from "react-router";
 import { useLastChanges } from "../components/last-changes";
 import { About, Preparing, QuickSetup, RepoTitle, TreeView } from "@refs/design-system";
 import type { loader as repoLoader } from "./repo";
+import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
 import { formText, found, refs, signedIn } from "../lib/session";
 
@@ -24,6 +25,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 export default function RepoHome({ loaderData }: Route.ComponentProps) {
   const layout = useRouteLoaderData<typeof repoLoader>("routes/repo")!;
   const summary = layout.repo;
+  useLive(loaderData.repo);
   const last = useLastChanges(loaderData.repo, loaderData.kind === "tree" ? loaderData.tree.location.ref : null, []);
   const main =
     loaderData.kind === "preparing" ? (

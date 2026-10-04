@@ -170,6 +170,8 @@ export interface Repo {
   agents(): Promise<OnlineAgent[]>;
   /** Tool approvals agents on this repository are waiting for. */
   permissions(): Promise<PermissionRequest[]>;
+  /** The newest event on this repository, and on one of its tasks if given. Changes whenever a page showing them should refresh. */
+  latest(task?: number): Promise<number>;
   /** Answers one; only the agent's own human may. */
   decidePermission(session: Id, requestId: string, behavior: "allow" | "deny"): Promise<Outcome>;
   fork(input: Omit<NewRepo, "importFrom">): Promise<Outcome<RepoSummary>>;
