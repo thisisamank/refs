@@ -3,18 +3,21 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { GitMergeIcon, GitPullRequestIcon, PencilSimpleIcon, TextAaIcon } from "@phosphor-icons/react";
-import { MAX_BODY_LENGTH, taskLink, type TimelineItem } from "@refs/backend/contract";
+import { MAX_BODY_LENGTH, taskLink, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
 import { Avatar, formatAgo } from "@refs/design-system";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
+import { useLive } from "../components/live";
+import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
 import { failed, formText, found, signedIn } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(params.repo));
   const pull = await found(repo.pull(Number(params.number)));
-  return { timeline: await pull.timeline() };
+  const [timeline, agents, mentions] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions()]);
+  return { timeline, agents, mentions };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -24,7 +27,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const intent = formText(form, "intent");
   if (intent !== "comment") return data({ intent, error: "Unknown action." }, { status: 400 });
   const then = formText(form, "toggle") === "1" ? (pull.detail.status === "open" ? "closed" : "open") : undefined;
-  const outcome = await pull.comment(formText(form, "body"), then);
+  const outcome = await pull.comment(formText(form, "body"), then, formText(form, "assign") === "1");
   return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
 }
 
@@ -32,7 +35,7 @@ function actorName(by: TimelineItem["by"]): string {
   return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
 }
 
-function Comment({ author, verb, at, html, now }: { author: string; verb: string; at: number; html: string | null; now: number }) {
+function Comment({ author, verb, at, html, now, mentions = [] }: { author: string; verb: string; at: number; html: string | null; now: number; mentions?: readonly MentionState[] }) {
   return (
     <div className="relative flex gap-3">
       <span className="relative z-1 mt-1 hidden sm:block">
@@ -43,6 +46,7 @@ function Comment({ author, verb, at, html, now }: { author: string; verb: string
           <span className="font-semibold text-kumo-default">{author}</span> {verb} {formatAgo(at, now)}
         </LayerCard.Secondary>
         <LayerCard.Primary className="px-5 py-4">{html ? <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} /> : <p className="m-0 text-kumo-subtle italic">No description provided.</p>}</LayerCard.Primary>
+        <MentionStates mentions={mentions} />
       </LayerCard>
     </div>
   );
@@ -71,7 +75,7 @@ function EventRow({ event, now }: { event: Exclude<TimelineItem, { kind: "pull.c
   );
 }
 
-function Composer({ status }: { status: "open" | "closed" | "merged" }) {
+function Composer({ status, agents, task }: { status: "open" | "closed" | "merged"; agents: readonly OnlineAgent[]; task: number | null }) {
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const [round, setRound] = useState(0);
@@ -94,7 +98,16 @@ function Composer({ status }: { status: "open" | "closed" | "merged" }) {
       <LayerCard className="min-w-0 flex-1 p-4">
         <fetcher.Form key={round} method="post" className="flex flex-col gap-3">
           <input type="hidden" name="intent" value="comment" />
-          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={5} description="Markdown is supported." />
+          <InputArea
+            label="Add a comment"
+            name="body"
+            value={body}
+            onValueChange={setBody}
+            maxLength={MAX_BODY_LENGTH}
+            rows={5}
+            description={task === null ? "Markdown is supported. Link a task to mention agents." : `Markdown is supported. Mentioned agents receive it through task #${task}.`}
+          />
+          {task !== null && <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />}
           {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
           <div className="flex flex-wrap justify-end gap-2">
             {status !== "merged" && (
@@ -122,8 +135,11 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline } = loaderData;
+  const { timeline, agents, mentions } = loaderData;
+  const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
+  const runsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  useLive(pull.repo);
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="relative flex flex-col gap-4">
@@ -131,12 +147,15 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
         <Comment author={pull.author.name} verb="opened this" at={pull.createdAt} html={pull.bodyHtml} now={now} />
         {timeline.map((event) =>
           event.kind === "pull.opened" ? null : event.kind === "pull.commented" ? (
-            <Comment key={event.id} author={actorName(event.by)} verb="commented" at={event.at} html={event.data.html} now={now} />
+            <Fragment key={event.id}>
+              <Comment author={actorName(event.by)} verb="commented" at={event.at} html={event.data.html} now={now} mentions={mentionsOf(event.id)} />
+              <RunRows mentions={runsOf(event.id)} />
+            </Fragment>
           ) : (
             <EventRow key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
           ),
         )}
-        <Composer status={pull.status} />
+        <Composer status={pull.status} agents={agents} task={pull.task?.number ?? null} />
       </div>
       <aside className="flex flex-col gap-4">
         <SidebarSection title="Task">

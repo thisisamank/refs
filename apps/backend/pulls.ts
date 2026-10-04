@@ -99,13 +99,14 @@ export async function setPullStatus(db: D1Database, actor: Actor, pull: PullReco
   if (status !== pull.status) await db.batch(statusChange(db, actor, pull, status, now(), tips));
 }
 
-export async function commentOnPull(db: D1Database, actor: Actor, pull: PullRecord, body: string, then?: { status: "open" | "closed"; tips: { base: string; head: string } | null }): Promise<void> {
+export async function commentOnPull(db: D1Database, actor: Actor, pull: PullRecord, body: string, then?: { status: "open" | "closed"; tips: { base: string; head: string } | null }): Promise<number> {
   const at = now();
-  await db.batch([
+  const [inserted] = await db.batch([
     recordEvent(db, actor, pullStream(pull.id), "pull.commented", { body }, at),
     db.prepare("UPDATE pulls SET updated_at = ? WHERE id = ?").bind(at, pull.id),
     ...(then && then.status !== pull.status ? statusChange(db, actor, pull, then.status, at, then.tips) : []),
   ]);
+  return inserted.meta.last_row_id;
 }
 
 export async function renamePull(db: D1Database, actor: Actor, pull: PullRecord, title: string): Promise<void> {

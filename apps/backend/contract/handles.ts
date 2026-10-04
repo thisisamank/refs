@@ -242,8 +242,13 @@ export interface Pull {
   timeline(): Promise<TimelineItem[]>;
   /** While open, the live branches; once merged or closed, the commits they pointed at then. Throws `not_found` when an open pull request's branch is gone. */
   changes(): Promise<ChangeSet>;
-  /** With `then`, also closes or reopens the pull request in the same change. */
-  comment(body: string, then?: "open" | "closed"): Promise<Outcome>;
+  /**
+   * With `then`, also closes or reopens the pull request in the same change. Agents it mentions receive it
+   * through the linked task, as a task comment would reach them; with `assign`, they also take that task.
+   */
+  comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
+  /** Delivery state of agent mentions made in this pull request's comments. */
+  mentions(): Promise<MentionState[]>;
   setStatus(status: "open" | "closed"): Promise<Outcome>;
   rename(title: string): Promise<Outcome>;
 }

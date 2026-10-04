@@ -23,7 +23,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
 import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
-import { decorateMentions, deliverMentions, mentionStates } from "./mentions.ts";
+import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
 import { resolveActor } from "./identity.ts";
@@ -679,10 +679,23 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
     return clash ? invalid(`Pull request #${clash} is already open for these branches.`) : null;
   }
 
+  const linkedTask = () => (row.task_number === null ? Promise.resolve(null) : tasks.findTaskRecord(db, row.repo_id, row.task_number));
+
   return {
     detail: pulls.toPullDetail(row),
 
-    timeline: () => readStream(db, pullStream(row.id)),
+    async timeline() {
+      const events = await readStream(db, pullStream(row.id));
+      return Promise.all(events.map(async (event) => (event.kind === "pull.commented" ? { ...event, data: { ...event.data, html: await decorateMentions(db, event.data.html) } } : event)));
+    },
+
+    async mentions() {
+      const task = await linkedTask();
+      if (!task) return [];
+      const { results } = await db.prepare("SELECT id FROM events WHERE stream = ? AND kind = 'pull.commented'").bind(pullStream(row.id)).all<{ id: number }>();
+      const comments = new Set(results.map((comment) => String(comment.id)));
+      return (await mentionStates(db, task)).filter((mention) => mention.comment !== null && comments.has(mention.comment));
+    },
 
     async changes() {
       const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
@@ -690,18 +703,24 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
       return branchChanges(await handle(), tips.base, tips.head);
     },
 
-    async comment(body, then) {
+    async comment(body, then, assign) {
       const text = body.trim();
       if (!text && !then) return invalid("Write a comment first.", "body");
       const bodyProblem = tasks.bodyError(text, "Comment");
       if (bodyProblem) return invalid(bodyProblem, "body");
+      const task = mentionedSessions(text).length ? await linkedTask() : null;
+      if (mentionedSessions(text).length && !task) return invalid("Agents work on tasks: link this pull request to a task to mention one.", "body");
       if (then && then !== row.status) {
         const problem = then === "open" || row.status === "merged" ? await reopenProblem() : null;
         if (problem) return problem;
       }
       const change = then && then !== row.status ? { status: then, tips: then === "closed" ? await liveTips() : null } : undefined;
-      if (text) await pulls.commentOnPull(db, actor, row, text, change);
-      else if (change) await pulls.setPullStatus(db, actor, row, change.status, change.tips);
+      if (!text) {
+        if (change) await pulls.setPullStatus(db, actor, row, change.status, change.tips);
+        return ok();
+      }
+      const comment = await pulls.commentOnPull(db, actor, row, text, change);
+      if (task) await deliverMentions(deps.env, actor, task, `On pull request #${row.number} (${row.head_ref} → ${row.base_ref}), ${deps.origin}/${row.repo_name}/pulls/${row.number}:\n\n${text}`, comment, { assign });
       return ok();
     },
 
