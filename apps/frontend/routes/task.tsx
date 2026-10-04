@@ -1,6 +1,6 @@
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE } from "@refs/backend/contract";
 import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
+import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Checkbox } from "@cloudflare/kumo/components/checkbox";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
@@ -14,6 +14,7 @@ import {
   ClockIcon,
   DotsThreeIcon,
   GearIcon,
+  GitDiffIcon,
   PencilSimpleIcon,
   RecordIcon,
   ShieldWarningIcon,
@@ -572,6 +573,11 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
             <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
             {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
           </span>
+        </div>
+        <div>
+          <LinkButton variant="secondary" icon={<GitDiffIcon />} href={`${taskLink(task.repo, task.number)}/changes`}>
+            Review changes
+          </LinkButton>
         </div>
       </div>
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">

@@ -6,6 +6,8 @@ import type {
   AgentConsentView,
   AgentGrant,
   Choice,
+  ChangeSet,
+  CommitDetail,
   CommitSummary,
   File,
   Invitation,
@@ -166,6 +168,8 @@ export interface Repo {
   raw(at: readonly string[]): Promise<RawFile>;
   history(at: readonly string[], page?: PageRequest): Promise<{ readonly location: Location; readonly page: Page<CommitSummary> }>;
   lastChanges(at: readonly string[]): Promise<LastChanges>;
+  taskChanges(task: number): Promise<ChangeSet>;
+  commit(hash: string): Promise<CommitDetail>;
   /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
   /** Tool approvals agents on this repository are waiting for. */

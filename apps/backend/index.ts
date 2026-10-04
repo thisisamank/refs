@@ -16,6 +16,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
+import { commitDetail, taskChanges } from "./diff.ts";
 import type { Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
@@ -32,7 +33,7 @@ import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, prov
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as tasks from "./tasks.ts";
-import { refProblem } from "@refs/protocol";
+import { refProblem, taskBranch } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -428,6 +429,21 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       return { asOf: now(), changes: found.data };
     },
 
+    async taskChanges(number) {
+      if (!policy.canOpenTask(record.name, number)) raise("not_found", `No task #${number} in ${record.name}.`);
+      const [opened, refs] = await Promise.all([handle(), gitRefs()]);
+      const baseRef = defaultRef(refs);
+      const base = baseRef ? refs.branches.get(baseRef) : null;
+      const head = refs.branches.get(taskBranch(number));
+      if (!base || !head) raise("not_found", head ? "The default branch is unavailable." : `Task #${number} has no pushed changes yet.`);
+      return taskChanges(opened, base, head);
+    },
+
+    async commit(hash) {
+      if (!/^[0-9a-f]{40}$/.test(hash)) raise("not_found", "Commit not found.");
+      return (await commitDetail(await handle(), hash)) ?? raise("not_found", "Commit not found.");
+    },
+
     async fork(input) {
       const values = { name: input.name.trim(), description: input.description.trim(), visibility: input.visibility, forkOf: record.id };
       return provision(
@@ -730,5 +746,4 @@ function openMembers(deps: Deps, policy: Policy): Members {
     },
   };
 }
-
 

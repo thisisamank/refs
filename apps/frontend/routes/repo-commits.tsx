@@ -62,7 +62,7 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
                           </span>
                         </div>
                       </div>
-                      <LinkButton variant="secondary" size="sm" href={repoLink(repo, "tree", commit.hash)} className="font-mono">
+                      <LinkButton variant="secondary" size="sm" href={`/${repo}/commit/${commit.hash}`} className="font-mono">
                         {commit.hash.slice(0, 7)}
                       </LinkButton>
                     </li>

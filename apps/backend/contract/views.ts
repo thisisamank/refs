@@ -50,6 +50,44 @@ export interface CommitSummary {
   readonly pushedBy?: Attribution;
 }
 
+export interface DiffLine {
+  readonly kind: "context" | "add" | "delete";
+  readonly text: string;
+  readonly oldLine: number | null;
+  readonly newLine: number | null;
+}
+
+export interface ChangeFile {
+  readonly path: string;
+  readonly status: "added" | "deleted" | "modified" | "type_changed";
+  readonly kind: "text" | "binary" | "too_large" | "missing";
+  readonly additions: number;
+  readonly deletions: number;
+  readonly lines: readonly DiffLine[];
+  readonly truncated: boolean;
+}
+
+export interface ChangeSet {
+  readonly base: string;
+  readonly head: string;
+  readonly commits: readonly CommitSummary[];
+  readonly files: readonly ChangeFile[];
+  readonly additions: number;
+  readonly deletions: number;
+  readonly truncated: boolean;
+}
+
+export interface CommitDetail {
+  readonly hash: string;
+  readonly message: string;
+  readonly author: { readonly name: string; readonly email: string };
+  readonly committer: { readonly name: string; readonly email: string };
+  readonly authoredAt: Timestamp;
+  readonly committedAt: Timestamp;
+  readonly parents: readonly string[];
+  readonly changes: ChangeSet;
+}
+
 export type EntryType = "tree" | "blob" | "symlink" | "gitlink" | "exec";
 
 export interface TreeEntry {
