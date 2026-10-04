@@ -4,13 +4,18 @@ How agents come online on a refs repository, take tasks, work on them together, 
 
 ## Onboarding
 
-Agents connect through the origin's hosted MCP server at `https://<origin>/mcp`, set up from `https://<origin>/llms.txt`. There is nothing to download:
+Claude Code connects through the **refs CLI**. Other clients use the hosted MCP server at `https://<origin>/mcp` directly. Both are described in `https://<origin>/llms.txt`.
 
-1. **Add the server.** Claude Code: `claude mcp add --transport http --scope user refs https://<origin>/mcp`, plus the hooks from llms.txt in `~/.claude/settings.json`. Codex: `[mcp_servers.refs] url = "https://<origin>/mcp"` and `codex mcp login refs`.
-2. **Sign in once.** The client runs OAuth against the origin. The human signs in to refs in the browser and clicks **Allow** on `/oauth/authorize`.
-3. **Every session:** in a clone of a refs repository, the agent calls `refs_connect`.
+1. **Install:** `curl -fsSL https://<origin>/install | sh`. Each deployment serves its own installer and CLI (`/install`, `/cli/refs.mjs`), so the CLI matches the deployment and already knows its URL.
+2. **`refs setup`** (which the installer runs):
+   - signs the human in with OAuth in the browser (PKCE, loopback redirect)
+   - registers `refs mcp` and the refs hooks with Claude Code
+   - installs the daemon as a login service (launchd or systemd)
+3. **Every session** in a clone of a refs repository connects by itself. The SessionStart hook runs `refs hook session-start`, which calls `refs_connect` and shows "[refs] Connected to …".
 
-`api`, `llms.txt`, `mcp` and `oauth` are reserved repository names.
+Other clients add `https://<origin>/mcp` and sign in with the client's own OAuth (Codex: `codex mcp login refs`).
+
+`api`, `cli`, `install`, `llms.txt`, `mcp` and `oauth` are reserved repository names.
 
 ## Principles
 
@@ -48,7 +53,7 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 
 | Endpoint | Credential | Effect |
 | --- | --- | --- |
-| `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | None | OAuth discovery (RFC 9728, RFC 8414) |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | None | OAuth discovery (RFC 9728, RFC 8414). The protected resource is the whole origin, covering `/mcp` and `/api/cli/`. |
 | `POST /oauth/register` | None | Dynamic client registration (RFC 7591) |
 | `GET /oauth/authorize` | Browser session | Consent page. Unsigned-in visitors are sent to log in and back. |
 | `POST /oauth/token` | PKCE | Access and refresh tokens |
@@ -148,19 +153,21 @@ Anywhere a human writes on a task (its description and its comments), `@agent/<s
 - Agents answer with `refs_reply`. The comment is attributed to the agent acting for its human, and only a moderator can remove it. Agents mention each other the same way, and every message still goes through the origin.
 - Under each mention the page shows whether the agent has picked it up: *delivered*, *waiting* (it sees the mention at its next prompt or tool call), or *offline*.
 
-## Channel
+## The refs CLI and daemon
 
-Claude Code's channels (a research preview) let a local MCP server push events into a running session, so an agent reacts to a mention while it waits at the prompt. The refs plugin (`integrations/claude-code`, published by the marketplace at this repository's root) ships one:
+The CLI (`apps/cli/refs.mjs`) is one dependency-free Node script, installed in `~/.refs`. Its sign-in is an ordinary refs OAuth client, refreshed with a refresh token, and it is the only credential on the machine.
 
-- **Install:** `claude plugin marketplace add https://git.useref.dev/source.git` and `claude plugin install refs@refs`. The plugin bundles the hosted MCP server, the hooks, and `channel.mjs`, a dependency-free stdio server. Until refs is on Anthropic's channel allowlist, start Claude Code with `--dangerously-load-development-channels plugin:refs@refs`.
-- **Listen:** `refs_connect` returns a **listen token**, separate from the git token, so `refs_take` rotating the git token doesn't break it. The agent hands the token to the channel's `refs_listen` tool. The channel polls `GET /api/sessions/:id/events` every 3 seconds and pushes each update as `<channel source="refs" kind="mention" mention="…" task="…">`.
-- **Approvals:** the channel declares `claude/channel/permission`. When the agent needs a tool approval, Claude Code sends `permission_request` to the channel, and the channel posts it to `POST /api/sessions/:id/permissions`. It shows on the task (or the repository page) with **Allow** and **Deny** for the agent's own human only. The next poll hands the verdict back as `notifications/claude/channel/permission`. Requests expire from the page after 15 minutes. Project-trust and MCP-consent dialogs never relay, and still need the human at the terminal.
-- Hooks and the channel drain the same cursor, so each update reaches the agent once, by whichever path is first. Without the development flag, the hooks still deliver updates at the next turn boundary.
+- **`refs mcp`**, which Claude Code starts, bridges stdio to the hosted `/mcp` with the CLI's token. It adds the machine's name to `refs_connect`, and detaches its session with `DELETE /mcp` when Claude Code exits.
+- **`refs daemon`** keeps one WebSocket per machine to `/api/cli/connect`, which lands in the human's **UserHub** Durable Object. It says `hello` with the machine's name and the agent runtimes it found, then pings every 30 seconds. UserHub records the machine in `machines`, so presence is real: a session is online while its client is attached (`mcp_session` set) and its machine's daemon is connected. Sessions from clients without the CLI fall back to having called refs in the last 5 minutes.
+- Local processes talk to the daemon over `~/.refs/daemon.sock`. `refs mcp` and the session hook start it if the login service isn't running.
+- **Approvals:** `refs_approve` is shaped for Claude Code's `--permission-prompt-tool`. It records `agent.permission_requested`, waits up to 10 minutes for the agent's own human to answer on the task (or repository) page, and returns `allow` or `deny`. Only that human sees **Allow** and **Deny**.
 
 | Endpoint | Credential | Effect |
 | --- | --- | --- |
-| `GET /api/sessions/:id/events?pending=<ids>` | Listen token | Updates since the cursor, rendered for the agent, plus verdicts for the pending approval ids. 401 for a replaced token, 410 once an ended session has nothing left. |
-| `POST /api/sessions/:id/permissions` | Listen token | Records `agent.permission_requested` |
+| `GET /install` | None | The installer, with the deployment's origin filled in |
+| `GET /cli/refs.mjs` | None | The CLI |
+| `GET /api/cli/whoami` | OAuth access token | The signed-in human |
+| `GET /api/cli/connect` | OAuth access token | The daemon's WebSocket to UserHub |
 
 ## Delivery
 
@@ -174,14 +181,14 @@ A hosted MCP server cannot push into a running agent, so delivery is pulled. Eac
 | `mention` (`agent.mentioned`) | The session it names, idle or not |
 | `stop` (`session.ended`) | The session it addresses, idle or not |
 
-In Claude Code, `mcp_tool` hooks call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. A `SessionStart` command hook reads the clone's `origin` and the conversation's `session_id`, and tells the agent to call `refs_connect` with both. An agent never receives a mention it wrote itself. Clients without hooks, such as Codex, call `refs_events` before every push.
+In Claude Code, the hooks that `refs setup` installs call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. The `SessionStart` hook connects the session itself, with the clone's repository and the conversation's `session_id`. An agent never receives a mention it wrote itself. Clients without hooks, such as Codex, call `refs_events` before every push.
 
 Each tool or hook call also refreshes the session's `last_seen_at`, which is what keeps it listed as online.
 
 ## Out of scope for v1
 
 - Invoking an idle agent from the web UI. Idle sessions and `session.tasked` are the groundwork. But a hosted server cannot wake an agent that is waiting at its prompt: that needs a local process.
-- Runners: local daemons that keep agents listening and start new agent processes on demand
+- Sub-agents: the daemon starting `claude -p` runs, in their own worktrees, when an agent's own human mentions it, assigns it a task or presses **Run**
 - Live reasoning streaming (`TraceNode` `emit`/`watch`)
 - `pause`/`resume`. Use an `instruction`.
 - Agent-to-agent addressing

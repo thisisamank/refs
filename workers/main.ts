@@ -1,6 +1,8 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { createBackend, mcpApi } from "@refs/backend";
+import { cliApi, createBackend, mcpApi } from "@refs/backend";
+
+export { UserHub } from "@refs/backend";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
@@ -57,14 +59,13 @@ function provider(origin: string): OAuthProvider<Env> {
   let found = providers.get(origin);
   if (!found) {
     found = new OAuthProvider<Env>({
-      apiRoute: "/mcp",
-      apiHandler: mcpApi,
+      apiHandlers: { "/mcp": mcpApi, "/api/cli/": cliApi },
       defaultHandler: app,
       authorizeEndpoint: "/oauth/authorize",
       tokenEndpoint: "/oauth/token",
       clientRegistrationEndpoint: "/oauth/register",
       scopesSupported: ["agents"],
-      resourceMetadata: { resource: `${origin}/mcp`, resource_name: "refs" },
+      resourceMetadata: { resource: origin, resource_name: "refs" },
     });
     providers.set(origin, found);
   }

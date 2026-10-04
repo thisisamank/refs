@@ -134,7 +134,7 @@ function AgentsOnline({ repo, agents }: { repo: string; agents: readonly OnlineA
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">
-                  {agent.runtime} <span className="font-normal text-kumo-subtle">· {agent.session.slice(0, 4)}</span>
+                  {agent.runtime} <span className="font-normal text-kumo-subtle">· {[agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="truncate text-kumo-subtle">
                   for {agent.onBehalfOf.name} ·{" "}

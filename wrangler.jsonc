@@ -11,10 +11,14 @@
     { "binding": "DB", "database_name": "refs", "migrations_dir": "migrations" }
   ],
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "durable_objects": {
+    "bindings": [{ "name": "USER_HUB", "class_name": "UserHub" }]
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["TaskHub"] },
     { "tag": "v2", "renamed_classes": [{ "from": "TaskHub", "to": "RepoHub" }] },
-    { "tag": "v3", "deleted_classes": ["RepoHub"] }
+    { "tag": "v3", "deleted_classes": ["RepoHub"] },
+    { "tag": "v4", "new_sqlite_classes": ["UserHub"] }
   ],
   "ratelimits": [
     { "name": "LOGIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }

@@ -3,6 +3,8 @@ import { type RouteConfig, index, route } from "@react-router/dev/routes";
 export default [
   index("routes/dashboard.tsx"),
   route("llms.txt", "routes/llms-txt.ts"),
+  route("install", "routes/install.ts"),
+  route("cli/refs.mjs", "routes/cli-script.ts"),
   route("oauth/authorize", "routes/oauth-authorize.tsx"),
   route("setup", "routes/setup.tsx"),
   route("login", "routes/login.tsx"),

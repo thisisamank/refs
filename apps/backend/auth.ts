@@ -111,14 +111,14 @@ export interface AgentSessionRow {
   role: Role;
 }
 
-export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; taskId: number | null; runtime: string; mcpSession: string; clientSession: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
+export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; taskId: number | null; runtime: string; mcpSession: string; clientSession: string | null; machine: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
   const id = crypto.randomUUID();
   const token = `${AGENT_TOKEN_PREFIX}${randomToken(20)}`;
   const at = now();
   const expiresAt = at + AGENT_SESSION_TTL_SECONDS;
   const insert = db
-    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, task_id, runtime, created_at, expires_at, last_seen_at, mcp_session, client_session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256(token), input.userId, input.repoId, input.taskId, input.runtime, at, expiresAt, at, input.mcpSession, input.clientSession);
+    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, task_id, runtime, created_at, expires_at, last_seen_at, mcp_session, client_session, machine) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256(token), input.userId, input.repoId, input.taskId, input.runtime, at, expiresAt, at, input.mcpSession, input.clientSession, input.machine);
   return { id, token, expiresAt, insert };
 }
 

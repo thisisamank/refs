@@ -1,0 +1,457 @@
+#!/usr/bin/env node
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+
+const VERSION = "0.1.0";
+const HOME = process.env.REFS_HOME || path.join(os.homedir(), ".refs");
+const CREDENTIALS = path.join(HOME, "credentials.json");
+const SOCKET = path.join(HOME, "daemon.sock");
+const LOG = path.join(HOME, "daemon.log");
+const SCRIPT = path.join(HOME, "bin", "refs.mjs");
+const BIN = path.join(HOME, "bin", "refs");
+const MACHINE = (process.env.REFS_MACHINE || os.hostname().split(".")[0]).replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 64) || "machine";
+const LAUNCHD = path.join(os.homedir(), "Library", "LaunchAgents", "dev.refs.daemon.plist");
+const SYSTEMD = path.join(os.homedir(), ".config", "systemd", "user", "refs.service");
+const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
+
+class CliError extends Error {}
+
+function fail(message) {
+  throw new CliError(message);
+}
+
+function readCredentials() {
+  try {
+    return JSON.parse(fs.readFileSync(CREDENTIALS, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeCredentials(credentials) {
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.writeFileSync(CREDENTIALS, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+}
+
+function credentials() {
+  return readCredentials() ?? fail("Not signed in. Run `refs setup <origin>`.");
+}
+
+async function token() {
+  const saved = credentials();
+  if (saved.expiresAt - 60 > Date.now() / 1000) return saved.accessToken;
+  const response = await fetch(`${saved.origin}/oauth/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: saved.refreshToken, client_id: saved.clientId, resource: saved.origin }),
+  });
+  const refreshed = await response.json().catch(() => ({}));
+  if (!refreshed.access_token) fail("Your refs sign-in expired. Run `refs login`.");
+  writeCredentials({ ...saved, accessToken: refreshed.access_token, refreshToken: refreshed.refresh_token ?? saved.refreshToken, expiresAt: Date.now() / 1000 + (refreshed.expires_in ?? 3600) });
+  return refreshed.access_token;
+}
+
+function normalizeOrigin(value) {
+  const url = new URL(value.includes("://") ? value : `https://${value}`);
+  return url.origin;
+}
+
+function openBrowser(url) {
+  if (process.env.REFS_BROWSER === "none") return;
+  const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
+  spawn(opener, [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+}
+
+async function login(origin) {
+  const server = http.createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const redirectUri = `http://127.0.0.1:${server.address().port}/callback`;
+  const registered = await (
+    await fetch(`${origin}/oauth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: `refs CLI on ${MACHINE}`, redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
+    })
+  ).json();
+  if (!registered.client_id) fail(`${origin} did not accept the refs CLI as an OAuth client. Is it a refs server?`);
+
+  const verifier = randomBytes(32).toString("base64url");
+  const state = randomBytes(12).toString("base64url");
+  const authorize = new URL(`${origin}/oauth/authorize`);
+  authorize.search = new URLSearchParams({
+    response_type: "code",
+    client_id: registered.client_id,
+    redirect_uri: redirectUri,
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    state,
+    scope: "agents",
+    resource: origin,
+  }).toString();
+  console.log(`Sign in to refs in your browser. If it doesn't open, visit:\n\n  ${authorize}\n`);
+  openBrowser(authorize.href);
+
+  const code = await new Promise((resolve, reject) => {
+    server.on("request", (request, response) => {
+      const url = new URL(request.url, redirectUri);
+      if (url.pathname !== "/callback") return response.writeHead(404).end();
+      const ok = url.searchParams.get("state") === state && url.searchParams.get("code");
+      response.writeHead(200, { "content-type": "text/html" }).end(ok ? "<p>Signed in to refs. You can close this tab.</p>" : "<p>Sign-in was cancelled.</p>");
+      server.close();
+      ok ? resolve(url.searchParams.get("code")) : reject(new CliError(`Sign-in failed: ${url.searchParams.get("error") ?? "state mismatch"}.`));
+    });
+  });
+
+  const issued = await (
+    await fetch(`${origin}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: registered.client_id, code_verifier: verifier, resource: origin }),
+    })
+  ).json();
+  if (!issued.access_token) fail(`Sign-in failed: ${issued.error_description ?? issued.error ?? "no token"}.`);
+  writeCredentials({ origin, clientId: registered.client_id, accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: Date.now() / 1000 + (issued.expires_in ?? 3600) });
+  const me = await whoami();
+  console.log(`Signed in to ${origin} as ${me.name}.`);
+}
+
+async function api(pathname, init = {}) {
+  const { origin } = credentials();
+  return fetch(`${origin}${pathname}`, { ...init, headers: { authorization: `Bearer ${await token()}`, ...init.headers } });
+}
+
+async function whoami() {
+  const response = await api("/api/cli/whoami");
+  if (!response.ok) fail(`refs refused the sign-in (HTTP ${response.status}). Run \`refs login\`.`);
+  return response.json();
+}
+
+function runtimes() {
+  return ["claude", "opencode", "codex"].filter((name) => {
+    try {
+      execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function askDaemon(message, timeoutMs = 1000) {
+  return new Promise((resolve) => {
+    const socket = net.createConnection(SOCKET);
+    const timer = setTimeout(() => (socket.destroy(), resolve(null)), timeoutMs);
+    socket.on("error", () => (clearTimeout(timer), resolve(null)));
+    socket.on("connect", () => {
+      readline.createInterface({ input: socket }).once("line", (line) => {
+        clearTimeout(timer);
+        socket.end();
+        resolve(JSON.parse(line));
+      });
+      socket.write(JSON.stringify(message) + "\n");
+    });
+  });
+}
+
+async function ensureDaemon() {
+  if (await askDaemon({ type: "status" })) return;
+  fs.mkdirSync(HOME, { recursive: true });
+  const log = fs.openSync(LOG, "a");
+  spawn(process.execPath, [process.argv[1], "daemon"], { detached: true, stdio: ["ignore", log, log] }).unref();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (await askDaemon({ type: "status" })) return;
+  }
+}
+
+async function daemon() {
+  const { origin } = credentials();
+  if (await askDaemon({ type: "status" })) fail("The refs daemon is already running.");
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.rmSync(SOCKET, { force: true });
+  const state = { connected: false, since: null };
+
+  net
+    .createServer((connection) => {
+      readline.createInterface({ input: connection }).on("line", (line) => {
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (message.type === "status") connection.write(JSON.stringify({ origin, machine: MACHINE, version: VERSION, ...state }) + "\n");
+      });
+    })
+    .listen(SOCKET);
+
+  const log = (text) => console.log(`${new Date().toISOString()} ${text}`);
+  let retry = 1;
+  const connect = async () => {
+    let socket;
+    try {
+      socket = new WebSocket(`${origin.replace(/^http/, "ws")}/api/cli/connect`, { headers: { authorization: `Bearer ${await token()}` } });
+    } catch (error) {
+      log(`cannot connect: ${error.message}`);
+      return setTimeout(connect, Math.min((retry *= 2), 60) * 1000);
+    }
+    let ping;
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({ type: "hello", machine: MACHINE, runtimes: runtimes(), version: VERSION }));
+      ping = setInterval(() => socket.send(JSON.stringify({ type: "ping" })), 30_000);
+    });
+    socket.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(String(data));
+      if (message.type === "welcome") {
+        retry = 1;
+        Object.assign(state, { connected: true, since: new Date().toISOString() });
+        log(`connected to ${origin} as ${MACHINE}`);
+      }
+    });
+    socket.addEventListener("close", () => {
+      clearInterval(ping);
+      if (state.connected) log("disconnected");
+      Object.assign(state, { connected: false, since: null });
+      setTimeout(connect, Math.min((retry *= 2), 60) * 1000);
+    });
+    socket.addEventListener("error", () => {});
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (fs.rmSync(SOCKET, { force: true }), process.exit(0)));
+  await connect();
+}
+
+async function mcpRequest(body, session) {
+  const send = async (bearer) =>
+    fetch(`${credentials().origin}/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
+      body: JSON.stringify(body),
+    });
+  return send(await token());
+}
+
+async function mcp() {
+  credentials();
+  ensureDaemon().catch(() => {});
+  let session = null;
+  const write = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+  const lines = readline.createInterface({ input: process.stdin });
+  lines.on("line", async (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.method === "tools/call" && message.params?.name === "refs_connect") message.params.arguments = { ...message.params.arguments, machine: MACHINE };
+    try {
+      const response = await mcpRequest(message, session);
+      session ??= response.headers.get("mcp-session-id");
+      if (response.status === 200) write(await response.json());
+      else if (message.id !== undefined && response.status !== 202 && response.status !== 204)
+        write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: `refs answered HTTP ${response.status}. Run \`refs status\`.` } });
+    } catch (error) {
+      if (message.id !== undefined) write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: error.message } });
+    }
+  });
+  lines.on("close", async () => {
+    if (session) {
+      await fetch(`${credentials().origin}/mcp`, { method: "DELETE", headers: { authorization: `Bearer ${await token()}`, "mcp-session-id": session } }).catch(() => {});
+    }
+    process.exit(0);
+  });
+}
+
+function repoOf(cwd, origin) {
+  try {
+    const remote = execFileSync("git", ["-C", cwd, "config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const match = remote.match(/^(https?:\/\/[^/]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+    return match && match[1] === origin ? match[2] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sessionStart() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  const saved = readCredentials();
+  const repo = saved && repoOf(input.cwd ?? process.cwd(), saved.origin);
+  if (!repo) return;
+  await ensureDaemon();
+  const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code" }, capabilities: {} } });
+  const connection = init.headers.get("mcp-session-id");
+  const connected = await (
+    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: input.session_id, machine: MACHINE } } }, connection)
+  ).json();
+  const text = connected.result?.content?.[0]?.text ?? "";
+  const id = text.match(/session ([0-9a-f-]{36})/)?.[1];
+  if (connected.result?.isError || !id) {
+    console.log(JSON.stringify({ systemMessage: `[refs] Could not connect to ${saved.origin}: ${text || "no answer"}` }));
+    return;
+  }
+  const me = await whoami();
+  const daemonState = await askDaemon({ type: "status" });
+  const banner = `[refs] Connected to ${new URL(saved.origin).host} as ${me.name} · ${MACHINE} · ${repo} · session ${id.slice(0, 4)}${daemonState?.connected ? "" : " (daemon offline: run `refs status`)"}`;
+  console.log(JSON.stringify({ systemMessage: banner, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: `${banner}\n\n${text}` } }));
+}
+
+function claude(args) {
+  return execFileSync("claude", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function isRefsHook(hook) {
+  return (hook.type === "mcp_tool" && /^(plugin:refs:)?refs$/.test(hook.server ?? "")) || /refs\/bin\/refs|git\.useref\.dev/.test(hook.command ?? "");
+}
+
+function editClaudeHooks(add) {
+  const settings = fs.existsSync(CLAUDE_SETTINGS) ? JSON.parse(fs.readFileSync(CLAUDE_SETTINGS, "utf8")) : {};
+  const hooks = settings.hooks ?? {};
+  for (const event of Object.keys(hooks)) {
+    hooks[event] = hooks[event].map((entry) => ({ ...entry, hooks: (entry.hooks ?? []).filter((hook) => !isRefsHook(hook)) })).filter((entry) => entry.hooks.length);
+    if (!hooks[event].length) delete hooks[event];
+  }
+  if (add) {
+    const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}", client_session: "${session_id}" } }];
+    (hooks.SessionStart ??= []).push({ hooks: [{ type: "command", command: `"${BIN}" hook session-start` }] });
+    (hooks.UserPromptSubmit ??= []).push({ hooks: updates });
+    (hooks.PostToolUse ??= []).push({ matcher: "Bash", hooks: updates });
+  }
+  if (Object.keys(hooks).length) settings.hooks = hooks;
+  else delete settings.hooks;
+  fs.mkdirSync(path.dirname(CLAUDE_SETTINGS), { recursive: true });
+  fs.writeFileSync(CLAUDE_SETTINGS, JSON.stringify(settings, null, 2) + "\n");
+}
+
+function installService() {
+  if (process.env.REFS_NO_SERVICE) return ensureDaemon();
+  if (process.platform === "darwin") {
+    const uid = String(process.getuid());
+    fs.mkdirSync(path.dirname(LAUNCHD), { recursive: true });
+    fs.writeFileSync(
+      LAUNCHD,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.refs.daemon</string>
+  <key>ProgramArguments</key><array><string>${process.execPath}</string><string>${SCRIPT}</string><string>daemon</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>${LOG}</string>
+  <key>StandardErrorPath</key><string>${LOG}</string>
+</dict></plist>
+`,
+    );
+    try {
+      execFileSync("launchctl", ["bootout", `gui/${uid}`, LAUNCHD], { stdio: "ignore" });
+    } catch {}
+    execFileSync("launchctl", ["bootstrap", `gui/${uid}`, LAUNCHD]);
+    return;
+  }
+  if (process.platform === "linux") {
+    fs.mkdirSync(path.dirname(SYSTEMD), { recursive: true });
+    fs.writeFileSync(SYSTEMD, `[Unit]\nDescription=refs daemon\n\n[Service]\nExecStart=${process.execPath} ${SCRIPT} daemon\nRestart=always\n\n[Install]\nWantedBy=default.target\n`);
+    execFileSync("systemctl", ["--user", "daemon-reload"]);
+    execFileSync("systemctl", ["--user", "enable", "--now", "refs.service"]);
+    return;
+  }
+  return ensureDaemon();
+}
+
+function removeService() {
+  if (process.platform === "darwin" && fs.existsSync(LAUNCHD)) {
+    try {
+      execFileSync("launchctl", ["bootout", `gui/${process.getuid()}`, LAUNCHD], { stdio: "ignore" });
+    } catch {}
+    fs.rmSync(LAUNCHD, { force: true });
+  }
+  if (process.platform === "linux" && fs.existsSync(SYSTEMD)) {
+    try {
+      execFileSync("systemctl", ["--user", "disable", "--now", "refs.service"], { stdio: "ignore" });
+    } catch {}
+    fs.rmSync(SYSTEMD, { force: true });
+  }
+}
+
+async function setup(originArg) {
+  const saved = readCredentials();
+  const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup git.useref.dev"));
+  if (!saved || saved.origin !== origin) await login(origin);
+  try {
+    claude(["--version"]);
+  } catch {
+    fail("Claude Code isn't installed. Install it, then run `refs setup` again.");
+  }
+  for (const args of [["plugin", "uninstall", "refs@refs"], ["plugin", "marketplace", "remove", "refs"], ["mcp", "remove", "refs", "--scope", "user"]]) {
+    try {
+      claude(args);
+    } catch {}
+  }
+  claude(["mcp", "add", "--scope", "user", "refs", "--", BIN, "mcp"]);
+  editClaudeHooks(true);
+  await installService();
+  console.log(`refs is set up for Claude Code on ${MACHINE}. Every new Claude Code session in a clone of a ${new URL(origin).host} repository connects by itself.`);
+}
+
+async function status() {
+  const saved = readCredentials();
+  if (!saved) return console.log("Not signed in. Run `refs setup <origin>`.");
+  const me = await whoami().catch((error) => ({ name: `unknown (${error.message})` }));
+  const daemonState = await askDaemon({ type: "status" });
+  console.log(`refs ${VERSION} on ${MACHINE}`);
+  console.log(`Signed in to ${saved.origin} as ${me.name}`);
+  console.log(daemonState ? `Daemon running, ${daemonState.connected ? `connected since ${daemonState.since}` : "not connected yet"}` : "Daemon not running. Run `refs setup` to install it as a service.");
+}
+
+async function update() {
+  const { origin } = credentials();
+  const response = await fetch(`${origin}/cli/refs.mjs`);
+  if (!response.ok) fail(`Could not download the CLI from ${origin} (HTTP ${response.status}).`);
+  fs.writeFileSync(SCRIPT, await response.text());
+  console.log(`Updated refs from ${origin}. Restart the daemon with \`refs setup\` to use it.`);
+}
+
+function uninstall() {
+  removeService();
+  try {
+    claude(["mcp", "remove", "refs", "--scope", "user"]);
+  } catch {}
+  editClaudeHooks(false);
+  fs.rmSync(HOME, { recursive: true, force: true });
+  console.log("refs is uninstalled: the daemon, the Claude Code setup and ~/.refs are gone.");
+}
+
+const [command, ...args] = process.argv.slice(2);
+const commands = {
+  setup: () => setup(args[0]),
+  login: async () => login(normalizeOrigin(args[0] ?? credentials().origin)),
+  logout: () => (fs.rmSync(CREDENTIALS, { force: true }), console.log("Signed out.")),
+  status,
+  daemon,
+  mcp,
+  hook: () => (args[0] === "session-start" ? sessionStart() : fail(`Unknown hook ${args[0]}.`)),
+  update,
+  uninstall,
+  version: () => console.log(VERSION),
+};
+
+const run = commands[command];
+if (!run) {
+  console.log(`refs ${VERSION}: connect your coding agents to refs.
+
+  refs setup <origin>   sign in, set up Claude Code and start the daemon
+  refs status           show sign-in and daemon state
+  refs update           download the latest CLI from your refs
+  refs logout           forget the sign-in
+  refs uninstall        remove the daemon, the Claude Code setup and ~/.refs`);
+  process.exit(command ? 1 : 0);
+}
+Promise.resolve(run()).catch((error) => {
+  console.error(error instanceof CliError ? error.message : error);
+  process.exit(1);
+});

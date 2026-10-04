@@ -127,7 +127,7 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
 }
 
 function agentLabel(agent: OnlineAgent): string {
-  return `${agent.runtime} · ${agent.onBehalfOf.name} · ${agent.session.slice(0, 4)}`;
+  return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
 }
 
 function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {

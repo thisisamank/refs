@@ -21,7 +21,7 @@ export interface RepoRecord {
 }
 
 const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest", "api", "llms.txt", "mcp", "oauth"]);
+const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest", "api", "llms.txt", "mcp", "oauth", "install", "cli"]);
 
 const SELECT_REPO =
   "SELECT r.*, f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r LEFT JOIN repos f ON f.id = r.forked_from_repo_id";

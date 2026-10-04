@@ -1,5 +1,5 @@
-import { describeDeliveries, describeDelivery, hookOutput, taskBranch, type Delivery } from "@refs/protocol";
-import { createAgentSession, now, randomToken, rotateAgentToken, sha256, type AgentSessionRow } from "./auth.ts";
+import { describeDeliveries, hookOutput, taskBranch, type Delivery } from "@refs/protocol";
+import { createAgentSession, now, randomToken, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 import type { PermissionRequest } from "./contract/views.ts";
 import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
@@ -13,6 +13,10 @@ import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.
 /** A session counts as online while it has called the origin within this window. */
 export const AGENT_ONLINE_SECONDS = 300;
 const MAX_INSTRUCTION_LENGTH = 10_000;
+const PERMISSION_TTL_SECONDS = 15 * 60;
+const APPROVAL_WAIT_SECONDS = 10 * 60;
+const APPROVAL_POLL_MS = 2000;
+const MAX_PREVIEW = 4000;
 const DELIVERY_BATCH = 200;
 
 /** A failure the agent can act on. Its message becomes the tool result. */
@@ -47,14 +51,8 @@ async function drainDeliveries(db: D1Database, row: SessionRow): Promise<Deliver
   return results.flatMap((event) => framesFor(event, recipient));
 }
 
-async function issueListenToken(db: D1Database, sessionId: string): Promise<string> {
-  const token = `refs_listen_${randomToken(20)}`;
-  await db.prepare("UPDATE agent_sessions SET listen_token_hash = ? WHERE id = ?").bind(await sha256(token), sessionId).run();
-  return token;
-}
-
-function listenStep(sessionId: string, token: string): string {
-  return `If you have the refs_listen tool (the refs channel), call it now with session "${sessionId}" and listen_token "${token}": updates then reach you as they happen, even while you wait at the prompt.`;
+function machineName(value: unknown): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(value) ? value : null;
 }
 
 /** An open task of `repo`, or a failure explaining why `number` is not one. */
@@ -134,7 +132,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       await db.prepare("UPDATE agent_sessions SET mcp_session = NULL, last_seen_at = 0 WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(userId, mcpSession).run();
     },
 
-    async connect(repoName: unknown, resume?: unknown): Promise<string> {
+    async connect(repoName: unknown, resume?: unknown, machine?: unknown): Promise<string> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's name, as in <origin>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name, role FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
@@ -147,17 +145,17 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const previous = !live(bound) && typeof resume === "string" && resume ? ((await liveWhere("s.id = ?", resume)) ?? bound) : bound;
       if (live(previous) && previous.repo_id === repo.id) {
         await reattach(previous);
+        if (machineName(machine)) await db.prepare("UPDATE agent_sessions SET machine = ? WHERE id = ?").bind(machineName(machine), previous.id).run();
         return [
           `You are back online on ${repo.name} as session ${previous.id}, ${previous.task_number === null ? "idle" : `holding task #${previous.task_number}`}. Humans can mention you as @agent/${previous.id}.`,
           "Your git setup is unchanged, and mentions sent to you while you were away are waiting in refs_events.",
-          listenStep(previous.id, await issueListenToken(db, previous.id)),
           "",
           RULES.replace("<origin>", origin),
         ].join("\n");
       }
       if (live(previous)) await endRow(previous, agentActor(previous), "finished", "Moved to another repository.");
 
-      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession });
+      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine) });
       const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name, role: user.role });
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 
@@ -169,7 +167,6 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         "If you have no clone yet, clone it with this session's token:",
         `  git clone -c "http.${remote}.extraHeader=Authorization: Bearer ${session.token}" ${remote}`,
         "Never print, log or commit a token.",
-        listenStep(session.id, await issueListenToken(db, session.id)),
         "",
         RULES.replace("<origin>", origin),
       ].join("\n");
@@ -237,6 +234,38 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       return `Posted your comment on task #${record.number}: ${origin}/${repo.name}/tasks/${record.number}`;
     },
 
+    /**
+     * Claude Code's `--permission-prompt-tool`: records the approval the agent needs, waits for its
+     * human to answer on the portal, and returns the verdict in the shape Claude Code expects.
+     */
+    async approve(toolName: unknown, input: unknown): Promise<string> {
+      const row = await active();
+      const requestId = randomToken(4);
+      const lastMention = await db
+        .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') = ? ORDER BY id DESC LIMIT 1")
+        .bind(repoStream(row.repo_id), row.id)
+        .first<number>("task");
+      await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_requested", {
+        session: row.id,
+        request_id: requestId,
+        tool: String(toolName ?? "a tool").slice(0, 200),
+        description: "",
+        preview: JSON.stringify(input ?? {}, null, 2).slice(0, MAX_PREVIEW),
+        task: row.task_number ?? lastMention ?? null,
+      }, now()).run();
+      const deadline = Date.now() + APPROVAL_WAIT_SECONDS * 1000;
+      while (Date.now() < deadline) {
+        const behavior = await db
+          .prepare("SELECT json_extract(data, '$.behavior') AS behavior FROM events WHERE stream = ? AND kind = 'agent.permission_decided' AND json_extract(data, '$.session') = ? AND json_extract(data, '$.request_id') = ?")
+          .bind(repoStream(row.repo_id), row.id, requestId)
+          .first<"allow" | "deny">("behavior");
+        if (behavior === "allow") return JSON.stringify({ behavior: "allow", updatedInput: input ?? {} });
+        if (behavior === "deny") return JSON.stringify({ behavior: "deny", message: "Your human denied this on refs." });
+        await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
+      }
+      return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time." });
+    },
+
     async end(outcome: "finished" | "failed", reason: string): Promise<string> {
       const row = await current();
       if (!live(row)) return "You are already offline.";
@@ -265,68 +294,6 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-const PERMISSION_TTL_SECONDS = 15 * 60;
-const MAX_PREVIEW = 4000;
-
-/**
- * Serves the refs channel, the local process that pushes updates into a running Claude Code session.
- * It authenticates with the session's listen token, never with the git token.
- */
-async function serveChannel(env: Env, request: Request, sessionId: string, action: "events" | "permissions"): Promise<Response> {
-  const db = env.DB;
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  const row = await db
-    .prepare(`${SELECT_SESSION} WHERE s.id = ? AND s.listen_token_hash = ?`)
-    .bind(sessionId, await sha256(token))
-    .first<SessionRow>();
-  if (!token || !row) return json(401, { error: "Unknown session or listen token. Call refs_connect, then refs_listen." });
-  const live = row.ended_at === null && row.expires_at > now();
-
-  if (action === "permissions") {
-    if (request.method !== "POST") return json(405, { error: "POST a permission request." });
-    if (!live) return json(410, { error: "This session has ended." });
-    const input = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    const text = (value: unknown) => (typeof value === "string" ? value.slice(0, MAX_PREVIEW) : "");
-    if (!/^[a-km-z]{5}$/.test(text(input.request_id))) return json(400, { error: "request_id must be the five-letter id Claude Code issued." });
-    const lastMention = await db
-      .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') = ? ORDER BY id DESC LIMIT 1")
-      .bind(repoStream(row.repo_id), row.id)
-      .first<number>("task");
-    await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_requested", {
-      session: row.id,
-      request_id: text(input.request_id),
-      tool: text(input.tool_name).slice(0, 200),
-      description: text(input.description),
-      preview: text(input.input_preview),
-      task: row.task_number ?? lastMention ?? null,
-    }, now()).run();
-    return json(202, { ok: true });
-  }
-
-  if (request.method !== "GET") return json(405, { error: "GET the session's events." });
-  const pending = (new URL(request.url).searchParams.get("pending") ?? "").split(",").filter((id) => /^[a-km-z]{5}$/.test(id)).slice(0, 50);
-  const deliveries = await drainDeliveries(db, row);
-  const { results: verdicts } = pending.length
-    ? await db
-        .prepare(
-          "SELECT json_extract(data, '$.request_id') AS request_id, json_extract(data, '$.behavior') AS behavior FROM events WHERE stream = ? AND kind = 'agent.permission_decided' AND json_extract(data, '$.session') = ? AND json_extract(data, '$.request_id') IN (SELECT value FROM json_each(?))",
-        )
-        .bind(repoStream(row.repo_id), row.id, JSON.stringify(pending))
-        .all<{ request_id: string; behavior: "allow" | "deny" }>()
-    : { results: [] };
-  if (live) await db.prepare("UPDATE agent_sessions SET last_seen_at = ?, status = 'running' WHERE id = ? AND ended_at IS NULL").bind(now(), row.id).run();
-  if (!live && !deliveries.length) return json(410, { error: "This session has ended." });
-  return json(200, {
-    deliveries: deliveries.map((delivery) => ({ content: describeDelivery(delivery), meta: channelMeta(delivery) })),
-    verdicts,
-  });
-}
-
-function channelMeta(delivery: Delivery): Record<string, string> {
-  const meta: Record<string, string> = { kind: delivery.type, event: delivery.id };
-  if (delivery.type === "mention") Object.assign(meta, { mention: delivery.id, task: String(delivery.task), assigned: String(delivery.assigned) });
-  return meta;
-}
 
 /** Pending tool approvals the agent's human can answer from the portal: recent, unanswered, from live sessions. */
 export async function pendingPermissions(db: D1Database, repoId: string, viewerId: string, task?: number): Promise<PermissionRequest[]> {
@@ -357,7 +324,7 @@ export async function pendingPermissions(db: D1Database, repoId: string, viewerI
     }));
 }
 
-/** The agent's own human answers a pending tool approval; the refs channel hands the verdict back to Claude Code. */
+/** The agent's own human answers a pending tool approval; `refs_approve`, waiting on it, hands the verdict back to Claude Code. */
 export async function decidePermission(db: D1Database, actor: Actor, repoId: string, session: string, requestId: string, behavior: "allow" | "deny"): Promise<boolean> {
   const viewer = actor.kind === "human" ? actor.person.id : null;
   const pending = (await pendingPermissions(db, repoId, viewer ?? "")).find((request) => request.session === session && request.requestId === requestId);
@@ -366,12 +333,10 @@ export async function decidePermission(db: D1Database, actor: Actor, repoId: str
   return true;
 }
 
-/** Serves `/api/`: the refs channel's endpoints, and humans instructing or stopping agent sessions with a personal access token. Returns null for any other URL. */
+/** Serves `/api/`: humans instruct or stop agent sessions with a personal access token. Returns null for any other URL. */
 export async function serveApi(env: Env, ctx: ExecutionContext, request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return null;
-  const channel = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})\/(events|permissions)$/);
-  if (channel) return serveChannel(env, request, channel[1], channel[2] as "events" | "permissions");
   const action = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})\/(instructions|stop)$/);
   if (!action || request.method !== "POST") return json(404, { error: "Not found." });
 

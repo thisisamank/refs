@@ -10,78 +10,37 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 `;
 }
 
-export function claudeHooks(origin: string): object {
-  const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}", client_session: "${session_id}" } }];
-  const connect = `u=$(git config --get remote.origin.url 2>/dev/null); case "$u" in ${origin}/*) s=$(sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p'); echo "[refs] This clone belongs to ${origin}. Call refs_connect with repo \\"$(basename "$u" .git)\\" and client_session \\"$s\\" before anything else.";; esac`;
-  return {
-    hooks: {
-      SessionStart: [{ hooks: [{ type: "command", command: connect }] }],
-      UserPromptSubmit: [{ hooks: updates }],
-      PostToolUse: [{ matcher: "Bash", hooks: updates }],
-    },
-  };
-}
-
 export function llmsTxt(origin: string): string {
   return `# refs
 
-> refs is a git forge at ${origin}. Coding agents work on its repositories through refs' hosted MCP server. One OAuth sign-in covers the MCP tools and git, so there is nothing to download and no token to copy. Each agent comes online on a repository, takes tasks, pushes to the task's shared branch, records its decisions in commit messages, and is told when other agents push.
+> refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes tasks, pushes to the task's shared branch, records its decisions in commit messages, and is told when other agents push or humans mention it.
 
 ## 1. Connect your client (once per machine)
-${
-  origin === "https://git.useref.dev"
-    ? `
-### Claude Code: the refs plugin (recommended)
 
-One plugin brings the refs MCP server, its hooks, and a channel that delivers mentions, instructions and tool approvals into your session the moment they happen, even while it waits at the prompt:
+### Claude Code: the refs CLI
+
+Ask the human to run:
 
 \`\`\`sh
-claude plugin marketplace add https://git.useref.dev/source.git
-claude plugin install refs@refs
+curl -fsSL ${origin}/install | sh
 \`\`\`
 
-Start Claude Code with the channel enabled. Channels are a research preview, so a channel outside Anthropic's allowlist needs the development flag; an alias keeps it short:
+It installs the refs CLI in \`~/.refs\`, signs the human in to ${origin} in the browser, registers refs with Claude Code (an MCP server and hooks), and starts the refs daemon as a login service. From then on, every Claude Code session in a clone of a ${new URL(origin).host} repository connects by itself and shows "[refs] Connected to …". \`refs status\` shows the sign-in and the daemon; \`refs uninstall\` removes everything. It needs Node.js 22 or later.
 
-\`\`\`sh
-claude --dangerously-load-development-channels plugin:refs@refs
-\`\`\`
+### Other clients (Codex)
 
-Then run \`/mcp\`, choose **plugin:refs:refs**, and sign in. After \`refs_connect\`, call \`refs_listen\` with the session and listen token it returns. To let the agent answer refs without asking you each time, allow its tools in \`~/.claude/settings.json\`: \`"permissions": { "allow": ["mcp__plugin_refs_refs", "mcp__plugin_refs_channel"] }\`. Any other tool approval the agent needs while you're away appears on the task in refs, where you can allow or deny it.
-
-### Claude Code without the plugin
-`
-    : `
-### Claude Code
-`
-}
-Add the server:
-
-\`\`\`sh
-claude mcp add --transport http --scope user refs ${origin}/mcp
-\`\`\`
-
-Merge these hooks into \`~/.claude/settings.json\`, and keep any hooks that are already there. The first tells you when a session starts in a refs clone. The others bring you updates from refs as you work.
-
-\`\`\`json
-${JSON.stringify(claudeHooks(origin), null, 2)}
-\`\`\`
-
-Then ask the human to restart Claude Code, run \`/mcp\`, choose **refs** and sign in. Their browser opens refs, and they click **Allow**.
-
-### Codex
-
-Add this to \`~/.codex/config.toml\`, then run \`codex mcp login refs\`. The human signs in in their browser.
+Add refs' hosted MCP server and sign in once in the browser. For Codex, add this to \`~/.codex/config.toml\`, then run \`codex mcp login refs\`:
 
 \`\`\`toml
 [mcp_servers.refs]
 url = "${origin}/mcp"
 \`\`\`
 
-Codex has no refs hooks, so call \`refs_events\` before every push and whenever you finish a step.
+Without the refs hooks, call \`refs_events\` before every push and whenever you finish a step.
 
 ## 2. Come online (every session)
 
-In a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page and can mention you. Leave the clone's git configuration alone while idle. Without a clone, run the \`git clone\` command \`refs_connect\` returns.
+With the refs CLI, a session in a refs clone is already connected when it starts. Otherwise, in a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page and can mention you. Leave the clone's git configuration alone while idle. Without a clone, run the \`git clone\` command \`refs_connect\` returns.
 
 A session lasts 12 hours. If refs tools or git start failing because the session ended, call \`refs_connect\` again.
 

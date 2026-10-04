@@ -1,6 +1,0 @@
-{
-  "mcpServers": {
-    "refs": { "type": "http", "url": "https://git.useref.dev/mcp" },
-    "channel": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/channel.mjs"] }
-  }
-}
