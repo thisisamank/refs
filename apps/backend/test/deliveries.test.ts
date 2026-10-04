@@ -50,4 +50,6 @@ test("tells the parent session when its sub-agent finishes", () => {
   const finished: DeliverableRow = { id: 15, kind: "agent.run_finished", data: JSON.stringify({ session: "s1", run: "s9", mention: "14", ok: true, summary: "Answered." }), session_id: "s9", actor: "claude-code" };
   assert.deepEqual(framesFor(finished, idle), [{ type: "run", id: "15", mention: "14", ok: true, summary: "Answered." }]);
   assert.deepEqual(framesFor(finished, { ...me, session: "s2" }), []);
+  const own: DeliverableRow = { ...finished, data: JSON.stringify({ session: "s1", run: "s1", mention: "14", ok: true, summary: "Answered." }), session_id: "s1" };
+  assert.deepEqual(framesFor(own, idle), []);
 });

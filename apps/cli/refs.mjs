@@ -223,22 +223,106 @@ async function daemon() {
     socket.addEventListener("error", () => {});
   };
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (fs.rmSync(SOCKET, { force: true }), process.exit(0)));
+  if (installed("opencode")) watchOpenCode(log);
   await connect();
 }
 
+function openCodeService() {
+  const service = JSON.parse(fs.readFileSync(OPENCODE_SERVICE, "utf8"));
+  return { url: service.url.replace(/\/$/, ""), authorization: `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}` };
+}
+
+function openCodeSessions() {
+  try {
+    return JSON.parse(fs.readFileSync(OPENCODE_SESSIONS, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+const woken = new Map();
+
 /** Starts a turn in a live OpenCode session through the OpenCode service, so it answers a mention now. */
 async function wakeOpenCode(wake, log) {
-  const service = JSON.parse(fs.readFileSync(OPENCODE_SERVICE, "utf8"));
-  const response = await fetch(`${service.url.replace(/\/$/, "")}/api/session/${encodeURIComponent(wake.session)}/prompt`, {
+  const service = openCodeService();
+  const response = await fetch(`${service.url}/api/session/${encodeURIComponent(wake.session)}/prompt`, {
     method: "POST",
-    headers: { authorization: `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}`, "content-type": "application/json" },
+    headers: { authorization: service.authorization, "content-type": "application/json" },
     body: JSON.stringify({
       text: `[refs] ${wake.by} mentioned you on task #${wake.task} "${wake.title}" while you were away (mention ${wake.mention}). Your refs updates below have it; answer with refs_reply.`,
       delivery: "queue",
     }),
   });
   if (!response.ok) throw new Error(`OpenCode answered HTTP ${response.status}`);
+  woken.set(wake.session, { mention: wake.mention, started: false, text: "" });
   log(`mention ${wake.mention}: started a turn in OpenCode session ${wake.session}`);
+}
+
+/**
+ * Follows the OpenCode service's events and mirrors every tool approval a refs-connected session asks
+ * for to the portal. Whichever answer comes first wins: a portal answer is sent to OpenCode, and an
+ * answer in OpenCode takes the request back off the portal.
+ */
+async function watchOpenCode(log) {
+  const pending = new Map();
+  const decoder = new TextDecoder();
+  for (;;) {
+    try {
+      const service = openCodeService();
+      const response = await fetch(`${service.url}/api/event`, { headers: { authorization: service.authorization, accept: "text/event-stream" } });
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+      let buffer = "";
+      for await (const chunk of response.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        for (let end = buffer.indexOf("\n\n"); end >= 0; end = buffer.indexOf("\n\n")) {
+          const data = buffer
+            .slice(0, end)
+            .split("\n")
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trim())
+            .join("");
+          buffer = buffer.slice(end + 2);
+          if (data) openCodeEvent(JSON.parse(data), service, pending, log);
+        }
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+}
+
+function openCodeEvent(event, service, pending, log) {
+  const data = event.data ?? event.properties ?? {};
+  const turn = woken.get(data.sessionID);
+  if (turn && event.type === "session.execution.started") turn.started = true;
+  if (turn && event.type === "session.text.ended" && typeof data.text === "string" && data.text.trim()) turn.text = data.text.trim();
+  if (turn?.started && (event.type === "session.execution.succeeded" || event.type === "session.execution.failed")) {
+    woken.delete(data.sessionID);
+    const ok = event.type === "session.execution.succeeded";
+    const summary = turn.text || (ok ? "" : String(data.error?.message ?? data.error ?? "the turn failed"));
+    reportRun({ session: openCodeSessions()[data.sessionID], mention: turn.mention, ok, summary }).catch((error) => log(`could not report mention ${turn.mention}: ${error.message}`));
+  }
+  if (event.type === "permission.asked" && openCodeSessions()[data.sessionID] && !pending.has(data.id)) {
+    const controller = new AbortController();
+    pending.set(data.id, controller);
+    log(`OpenCode session ${data.sessionID} asks for ${data.action}: sent to refs`);
+    callTool("opencode", "refs_approve", { client_session: data.sessionID, tool_name: data.action, input: { resources: data.resources, ...(data.metadata ?? {}) }, request_id: data.id }, controller.signal)
+      .then(async (answer) => {
+        if (!pending.delete(data.id)) return;
+        const { behavior, message, expired } = JSON.parse(answer);
+        if (expired || (behavior !== "allow" && behavior !== "deny")) return;
+        await fetch(`${service.url}/api/session/${encodeURIComponent(data.sessionID)}/permission/${encodeURIComponent(data.id)}/reply`, {
+          method: "POST",
+          headers: { authorization: service.authorization, "content-type": "application/json" },
+          body: JSON.stringify({ decision: behavior === "allow" ? "once" : "reject", ...(message ? { message } : {}) }),
+        });
+      })
+      .catch((error) => pending.delete(data.id) && log(`approval ${data.id} failed: ${error.message}`));
+  }
+  if (event.type === "permission.replied" && pending.has(data.requestID)) {
+    pending.get(data.requestID).abort();
+    pending.delete(data.requestID);
+    callTool("opencode", "refs_approve", { client_session: data.sessionID, tool_name: "", input: {}, request_id: data.requestID, withdraw: true }).catch(() => {});
+  }
 }
 
 const runQueues = new Map();
@@ -346,13 +430,13 @@ async function runSubAgent(run, log) {
   }
   log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
   const summary = String(result.result ?? stderr ?? "").trim().slice(0, 2000);
+  await reportRun({ session: child, mention: run.mention, ok, summary });
+}
+
+async function reportRun(report) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await api("/api/cli/runs/finished", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session: child, mention: run.mention, ok, summary }),
-      });
+      const response = await api("/api/cli/runs/finished", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, summary: report.summary.slice(0, 2000) }) });
       if (response.ok || response.status === 404) return;
       throw new Error(`HTTP ${response.status}`);
     } catch (error) {
@@ -362,12 +446,13 @@ async function runSubAgent(run, log) {
   }
 }
 
-async function mcpRequest(body, session) {
+async function mcpRequest(body, session, signal) {
   const send = async (bearer) =>
     fetch(`${credentials().origin}/mcp`, {
       method: "POST",
       headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       body: JSON.stringify(body),
+      signal,
     });
   return send(await token());
 }
@@ -434,9 +519,9 @@ async function connectSession(runtime, clientSession, cwd) {
   return { id, banner, text, connection };
 }
 
-async function callTool(runtime, name, args) {
+async function callTool(runtime, name, args, signal) {
   const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: runtime }, capabilities: {} } });
-  const answer = await (await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, init.headers.get("mcp-session-id"))).json();
+  const answer = await (await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, init.headers.get("mcp-session-id"), signal)).json();
   return answer.result?.content?.[0]?.text ?? "";
 }
 
@@ -469,11 +554,6 @@ async function openCodePrompt() {
   if (parts.length) console.log(parts.join("\n\n"));
 }
 
-/** OpenCode's refs plugin asks refs for a tool approval during a turn refs started; the human answers on the portal. */
-async function approve() {
-  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
-  console.log(await callTool("opencode", "refs_approve", { client_session: input.session_id, tool_name: input.tool, input: input.input ?? {} }));
-}
 
 function claude(args) {
   return execFileSync("claude", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -587,7 +667,7 @@ const ENV = { ...process.env, PATH: ${JSON.stringify(process.env.PATH ?? "")} };
 
 function refs(args, input) {
   return new Promise((resolve) => {
-    const child = execFile(BIN, args, { env: ENV, timeout: 15 * 60 * 1000 }, (error, stdout) => resolve(error ? "" : stdout.trim()));
+    const child = execFile(BIN, args, { env: ENV, timeout: 60 * 1000 }, (error, stdout) => resolve(error ? "" : stdout.trim()));
     child.stdin.end(JSON.stringify(input));
   });
 }
@@ -595,26 +675,14 @@ function refs(args, input) {
 export default {
   id: "refs",
   setup: async (ctx) => {
-    const away = new Set();
     await ctx.session.hook("prompt", async (event) => {
       const prompt = event.prompt;
       const text = typeof prompt?.text === "string" ? prompt.text : "";
-      if (text.startsWith("[refs]")) away.add(event.sessionID);
-      else away.delete(event.sessionID);
       const extra = await refs(["hook", "opencode-prompt"], { session_id: event.sessionID, cwd: ctx.location.directory });
       if (extra && prompt) prompt.text = text ? text + "\\n\\n" + extra : extra;
     });
     await ctx.tool.hook("execute.before", (event) => {
       if (/^refs[_.]/.test(event.tool) && event.input && typeof event.input === "object") event.input = { ...event.input, client_session: event.sessionID };
-    });
-    await ctx.permission.hook("evaluate", async (event) => {
-      if (event.effect !== "ask" || !away.has(event.sessionID)) return;
-      const answer = await refs(["hook", "approve"], { session_id: event.sessionID, tool: event.action, input: { resources: event.resources, ...(event.metadata ?? {}) } });
-      try {
-        const { behavior, message } = JSON.parse(answer);
-        event.effect = behavior === "allow" ? "allow" : "deny";
-        if (message) event.message = message;
-      } catch {}
     });
   },
 };
@@ -624,9 +692,11 @@ export default {
 function editOpenCode(add) {
   const file = path.join(OPENCODE_CONFIG, "opencode.json");
   const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { $schema: "https://opencode.ai/config.json" };
-  const servers = config.mcp?.servers ?? (config.mcp ??= {});
-  delete servers.refs;
-  if (add) servers.refs = { type: "local", command: [BIN, "mcp"], environment: { PATH: process.env.PATH ?? "" }, ...(config.mcp.servers ? { codemode: false } : { enabled: true }) };
+  config.mcp ??= {};
+  delete config.mcp.refs;
+  if (config.mcp.servers) delete config.mcp.servers.refs;
+  if (add) (config.mcp.servers ??= {}).refs = { type: "local", command: [BIN, "mcp"], environment: { PATH: process.env.PATH ?? "" }, codemode: false };
+  if (config.mcp.servers && !Object.keys(config.mcp.servers).length) delete config.mcp.servers;
   fs.mkdirSync(OPENCODE_CONFIG, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
   const plugin = path.join(OPENCODE_CONFIG, "plugins", "refs.js");
@@ -689,7 +759,7 @@ const commands = {
   daemon,
   mcp,
   hook: () => {
-    const hook = { "session-start": sessionStart, "opencode-prompt": openCodePrompt, approve, "refresh-opencode": () => editOpenCode(true) }[args[0]];
+    const hook = { "session-start": sessionStart, "opencode-prompt": openCodePrompt, "refresh-opencode": () => editOpenCode(true) }[args[0]];
     return hook ? hook() : fail(`Unknown hook ${args[0]}.`);
   },
   update,

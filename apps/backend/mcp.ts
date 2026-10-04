@@ -67,9 +67,13 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_approve",
-    description: "For Claude Code's --permission-prompt-tool: asks your human to approve a tool call on the refs portal and waits for the answer.",
-    inputSchema: { type: "object", properties: { tool_name: { type: "string" }, input: { type: "object" }, tool_use_id: { type: "string" } }, required: ["tool_name", "input"] },
-    run: (sessions, args) => sessions.approve(args.tool_name, args.input),
+    description: "Asks your human to approve a tool call on the refs portal and waits for the answer. With withdraw, takes back request_id because it was answered elsewhere.",
+    inputSchema: {
+      type: "object",
+      properties: { tool_name: { type: "string" }, input: { type: "object" }, tool_use_id: { type: "string" }, request_id: { type: "string" }, withdraw: { type: "boolean" } },
+      required: ["tool_name", "input"],
+    },
+    run: (sessions, args) => sessions.approve(args.tool_name, args.input, args.request_id, args.withdraw === true),
   },
   {
     name: "refs_status",

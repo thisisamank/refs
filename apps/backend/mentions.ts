@@ -45,8 +45,9 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
     const run = reachable && session.runtime === "claude-code";
     if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task.number }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
-    if (reachable && session.runtime === "opencode" && session.client_session) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session });
-    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run }, at));
+    const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
+    if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
+    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}) }, at));
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
@@ -66,16 +67,18 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
       });
       if (!dispatched) await db.prepare("UPDATE events SET data = json_set(data, '$.run', json('false')) WHERE id = ?").bind(mention).run();
     }),
-    ...wakes.map(({ userId, machine, index, clientSession }) =>
-      env.USER_HUB.get(env.USER_HUB.idFromName(userId)).dispatch(machine, {
+    ...wakes.map(async ({ userId, machine, index, clientSession }) => {
+      const mention = written[index].meta.last_row_id;
+      const dispatched = await env.USER_HUB.get(env.USER_HUB.idFromName(userId)).dispatch(machine, {
         type: "wake",
         session: clientSession,
-        mention: String(written[index].meta.last_row_id),
+        mention: String(mention),
         task: task.number,
         title: task.title,
         by: actor.kind === "human" ? actor.person.name : "someone",
-      }),
-    ),
+      });
+      if (!dispatched) await db.prepare("UPDATE events SET data = json_remove(data, '$.wake') WHERE id = ?").bind(mention).run();
+    }),
   ]);
 }
 
@@ -110,11 +113,11 @@ export async function mentionStates(db: D1Database, task: TaskRecord): Promise<M
   const { results } = await db
     .prepare(
       `SELECT e.id, json_extract(e.data, '$.comment') AS comment, s.id AS session, s.runtime, u.name AS person, s.delivered_through, (s.ended_at IS NULL AND s.expires_at > ?) AS live,
-         coalesce(json_extract(e.data, '$.run'), 0) AS run,
+         (coalesce(json_extract(e.data, '$.run'), 0) OR coalesce(json_extract(e.data, '$.wake'), 0)) AS run,
          (SELECT json_extract(f.data, '$.ok') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS finished,
          (SELECT json_extract(f.data, '$.summary') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS summary,
          EXISTS (SELECT 1 FROM events p JOIN agent_sessions c ON c.id = json_extract(p.data, '$.session')
-                 WHERE p.stream = e.stream AND p.kind = 'agent.permission_requested' AND p.id > e.id AND c.parent_session = s.id AND c.ended_at IS NULL
+                 WHERE p.stream = e.stream AND p.kind = 'agent.permission_requested' AND p.id > e.id AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL
                    AND NOT EXISTS (SELECT 1 FROM events d WHERE d.stream = p.stream AND d.kind = 'agent.permission_decided' AND json_extract(d.data, '$.session') = c.id AND json_extract(d.data, '$.request_id') = json_extract(p.data, '$.request_id'))) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
        WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.task') = ? ORDER BY e.id`,

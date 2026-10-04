@@ -172,10 +172,10 @@ const MENTION_TEXT: Record<MentionState["state"], (agent: string) => string> = {
   delivered: (agent) => `Delivered to ${agent}`,
   waiting: (agent) => `Waiting for ${agent}: it picks this up at its next prompt or tool call`,
   offline: (agent) => `${agent} went offline before picking this up`,
-  working: (agent) => `A sub-agent of ${agent} is working on this`,
-  approval: (agent) => `A sub-agent of ${agent} is waiting for approval`,
-  answered: (agent) => `A sub-agent of ${agent} answered this`,
-  failed: (agent) => `A sub-agent of ${agent} couldn't finish this`,
+  working: (agent) => `${agent} is working on this`,
+  approval: (agent) => `${agent} is waiting for approval`,
+  answered: (agent) => `${agent} answered this`,
+  failed: (agent) => `${agent} couldn't finish this`,
 };
 
 const RUN_STATES: ReadonlySet<MentionState["state"]> = new Set(["working", "approval", "answered", "failed"]);

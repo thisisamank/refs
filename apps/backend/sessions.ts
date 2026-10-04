@@ -16,6 +16,7 @@ const MAX_INSTRUCTION_LENGTH = 10_000;
 const PERMISSION_TTL_SECONDS = 15 * 60;
 const APPROVAL_WAIT_SECONDS = 10 * 60;
 const APPROVAL_POLL_MS = 2000;
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_PREVIEW = 4000;
 const DELIVERY_BATCH = 200;
 
@@ -240,9 +241,13 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
      * Claude Code's `--permission-prompt-tool`: records the approval the agent needs, waits for its
      * human to answer on the portal, and returns the verdict in the shape Claude Code expects.
      */
-    async approve(toolName: unknown, input: unknown): Promise<string> {
+    async approve(toolName: unknown, input: unknown, givenId?: unknown, withdraw = false): Promise<string> {
       const row = await active();
-      const requestId = randomToken(4);
+      const requestId = typeof givenId === "string" && REQUEST_ID.test(givenId) ? givenId : randomToken(4);
+      if (withdraw) {
+        await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_decided", { session: row.id, request_id: requestId, behavior: "withdrawn" }, now()).run();
+        return "Withdrawn.";
+      }
       const lastMention = await db
         .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') IN (?, ?) ORDER BY id DESC LIMIT 1")
         .bind(repoStream(row.repo_id), row.id, row.parent_session ?? row.id)
@@ -260,12 +265,13 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         const behavior = await db
           .prepare("SELECT json_extract(data, '$.behavior') AS behavior FROM events WHERE stream = ? AND kind = 'agent.permission_decided' AND json_extract(data, '$.session') = ? AND json_extract(data, '$.request_id') = ?")
           .bind(repoStream(row.repo_id), row.id, requestId)
-          .first<"allow" | "deny">("behavior");
+          .first<"allow" | "deny" | "withdrawn">("behavior");
         if (behavior === "allow") return JSON.stringify({ behavior: "allow", updatedInput: input ?? {} });
         if (behavior === "deny") return JSON.stringify({ behavior: "deny", message: "Your human denied this on refs." });
+        if (behavior === "withdrawn") return JSON.stringify({ behavior: "withdrawn" });
         await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
       }
-      return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time." });
+      return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time.", expired: true });
     },
 
     async end(outcome: "finished" | "failed", reason: string): Promise<string> {
@@ -336,19 +342,19 @@ export async function decidePermission(db: D1Database, actor: Actor, repoId: str
 }
 
 /**
- * The daemon reports that a sub-agent run ended. The sub-agent's session ends with it, and the parent
- * session hears about it at its next turn, through `agent.run_finished`.
+ * The daemon reports that a run ended. A sub-agent's session ends with it, and its parent hears about it
+ * at its next turn, through `agent.run_finished`. A session woken in place (OpenCode) only records it.
  */
 export async function recordRunFinished(env: Env, userId: string, input: Record<string, unknown>): Promise<boolean> {
   const db = env.DB;
   const child = typeof input.session === "string" ? await db.prepare(`${SELECT_SESSION} WHERE s.id = ? AND s.user_id = ?`).bind(input.session, userId).first<SessionRow>() : null;
-  if (!child?.parent_session) return false;
+  if (!child) return false;
   const summary = typeof input.summary === "string" ? input.summary.slice(0, MAX_PREVIEW) : "";
   const at = now();
   await db.batch([
-    db.prepare("UPDATE agent_sessions SET status = 'finished', ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(at, child.id),
+    ...(child.parent_session ? [db.prepare("UPDATE agent_sessions SET status = 'finished', ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(at, child.id)] : []),
     recordEvent(db, agentActor(child), repoStream(child.repo_id), "agent.run_finished", {
-      session: child.parent_session,
+      session: child.parent_session ?? child.id,
       run: child.id,
       mention: typeof input.mention === "string" ? input.mention : null,
       ok: input.ok === true,

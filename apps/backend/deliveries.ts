@@ -42,8 +42,8 @@ export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
     return session === to.session ? [{ type: "mention", id, task, title, body, assigned, run: run === true, by: { person: row.actor ?? "unknown" } }] : [];
   }
   if (row.kind === "agent.run_finished") {
-    const { session, mention, ok, summary } = JSON.parse(row.data) as { session: string; mention: string | null; ok: boolean; summary: string };
-    return session === to.session ? [{ type: "run", id, mention, ok, summary }] : [];
+    const { session, run, mention, ok, summary } = JSON.parse(row.data) as { session: string; run: string; mention: string | null; ok: boolean; summary: string };
+    return session === to.session && run !== session ? [{ type: "run", id, mention, ok, summary }] : [];
   }
   if (row.kind === "session.ended") {
     const { session, reason } = JSON.parse(row.data) as { session: string; reason: string };
