@@ -688,7 +688,10 @@ const commands = {
   status,
   daemon,
   mcp,
-  hook: () => ({ "session-start": sessionStart, "opencode-prompt": openCodePrompt, approve, "refresh-opencode": () => editOpenCode(true) })[args[0]]?.() ?? fail(`Unknown hook ${args[0]}.`),
+  hook: () => {
+    const hook = { "session-start": sessionStart, "opencode-prompt": openCodePrompt, approve, "refresh-opencode": () => editOpenCode(true) }[args[0]];
+    return hook ? hook() : fail(`Unknown hook ${args[0]}.`);
+  },
   update,
   uninstall,
   version: () => console.log(VERSION),
