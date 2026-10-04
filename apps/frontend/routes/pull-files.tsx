@@ -20,12 +20,6 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return { human: refs.viewer.agent === null, agents, people: choices.people };
 }
 
-function fence(code: string): string {
-  const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length));
-  const marks = "`".repeat(longest + 1);
-  return `${marks}\n${code}\n${marks}`;
-}
-
 export async function action({ request, params, context }: Route.ActionArgs) {
   const refs = signedIn(context);
   const repo = await found(refs.repo(params.repo));
@@ -36,19 +30,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const revision = formText(form, "revision");
   const changes = await found(pull.changes());
   if (intent === "inline-comment") {
-    const path = formText(form, "path");
-    const from = Number(formText(form, "from"));
-    const to = Number(formText(form, "to"));
-    const code = String(form.get("code") ?? "");
-    const rows = (changes.files.find((file) => file.path === path)?.lines.slice(from, to + 1) ?? []).filter((line) => line.kind !== "hunk");
-    if (revision !== changes.head || !Number.isInteger(from) || !Number.isInteger(to) || from > to || !rows.length || rows.map((line) => line.text).join("\n") !== code) {
-      return failed({ code: "conflict", message: "The code changed while you were reviewing it. Reload the diff and try again." }, { intent });
-    }
-    const label = (line: (typeof rows)[number]) => (line.kind === "delete" ? `L${line.oldLine}` : `R${line.newLine}`);
-    const range = rows.length === 1 ? label(rows[0]) : `${label(rows[0])}–${label(rows[rows.length - 1])}`;
-    const anchor = `diff-${path.replace(/[^A-Za-z0-9_-]/g, "-")}-${label(rows[0])}`;
-    const outcome = await pull.comment(`**Review comment on [${path}:${range}](${link}/files#${anchor})**\n\n${fence(code)}\n\n${formText(form, "body")}`, undefined, formText(form, "assign") === "1");
-    return outcome.ok ? redirect(`${link}/files#${anchor}`) : failed(outcome.problem, { intent });
+    const side = formText(form, "side") === "deletions" ? "deletions" : "additions";
+    const endSide = formText(form, "endSide") === "deletions" ? "deletions" : "additions";
+    const range = { start: Number(formText(form, "start")), side, end: Number(formText(form, "end")), endSide } as const;
+    const outcome = await pull.reviewComment({ revision, path: formText(form, "path"), range, body: formText(form, "body"), assign: formText(form, "assign") === "1" });
+    return outcome.ok ? redirect(`${link}/files`) : failed(outcome.problem, { intent });
   }
   if (intent === "review") {
     if (refs.viewer.agent) return failed({ code: "invalid", message: "Only humans can submit a review verdict." }, { intent });

@@ -52,9 +52,8 @@ export interface CommitSummary {
   readonly pushedBy?: Attribution;
 }
 
-/** A `hunk` line is the `@@ -old,count +new,count @@` header that starts each run of changes; it has no line numbers. */
 export interface DiffLine {
-  readonly kind: "context" | "add" | "delete" | "hunk";
+  readonly kind: "context" | "add" | "delete";
   readonly text: string;
   readonly oldLine: number | null;
   readonly newLine: number | null;
@@ -66,7 +65,10 @@ export interface ChangeFile {
   readonly kind: "text" | "binary" | "too_large" | "missing";
   readonly additions: number;
   readonly deletions: number;
-  readonly lines: readonly DiffLine[];
+  /** Both versions' text for a `text` file, null where the file does not exist on that side or is not shown. */
+  readonly before: string | null;
+  readonly after: string | null;
+  /** The line counts are estimates because the edit script was too long to trace. */
   readonly truncated: boolean;
 }
 

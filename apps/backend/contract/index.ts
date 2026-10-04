@@ -17,6 +17,7 @@ export type {
   PendingInvitation,
   Pull,
   PullQuery,
+  ReviewCommentInput,
   Refs,
   Repo,
   RepoHome,

@@ -2,9 +2,8 @@ import type { ChangeFile, ChangeSet, CommitDetail, DiffLine } from "./contract/v
 
 export const MAX_CHANGED_FILES = 200;
 export const MAX_BLOB_BYTES = 512 * 1024;
-export const MAX_DIFF_LINES = 4_000;
+export const MAX_CHANGE_SET_BYTES = 8 * 1024 * 1024;
 const MAX_TRACE_CELLS = 4_000_000;
-const CONTEXT_LINES = 3;
 const MAX_ANCESTORS = 1_000;
 const MAX_TREE_DEPTH = 64;
 const MAX_TREE_ENTRIES = 10_000;
@@ -101,49 +100,38 @@ function editScript(oldLines: readonly string[], newLines: readonly string[]): E
   return edits;
 }
 
-/** Keeps each change with CONTEXT_LINES of unchanged lines around it, under an `@@ -old,count +new,count @@` header per hunk. */
-function hunks(oldLines: readonly string[], newLines: readonly string[], edits: readonly Edit[]): DiffLine[] {
-  const keep = new Uint8Array(edits.length);
-  edits.forEach((edit, index) => {
-    if (edit.kind === "context") return;
-    for (let near = Math.max(0, index - CONTEXT_LINES); near <= Math.min(edits.length - 1, index + CONTEXT_LINES); near++) keep[near] = 1;
-  });
-  const lines: DiffLine[] = [];
-  for (let index = 0; index < edits.length; ) {
-    if (!keep[index]) {
-      index++;
-      continue;
-    }
-    let end = index;
-    while (end < edits.length && keep[end]) end++;
-    const hunk = edits.slice(index, end);
-    const firstOld = hunk.find((edit) => edit.oldIndex >= 0)?.oldIndex ?? (edits.slice(0, index).findLast((edit) => edit.oldIndex >= 0)?.oldIndex ?? -1) + 1;
-    const firstNew = hunk.find((edit) => edit.newIndex >= 0)?.newIndex ?? (edits.slice(0, index).findLast((edit) => edit.newIndex >= 0)?.newIndex ?? -1) + 1;
-    const oldCount = hunk.filter((edit) => edit.kind !== "add").length;
-    const newCount = hunk.filter((edit) => edit.kind !== "delete").length;
-    lines.push({ kind: "hunk", text: `@@ -${oldCount ? firstOld + 1 : firstOld},${oldCount} +${newCount ? firstNew + 1 : firstNew},${newCount} @@`, oldLine: null, newLine: null });
-    for (const edit of hunk) {
-      lines.push({
-        kind: edit.kind,
-        text: edit.kind === "add" ? newLines[edit.newIndex] : oldLines[edit.oldIndex],
-        oldLine: edit.kind === "add" ? null : edit.oldIndex + 1,
-        newLine: edit.kind === "delete" ? null : edit.newIndex + 1,
-      });
-    }
-    index = end;
-  }
-  return lines;
-}
-
-export function lineDiff(before: string, after: string): { lines: DiffLine[]; additions: number; deletions: number; truncated: boolean } {
+/** Every line of both versions in diff order, numbered on each side, or null when the edit script is too long to trace. */
+export function diffRows(before: string, after: string): DiffLine[] | null {
   const oldLines = before ? splitLines(before) : [];
   const newLines = after ? splitLines(after) : [];
   const edits = editScript(oldLines, newLines);
-  if (!edits) return { lines: [], additions: newLines.length, deletions: oldLines.length, truncated: true };
-  const lines = hunks(oldLines, newLines, edits);
-  const additions = edits.filter((edit) => edit.kind === "add").length;
-  const deletions = edits.filter((edit) => edit.kind === "delete").length;
-  return { lines: lines.slice(0, MAX_DIFF_LINES), additions, deletions, truncated: lines.length > MAX_DIFF_LINES };
+  return (
+    edits?.map((edit) => ({
+      kind: edit.kind,
+      text: edit.kind === "add" ? newLines[edit.newIndex] : oldLines[edit.oldIndex],
+      oldLine: edit.kind === "add" ? null : edit.oldIndex + 1,
+      newLine: edit.kind === "delete" ? null : edit.newIndex + 1,
+    })) ?? null
+  );
+}
+
+export function lineDiff(before: string, after: string): { additions: number; deletions: number; truncated: boolean } {
+  const rows = diffRows(before, after);
+  if (!rows) return { additions: after ? splitLines(after).length : 0, deletions: before ? splitLines(before).length : 0, truncated: true };
+  return { additions: rows.filter((row) => row.kind === "add").length, deletions: rows.filter((row) => row.kind === "delete").length, truncated: false };
+}
+
+export type LineRange = { start: number; side: "deletions" | "additions"; end: number; endSide: "deletions" | "additions" };
+
+/** The rows a selected line range covers, in diff order: `deletions` lines count in the old file, `additions` lines in the new one. */
+export function rowsInRange(before: string, after: string, range: LineRange): DiffLine[] | null {
+  const rows = diffRows(before, after);
+  if (!rows) return null;
+  const at = (side: LineRange["side"], line: number) => rows.findIndex((row) => (side === "deletions" ? row.oldLine === line : row.newLine === line));
+  const first = at(range.side, range.start);
+  const last = at(range.endSide, range.end);
+  if (first < 0 || last < 0) return null;
+  return rows.slice(Math.min(first, last), Math.max(first, last) + 1);
 }
 
 async function textBlob(handle: ArtifactsRepo, hash: string | null): Promise<{ kind: "text"; text: string } | { kind: "binary" | "too_large" | "missing" }> {
@@ -159,15 +147,23 @@ async function textBlob(handle: ArtifactsRepo, hash: string | null): Promise<{ k
 async function changedFile(handle: ArtifactsRepo, path: string, before: FlatEntry | undefined, after: FlatEntry | undefined): Promise<ChangeFile> {
   const status = !before ? "added" : !after ? "deleted" : before.type !== after.type || before.mode !== after.mode ? "type_changed" : "modified";
   if ((before && before.type !== "blob" && before.type !== "exec") || (after && after.type !== "blob" && after.type !== "exec")) {
-    return { path, status, kind: "binary", additions: 0, deletions: 0, lines: [], truncated: false };
+    return { path, status, kind: "binary", additions: 0, deletions: 0, before: null, after: null, truncated: false };
   }
   const [oldBlob, newBlob] = await Promise.all([textBlob(handle, before?.hash ?? null), textBlob(handle, after?.hash ?? null)]);
   if (oldBlob.kind !== "text" || newBlob.kind !== "text") {
     const kind = oldBlob.kind === "too_large" || newBlob.kind === "too_large" ? "too_large" : oldBlob.kind === "missing" || newBlob.kind === "missing" ? "missing" : "binary";
-    return { path, status, kind, additions: 0, deletions: 0, lines: [], truncated: false };
+    return { path, status, kind, additions: 0, deletions: 0, before: null, after: null, truncated: false };
   }
-  const diff = lineDiff(oldBlob.text, newBlob.text);
-  return { path, status, kind: "text", ...diff };
+  return { path, status, kind: "text", ...lineDiff(oldBlob.text, newBlob.text), before: before ? oldBlob.text : null, after: after ? newBlob.text : null };
+}
+
+/** Keeps the text of files in order until the change set's text reaches MAX_CHANGE_SET_BYTES; later files are shown as too large. */
+function withinBudget(files: ChangeFile[]): ChangeFile[] {
+  let used = 0;
+  return files.map((file) => {
+    used += (file.before?.length ?? 0) + (file.after?.length ?? 0);
+    return used > MAX_CHANGE_SET_BYTES && file.kind === "text" ? { ...file, kind: "too_large", before: null, after: null } : file;
+  });
 }
 
 export async function ancestors(handle: ArtifactsRepo, start: string): Promise<Map<string, number>> {
@@ -224,7 +220,7 @@ export async function compareCommits(handle: ArtifactsRepo, baseHash: string, he
   const [before, after] = await Promise.all([flattenTree(handle, base.treeHash), flattenTree(handle, head.treeHash)]);
   const paths = [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path)?.hash !== after.get(path)?.hash || before.get(path)?.mode !== after.get(path)?.mode).sort();
   const visible = paths.slice(0, MAX_CHANGED_FILES);
-  const files = await Promise.all(visible.map((path) => changedFile(handle, path, before.get(path), after.get(path))));
+  const files = withinBudget(await Promise.all(visible.map((path) => changedFile(handle, path, before.get(path), after.get(path)))));
   return {
     base: baseHash,
     head: headHash,
@@ -249,7 +245,7 @@ export async function commitDetail(handle: ArtifactsRepo, hash: string): Promise
     ? await compareCommits(handle, commit.parents[0], hash)
     : await (async () => {
         const after = await flattenTree(handle, commit.treeHash);
-        const files = await Promise.all([...after.keys()].slice(0, MAX_CHANGED_FILES).sort().map((path) => changedFile(handle, path, emptyTree?.get(path), after.get(path))));
+        const files = withinBudget(await Promise.all([...after.keys()].slice(0, MAX_CHANGED_FILES).sort().map((path) => changedFile(handle, path, emptyTree?.get(path), after.get(path)))));
         return { base: "", head: hash, commits: [summary(commit)], files, additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: 0, truncated: after.size > MAX_CHANGED_FILES };
       })();
   return {

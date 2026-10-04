@@ -16,7 +16,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
-import { ancestors, branchChanges, commitDetail } from "./diff.ts";
+import { ancestors, branchChanges, commitDetail, rowsInRange } from "./diff.ts";
 import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
@@ -681,7 +681,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
 
   const linkedTask = () => (row.task_number === null ? Promise.resolve(null) : tasks.findTaskRecord(db, row.repo_id, row.task_number));
 
-  return {
+  const pull: Pull = {
     detail: pulls.toPullDetail(row),
 
     async timeline() {
@@ -743,7 +743,22 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
       await pulls.renamePull(db, actor, row, text);
       return ok();
     },
+
+    async reviewComment({ revision, path, range, body, assign }) {
+      if (!body.trim()) return invalid("Write a comment first.", "body");
+      const changes = await pull.changes();
+      if (revision !== changes.head) return invalid("A newer revision was pushed while you were reviewing. Reload the diff and try again.");
+      const file = changes.files.find((candidate) => candidate.path === path);
+      const rows = file?.kind === "text" ? rowsInRange(file.before ?? "", file.after ?? "", range) : null;
+      if (!rows?.length) return invalid(`Those lines are not part of the diff of ${path}.`);
+      const label = (side: "deletions" | "additions", line: number) => `${side === "deletions" ? "L" : "R"}${line}`;
+      const lines = range.start === range.end && range.side === range.endSide ? label(range.side, range.start) : `${label(range.side, range.start)}–${label(range.endSide, range.end)}`;
+      const code = rows.map((line) => line.text).join("\n");
+      const fence = "`".repeat(Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
+      return pull.comment(`**Review comment on [${path}:${lines}](${deps.origin}/${row.repo_name}/pulls/${row.number}/files)**\n\n${fence}\n${code}\n${fence}\n\n${body.trim()}`, undefined, assign);
+    },
   };
+  return pull;
 }
 
 function openLabels(db: D1Database, policy: Policy): Labels {

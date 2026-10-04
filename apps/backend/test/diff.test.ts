@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCommits, lineDiff, mergeBase, branchChanges } from "../diff.ts";
+import { branchChanges, compareCommits, diffRows, lineDiff, mergeBase, rowsInRange } from "../diff.ts";
 
 function fakeRepo() {
   const commits: Record<string, { treeHash: string; parents: string[] }> = {
@@ -34,37 +34,30 @@ function fakeRepo() {
   } as unknown as ArtifactsRepo;
 }
 
-test("line diff preserves coordinates on both sides", () => {
-  const diff = lineDiff("same\nold\nlast\n", "same\nnew\nlast\n");
-  assert.deepEqual(diff.lines, [
-    { kind: "hunk", text: "@@ -1,3 +1,3 @@", oldLine: null, newLine: null },
+test("diff rows number both sides, deletions before additions", () => {
+  assert.deepEqual(diffRows("same\nold\nlast\n", "same\nnew\nlast\n"), [
     { kind: "context", text: "same", oldLine: 1, newLine: 1 },
     { kind: "delete", text: "old", oldLine: 2, newLine: null },
     { kind: "add", text: "new", oldLine: null, newLine: 2 },
     { kind: "context", text: "last", oldLine: 3, newLine: 3 },
   ]);
-  assert.equal(diff.additions, 1);
-  assert.equal(diff.deletions, 1);
 });
 
-test("a small change in a large file shows only its hunk", () => {
+test("counts a small change in a large file exactly", () => {
   const before = Array.from({ length: 3000 }, (_, index) => `line ${index + 1}`);
   const after = [...before.slice(0, 1499), "changed", ...before.slice(1500, 2600), "inserted", ...before.slice(2600)];
-  const diff = lineDiff(`${before.join("\n")}\n`, `${after.join("\n")}\n`);
-  assert.equal(diff.truncated, false);
-  assert.equal(diff.additions, 2);
-  assert.equal(diff.deletions, 1);
-  assert.deepEqual(
-    diff.lines.filter((line) => line.kind === "hunk").map((line) => line.text),
-    ["@@ -1497,7 +1497,7 @@", "@@ -2598,6 +2598,7 @@"],
-  );
-  assert.equal(diff.lines.length, 2 + 7 + 1 + 7);
-  assert.deepEqual(diff.lines.find((line) => line.kind === "add" && line.text === "inserted"), { kind: "add", text: "inserted", oldLine: null, newLine: 2601 });
+  assert.deepEqual(lineDiff(`${before.join("\n")}\n`, `${after.join("\n")}\n`), { additions: 2, deletions: 1, truncated: false });
+  assert.deepEqual(lineDiff("", "a\nb\n"), { additions: 2, deletions: 0, truncated: false });
 });
 
-test("a new file is one hunk of additions", () => {
-  const diff = lineDiff("", "a\nb\n");
-  assert.deepEqual(diff.lines.map((line) => line.kind === "hunk" ? line.text : `${line.kind}:${line.newLine}`), ["@@ -0,0 +1,2 @@", "add:1", "add:2"]);
+test("a selected range covers the rows between its ends across both sides", () => {
+  const before = "a\nold\nc\nd\n";
+  const after = "a\nnew\nc\nd\n";
+  const texts = (range: Parameters<typeof rowsInRange>[2]) => rowsInRange(before, after, range)?.map((row) => row.text);
+  assert.deepEqual(texts({ start: 2, side: "deletions", end: 3, endSide: "additions" }), ["old", "new", "c"]);
+  assert.deepEqual(texts({ start: 3, side: "additions", end: 1, endSide: "additions" }), ["a", "old", "new", "c"]);
+  assert.deepEqual(texts({ start: 2, side: "additions", end: 2, endSide: "additions" }), ["new"]);
+  assert.equal(rowsInRange(before, after, { start: 9, side: "additions", end: 9, endSide: "additions" }), null);
 });
 
 test("finds the nearest common ancestor", async () => {

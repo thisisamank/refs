@@ -237,6 +237,14 @@ export interface NewPull {
   readonly task: number | null;
 }
 
+export interface ReviewCommentInput {
+  readonly revision: string;
+  readonly path: string;
+  readonly range: { readonly start: number; readonly side: "deletions" | "additions"; readonly end: number; readonly endSide: "deletions" | "additions" };
+  readonly body: string;
+  readonly assign?: boolean;
+}
+
 export interface Pull {
   readonly detail: PullDetail;
   timeline(): Promise<TimelineItem[]>;
@@ -247,6 +255,11 @@ export interface Pull {
    * through the linked task, as a task comment would reach them; with `assign`, they also take that task.
    */
   comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
+  /**
+   * Comments on a range of lines in one file of the diff at `revision`, quoting them. `deletions` lines are
+   * numbered in the old file and `additions` lines in the new one. Fails when `revision` is no longer the head.
+   */
+  reviewComment(input: ReviewCommentInput): Promise<Outcome>;
   /** Delivery state of agent mentions made in this pull request's comments. */
   mentions(): Promise<MentionState[]>;
   /** Tool approvals agents working on the linked task are waiting for. */
