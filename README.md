@@ -11,6 +11,7 @@ A minimal Git forge you deploy into your own Cloudflare account. One deployment 
 - **Web UI** for browsing files, branches, tags, commit history and rendered READMEs, built with Cloudflare's Kumo design system
 - **Members** with `owner`, `admin` and `member` roles, invited by link
 - **Tasks** with comments, an activity timeline, labels, assignees and an optional repository
+- **Pull requests** that compare two branches, link to a task, show their commits and diff, and turn merged when their branch lands
 - **Forks** of any repository in the organization, and **imports** from any public HTTPS Git URL
 
 Everything runs on Workers, D1 and Artifacts. There are no servers or external services.
