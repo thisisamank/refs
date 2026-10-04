@@ -13,8 +13,17 @@ import { failed, formText, found, signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `Files changed · Pull request #${params.number} · ${params.repo} · refs` }];
 
-export async function loader({ context }: Route.LoaderArgs) {
-  return { human: signedIn(context).viewer.agent === null };
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const refs = signedIn(context);
+  const repo = await found(refs.repo(params.repo));
+  const [agents, choices] = await Promise.all([repo.agents(), refs.taskChoices()]);
+  return { human: refs.viewer.agent === null, agents, people: choices.people };
+}
+
+function fence(code: string): string {
+  const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length));
+  const marks = "`".repeat(longest + 1);
+  return `${marks}\n${code}\n${marks}`;
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -28,13 +37,17 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const changes = await found(pull.changes());
   if (intent === "inline-comment") {
     const path = formText(form, "path");
-    const line = formText(form, "line");
-    const side = formText(form, "side");
-    const code = formText(form, "code");
-    const selected = changes.files.find((file) => file.path === path)?.lines.find((candidate) => (side === "LEFT" ? candidate.oldLine === Number(line) && candidate.kind === "delete" : candidate.newLine === Number(line) && candidate.kind !== "delete"));
-    if (revision !== changes.head || !selected || selected.text !== code) return failed({ code: "conflict", message: "The code changed while you were reviewing it. Reload the diff and try again." }, { intent });
-    const anchor = `diff-${path.replace(/[^A-Za-z0-9_-]/g, "-")}-${side === "LEFT" ? "L" : "R"}${line}`;
-    const outcome = await pull.comment(`**Review comment on [${path}:${line}](${link}/files#${anchor})**\n\n> ${code.replace(/\n/g, "\n> ")}\n\n${formText(form, "body")}`);
+    const from = Number(formText(form, "from"));
+    const to = Number(formText(form, "to"));
+    const code = String(form.get("code") ?? "");
+    const rows = (changes.files.find((file) => file.path === path)?.lines.slice(from, to + 1) ?? []).filter((line) => line.kind !== "hunk");
+    if (revision !== changes.head || !Number.isInteger(from) || !Number.isInteger(to) || from > to || !rows.length || rows.map((line) => line.text).join("\n") !== code) {
+      return failed({ code: "conflict", message: "The code changed while you were reviewing it. Reload the diff and try again." }, { intent });
+    }
+    const label = (line: (typeof rows)[number]) => (line.kind === "delete" ? `L${line.oldLine}` : `R${line.newLine}`);
+    const range = rows.length === 1 ? label(rows[0]) : `${label(rows[0])}–${label(rows[rows.length - 1])}`;
+    const anchor = `diff-${path.replace(/[^A-Za-z0-9_-]/g, "-")}-${label(rows[0])}`;
+    const outcome = await pull.comment(`**Review comment on [${path}:${range}](${link}/files#${anchor})**\n\n${fence(code)}\n\n${formText(form, "body")}`, undefined, formText(form, "assign") === "1");
     return outcome.ok ? redirect(`${link}/files#${anchor}`) : failed(outcome.problem, { intent });
   }
   if (intent === "review") {
@@ -50,13 +63,13 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 export default function PullFiles({ loaderData, actionData }: Route.ComponentProps) {
-  const { human } = loaderData;
+  const { human, agents, people } = loaderData;
   const { pull, changes } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
   if (!changes) return <Empty icon={<GitDiffIcon size={40} className="text-kumo-subtle" />} title="Changes unavailable" description={`The ${pull.head} or ${pull.base} branch no longer exists.`} />;
   return (
     <div className="flex flex-col gap-6">
       {actionData?.error && <Banner variant="error" description={actionData.error} />}
-      <DiffView changes={changes} commentable />
+      <DiffView changes={changes} review={{ agents, people, task: pull.task?.number ?? null }} />
       {human && (
         <LayerCard>
           <LayerCard.Secondary className="font-semibold">Submit review</LayerCard.Secondary>

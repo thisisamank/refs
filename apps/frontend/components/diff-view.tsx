@@ -2,36 +2,77 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Empty } from "@cloudflare/kumo/components/empty";
 import { InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { FileCodeIcon, FileDashedIcon, XIcon } from "@phosphor-icons/react";
-import type { ChangeFile, ChangeSet } from "@refs/backend/contract";
+import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
+import { FileCodeIcon, FileDashedIcon, UserIcon, XIcon } from "@phosphor-icons/react";
+import type { ChangeFile, ChangeSet, Choice, DiffLine, OnlineAgent } from "@refs/backend/contract";
 import { useState } from "react";
 import { Form } from "react-router";
+import { MentionTools } from "./mentions";
 
 function fileId(path: string): string {
   return `diff-${path.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 }
 
-function LineComposer({ file, line, side, revision, onClose }: { file: ChangeFile; line: number; side: "LEFT" | "RIGHT"; revision: string; onClose: () => void }) {
-  const selected = file.lines.find((candidate) => side === "LEFT" ? candidate.oldLine === line && candidate.kind === "delete" : candidate.newLine === line && candidate.kind !== "delete")!;
+type Selection = { anchor: number; from: number; to: number };
+
+export interface ReviewContext {
+  readonly agents: readonly OnlineAgent[];
+  readonly people: readonly Choice[];
+  /** The linked task agents work through; agent mentions need one. */
+  readonly task: number | null;
+}
+
+function lineLabel(line: DiffLine): string {
+  return line.kind === "delete" ? `L${line.oldLine}` : `R${line.newLine}`;
+}
+
+function LineComposer({ file, selection, revision, review, onClose }: { file: ChangeFile; selection: Selection; revision: string; review: ReviewContext; onClose: () => void }) {
+  const [body, setBody] = useState("");
+  const rows = file.lines.slice(selection.from, selection.to + 1).filter((line) => line.kind !== "hunk");
+  const range = rows.length === 1 ? `line ${lineLabel(rows[0])}` : `lines ${lineLabel(rows[0])}–${lineLabel(rows[rows.length - 1])}`;
+  const insert = (text: string) => setBody(`${body}${body && !/\s$/.test(body) ? " " : ""}${text} `);
   return (
     <tr className="bg-kumo-tint">
       <td colSpan={4} className="p-4">
-        <Form method="post" className="mx-auto flex max-w-3xl flex-col gap-3">
+        <Form method="post" className="mx-auto flex max-w-3xl flex-col gap-3 font-sans">
           <input type="hidden" name="intent" value="inline-comment" />
           <input type="hidden" name="revision" value={revision} />
           <input type="hidden" name="path" value={file.path} />
-          <input type="hidden" name="line" value={line} />
-          <input type="hidden" name="side" value={side} />
-          <input type="hidden" name="code" value={selected.text} />
+          <input type="hidden" name="from" value={selection.from} />
+          <input type="hidden" name="to" value={selection.to} />
+          <input type="hidden" name="code" value={rows.map((line) => line.text).join("\n")} />
           <div className="flex items-center justify-between gap-3">
-            <strong className="text-sm">Comment on {file.path}:{line}</strong>
+            <strong className="text-sm">
+              Comment on {range} <span className="font-normal text-kumo-subtle">· shift-click another line to extend</span>
+            </strong>
             <Button type="button" variant="ghost" size="sm" shape="square" aria-label="Cancel line comment" onClick={onClose}>
               <XIcon />
             </Button>
           </div>
-          <InputArea label="Review comment" name="body" rows={4} required autoFocus description="Markdown is supported." />
-          <div className="flex justify-end">
-            <Button type="submit" variant="primary">Add review comment</Button>
+          <InputArea label="Review comment" name="body" value={body} onValueChange={setBody} rows={4} required autoFocus description={review.task === null ? "Markdown is supported. Link a task to mention agents." : "Markdown is supported."} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <DropdownMenu>
+                <DropdownMenu.Trigger
+                  render={
+                    <Button type="button" variant="secondary" size="sm" icon={<UserIcon size={16} />} disabled={review.people.length === 0}>
+                      Mention teammate
+                    </Button>
+                  }
+                />
+                <DropdownMenu.Content align="start">
+                  {review.people.map((person) => (
+                    <DropdownMenu.Item key={person.id} onClick={() => insert(`@${person.name}`)}>
+                      {person.name}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Content>
+              </DropdownMenu>
+              {review.task !== null && <MentionTools agents={review.agents} body={body} onBody={setBody} canAssign />}
+            </div>
+            <Button type="submit" variant="primary" disabled={!body.trim()}>
+              Add review comment
+            </Button>
           </div>
         </Form>
       </td>
@@ -39,8 +80,10 @@ function LineComposer({ file, line, side, revision, onClose }: { file: ChangeFil
   );
 }
 
-function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision: string; commentable: boolean }) {
-  const [commentLine, setCommentLine] = useState<{ line: number; side: "LEFT" | "RIGHT" } | null>(null);
+function FileDiff({ file, revision, review }: { file: ChangeFile; revision: string; review: ReviewContext | null }) {
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const select = (index: number, extend: boolean) =>
+    setSelection(extend && selection ? { anchor: selection.anchor, from: Math.min(selection.anchor, index), to: Math.max(selection.anchor, index) } : { anchor: index, from: index, to: index });
   return (
     <LayerCard id={fileId(file.path)}>
       <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-3 font-normal">
@@ -69,22 +112,25 @@ function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision:
                       </tr>
                     );
                   }
-                  const number = line.newLine ?? line.oldLine!;
-                  const side = line.kind === "delete" ? "LEFT" : "RIGHT";
-                  const anchor = `${fileId(file.path)}-${side === "LEFT" ? "L" : "R"}${number}`;
+                  const anchor = `${fileId(file.path)}-${lineLabel(line)}`;
+                  const selected = selection !== null && index >= selection.from && index <= selection.to;
+                  const pick = review ? (event: React.MouseEvent) => select(index, event.shiftKey) : undefined;
+                  const numberCell = `w-12 select-none border-r border-kumo-hairline px-2 py-0.5 text-right text-kumo-subtle tabular-nums${review ? " cursor-pointer hover:text-kumo-link" : ""}`;
                   return [
-                    <tr key={anchor} id={anchor} className={line.kind === "add" ? "bg-kumo-success/10" : line.kind === "delete" ? "bg-kumo-danger/10" : undefined}>
-                      <td className="w-12 select-none border-r border-kumo-hairline px-2 py-0.5 text-right text-kumo-subtle tabular-nums">{line.oldLine}</td>
-                      <td className="w-12 select-none border-r border-kumo-hairline px-2 py-0.5 text-right text-kumo-subtle tabular-nums">{line.newLine}</td>
+                    <tr key={anchor} id={anchor} className={selected ? "bg-kumo-brand/15" : line.kind === "add" ? "bg-kumo-success/10" : line.kind === "delete" ? "bg-kumo-danger/10" : undefined}>
+                      <td className={numberCell} onClick={pick}>{line.oldLine}</td>
+                      <td className={numberCell} onClick={pick}>{line.newLine}</td>
                       <td className="w-7 select-none px-2 py-0.5 text-center text-kumo-subtle">{line.kind === "add" ? "+" : line.kind === "delete" ? "−" : " "}</td>
                       <td className="group relative min-w-max whitespace-pre px-2 py-0.5">
-                        {commentable && (
-                          <button type="button" className="absolute -left-7 top-0 hidden size-6 rounded bg-kumo-brand text-white group-hover:block focus:block" aria-label={`Comment on line ${number}`} onClick={() => setCommentLine({ line: number, side })}>+</button>
+                        {review && (
+                          <button type="button" className="absolute -left-7 top-0 hidden size-6 rounded bg-kumo-brand text-white group-hover:block focus:block" aria-label={`Comment on ${lineLabel(line)}`} title="Comment on this line; shift-click to select a range" onClick={pick}>
+                            +
+                          </button>
                         )}
                         {line.text || " "}
                       </td>
                     </tr>,
-                    commentLine?.line === number && commentLine.side === side ? <LineComposer key={`${anchor}-composer`} file={file} line={number} side={side} revision={revision} onClose={() => setCommentLine(null)} /> : null,
+                    review && selection?.to === index ? <LineComposer key={`${anchor}-composer`} file={file} selection={selection} revision={revision} review={review} onClose={() => setSelection(null)} /> : null,
                   ];
                 })}
               </tbody>
@@ -97,7 +143,8 @@ function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision:
   );
 }
 
-export function DiffView({ changes, commentable = false }: { changes: ChangeSet; commentable?: boolean }) {
+/** With `review`, lines can be selected (shift-click extends the range) and commented on, mentioning teammates and agents. */
+export function DiffView({ changes, review = null }: { changes: ChangeSet; review?: ReviewContext | null }) {
   if (!changes.files.length) return <Empty icon={<FileCodeIcon size={40} className="text-kumo-subtle" />} title="No file changes" description="These revisions have identical trees." />;
-  return <div className="flex flex-col gap-4">{changes.files.map((file) => <FileDiff key={file.path} file={file} revision={changes.head} commentable={commentable} />)}</div>;
+  return <div className="flex flex-col gap-4">{changes.files.map((file) => <FileDiff key={file.path} file={file} revision={changes.head} review={review} />)}</div>;
 }
