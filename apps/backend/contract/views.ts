@@ -245,6 +245,34 @@ export interface PullDetail extends PullSummary {
   readonly updatedAt: Timestamp;
 }
 
+export type LineSide = "deletions" | "additions";
+
+/** Lines in a diff: `deletions` lines are numbered in the old file, `additions` lines in the new one. */
+export interface LineRange {
+  readonly start: number;
+  readonly side: LineSide;
+  readonly end: number;
+  readonly endSide: LineSide;
+}
+
+/**
+ * A conversation on lines of a pull request's diff. Agents can only mark one `addressed`, naming the commit
+ * they say fixes it; a human with write access resolves it.
+ */
+export interface ReviewThread {
+  readonly id: number;
+  readonly path: string;
+  readonly range: LineRange;
+  /** The head commit the thread was started on. */
+  readonly revision: string;
+  readonly code: string;
+  readonly status: "open" | "addressed" | "resolved";
+  readonly addressed: { readonly commit: string; readonly by: Attribution; readonly at: Timestamp } | null;
+  readonly resolved: { readonly by: Attribution; readonly at: Timestamp } | null;
+  /** Ids of the thread's comments in the pull request's timeline, oldest first. */
+  readonly comments: readonly Id[];
+}
+
 export interface PullCounts {
   readonly open: number;
   /** Closed and merged together, as GitHub counts them. */

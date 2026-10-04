@@ -3,7 +3,7 @@ import type { EventKind, EventOf, RefsEvent, Stream } from "./contract/events.ts
 import { renderMarkdown } from "./markdown.ts";
 import { principal } from "./policy.ts";
 
-type StoredData<K extends EventKind> = K extends "task.commented" | "pull.commented" ? { body: string } : EventOf<K>["data"];
+type StoredData<K extends EventKind> = K extends "task.commented" ? { body: string } : K extends "pull.commented" ? { body: string; thread?: number } : EventOf<K>["data"];
 
 interface EventRow {
   id: number;
@@ -56,7 +56,7 @@ function attribution(row: EventRow): Attribution {
 
 function toEvent(row: EventRow): RefsEvent {
   const stored = JSON.parse(row.data);
-  const data = row.kind === "task.commented" || row.kind === "pull.commented" ? { body: stored.body, html: renderMarkdown(stored.body ?? ""), editedAt: row.edited_at } : stored;
+  const data = row.kind === "task.commented" || row.kind === "pull.commented" ? { body: stored.body, html: renderMarkdown(stored.body ?? ""), editedAt: row.edited_at, ...(stored.thread ? { thread: stored.thread } : {}) } : stored;
   return { id: String(row.id), stream: row.stream, kind: row.kind, data, by: attribution(row), at: row.created_at, parent: row.parent === null ? null : String(row.parent) } as RefsEvent;
 }
 

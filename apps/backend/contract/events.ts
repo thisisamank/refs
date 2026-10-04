@@ -20,7 +20,11 @@ interface Payloads {
   "task.labeled": { readonly label: Pick<Label, "name" | "color"> };
   "task.unlabeled": { readonly label: Pick<Label, "name" | "color"> };
   "pull.opened": { readonly title: string };
-  "pull.commented": { readonly body: string; readonly html: string; readonly editedAt: Timestamp | null };
+  /** With `thread`, a comment in that review thread. */
+  "pull.commented": { readonly body: string; readonly html: string; readonly editedAt: Timestamp | null; readonly thread?: number };
+  "pull.thread_addressed": { readonly thread: number; readonly commit: string };
+  "pull.thread_resolved": { readonly thread: number };
+  "pull.thread_reopened": { readonly thread: number };
   "pull.closed": Record<string, never>;
   "pull.reopened": Record<string, never>;
   "pull.merged": { readonly head: string };
@@ -35,7 +39,7 @@ interface Payloads {
   "session.tasked": { readonly session: string; readonly task: number | null };
   "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string; readonly task: number | null };
   "agent.permission_decided": { readonly session: string; readonly request_id: string; readonly behavior: "allow" | "deny" | "withdrawn" };
-  "agent.mentioned": { readonly session: string; readonly task: number; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull?: number };
+  "agent.mentioned": { readonly session: string; readonly task: number; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull?: number; readonly thread?: number };
   "agent.run_finished": { readonly session: string; readonly run: string; readonly mention: string | null; readonly ok: boolean; readonly summary: string };
   "session.problem": { readonly commit: string; readonly message: string };
   "session.instructed": { readonly session: string; readonly body: string };

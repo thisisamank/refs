@@ -1,6 +1,6 @@
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
-import type { PullCounts, PullDetail, PullStatus, PullSummary } from "./contract/views.ts";
+import type { LineRange, PullCounts, PullDetail, PullStatus, PullSummary } from "./contract/views.ts";
 import { pullStream, recordEvent } from "./events.ts";
 import { renderMarkdown } from "./markdown.ts";
 
@@ -99,10 +99,10 @@ export async function setPullStatus(db: D1Database, actor: Actor, pull: PullReco
   if (status !== pull.status) await db.batch(statusChange(db, actor, pull, status, now(), tips));
 }
 
-export async function commentOnPull(db: D1Database, actor: Actor, pull: PullRecord, body: string, then?: { status: "open" | "closed"; tips: { base: string; head: string } | null }): Promise<number> {
+export async function commentOnPull(db: D1Database, actor: Actor, pull: PullRecord, body: string, then?: { status: "open" | "closed"; tips: { base: string; head: string } | null }, thread?: number): Promise<number> {
   const at = now();
   const [inserted] = await db.batch([
-    recordEvent(db, actor, pullStream(pull.id), "pull.commented", { body }, at),
+    recordEvent(db, actor, pullStream(pull.id), "pull.commented", thread ? { body, thread } : { body }, at),
     db.prepare("UPDATE pulls SET updated_at = ? WHERE id = ?").bind(at, pull.id),
     ...(then && then.status !== pull.status ? statusChange(db, actor, pull, then.status, at, then.tips) : []),
   ]);
@@ -128,4 +128,76 @@ export function markMerged(db: D1Database, actor: Actor, pull: PullRecord, tips:
 /** What an agent mentioned on a pull request receives: the comment, with where it was made. */
 export function mentionText(pull: Pick<PullRecord, "number" | "head_ref" | "base_ref" | "repo_name">, origin: string, text: string): string {
   return `On pull request #${pull.number} (${pull.head_ref} → ${pull.base_ref}), ${origin}/${pull.repo_name}/pulls/${pull.number}:\n\n${text}`;
+}
+
+export interface ThreadRecord {
+  id: number;
+  pull_id: number;
+  path: string;
+  side: LineRange["side"];
+  start_line: number;
+  end_side: LineRange["endSide"];
+  end_line: number;
+  revision: string;
+  code: string;
+  status: "open" | "addressed" | "resolved";
+  addressed_commit: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export function threadRange(thread: ThreadRecord): LineRange {
+  return { start: thread.start_line, side: thread.side, end: thread.end_line, endSide: thread.end_side };
+}
+
+export function rangeLabel(range: LineRange): string {
+  const label = (side: LineRange["side"], line: number) => `${side === "deletions" ? "L" : "R"}${line}`;
+  return range.start === range.end && range.side === range.endSide ? label(range.side, range.start) : `${label(range.side, range.start)}–${label(range.endSide, range.end)}`;
+}
+
+export function codeBlock(code: string): string {
+  const fence = "`".repeat(Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
+  return `${fence}\n${code}\n${fence}`;
+}
+
+export async function listThreads(db: D1Database, pullId: number): Promise<ThreadRecord[]> {
+  return (await db.prepare("SELECT * FROM review_threads WHERE pull_id = ? ORDER BY id").bind(pullId).all<ThreadRecord>()).results;
+}
+
+export async function findThread(db: D1Database, pullId: number, id: number): Promise<ThreadRecord | null> {
+  if (!Number.isInteger(id)) return null;
+  return db.prepare("SELECT * FROM review_threads WHERE pull_id = ? AND id = ?").bind(pullId, id).first<ThreadRecord>();
+}
+
+/** Starts a thread on `range` and posts its first comment; returns the thread and comment ids. */
+export async function startThread(
+  db: D1Database,
+  actor: Actor,
+  pull: PullRecord,
+  input: { path: string; range: LineRange; revision: string; code: string; body: string },
+): Promise<{ thread: number; comment: number }> {
+  const at = now();
+  const created = await db
+    .prepare("INSERT INTO review_threads (pull_id, path, side, start_line, end_side, end_line, revision, code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+    .bind(pull.id, input.path, input.range.side, input.range.start, input.range.endSide, input.range.end, input.revision, input.code, at, at)
+    .first<{ id: number }>();
+  const comment = await commentOnPull(db, actor, pull, input.body, undefined, created!.id);
+  return { thread: created!.id, comment };
+}
+
+export async function setThreadStatus(db: D1Database, actor: Actor, pull: PullRecord, thread: ThreadRecord, status: ThreadRecord["status"], commit: string | null = null): Promise<void> {
+  const at = now();
+  const kind = status === "addressed" ? "pull.thread_addressed" : status === "resolved" ? "pull.thread_resolved" : "pull.thread_reopened";
+  await db.batch([
+    db.prepare("UPDATE review_threads SET status = ?, addressed_commit = ?, updated_at = ? WHERE id = ?").bind(status, status === "addressed" ? commit : null, at, thread.id),
+    db.prepare("UPDATE pulls SET updated_at = ? WHERE id = ?").bind(at, pull.id),
+    kind === "pull.thread_addressed"
+      ? recordEvent(db, actor, pullStream(pull.id), kind, { thread: thread.id, commit: commit! }, at)
+      : recordEvent(db, actor, pullStream(pull.id), kind, { thread: thread.id }, at),
+  ]);
+}
+
+/** What an agent mentioned in a review thread receives: the comment, with the thread's file, lines and code. */
+export function threadMentionText(pull: Pick<PullRecord, "number" | "head_ref" | "base_ref" | "repo_name">, origin: string, thread: ThreadRecord, text: string): string {
+  return mentionText(pull, origin, `In review thread ${thread.id} on ${thread.path}:${rangeLabel(threadRange(thread))}\n\n${codeBlock(thread.code)}\n\n${text}`);
 }

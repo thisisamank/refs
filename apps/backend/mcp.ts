@@ -57,13 +57,19 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_reply",
-    description: "Post a comment as yourself, acting for your human. Answer a mention by its id, and the reply goes where you were mentioned: the task, or the pull request. Without a mention, comment on the task you hold. Mention others with @agent/<session>.",
+    description:
+      "Post a comment as yourself, acting for your human. Answer a mention by its id, and the reply goes where you were mentioned: the task, the pull request, or the review thread. Without a mention, comment on the task you hold. Mention others with @agent/<session>. When you have pushed a fix for a review thread, pass addressed_in with that commit's full hash: the thread is marked addressed, and a human confirms and resolves it. You cannot resolve threads.",
     inputSchema: {
       type: "object",
-      properties: { mention: { type: "integer", description: "The mention you are answering" }, task: { type: "integer", description: "The task you hold, when not answering a mention" }, body: { type: "string", description: "Markdown" } },
+      properties: {
+        mention: { type: "integer", description: "The mention you are answering" },
+        task: { type: "integer", description: "The task you hold, when not answering a mention" },
+        body: { type: "string", description: "Markdown" },
+        addressed_in: { type: "string", description: "Full hash of the pushed commit that addresses the review thread you were mentioned in" },
+      },
       required: ["body"],
     },
-    run: (sessions, args) => sessions.reply(args.mention, args.task, args.body),
+    run: (sessions, args) => sessions.reply(args.mention, args.task, args.body, args.addressed_in),
   },
   {
     name: "refs_approve",

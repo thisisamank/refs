@@ -8,7 +8,7 @@ import { agentActor, resolveActor } from "./identity.ts";
 import { Policy } from "./policy.ts";
 import { findRepoRecord, repoFacts, type RepoRecord } from "./repos.ts";
 import { deliverMentions } from "./mentions.ts";
-import { commentOnPull, findPull, mentionText } from "./pulls.ts";
+import { commentOnPull, findPull, findThread, mentionText, setThreadStatus, threadMentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
 
 /** A session counts as online while it has called the origin within this window. */
@@ -211,7 +211,11 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       ].join("\n");
     },
 
-    async reply(mention: unknown, task: unknown, body: unknown): Promise<string> {
+    /**
+     * Posts where the mention was made: the task, the pull request, or the review thread. With `addressedIn`, a
+     * reply in a review thread also marks the thread addressed by that commit; only a human can resolve it.
+     */
+    async reply(mention: unknown, task: unknown, body: unknown, addressedIn?: unknown): Promise<string> {
       const row = await active();
       const text = typeof body === "string" ? body.trim() : "";
       if (!text) fail("body must be the comment to post.");
@@ -219,14 +223,17 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       if (tooLong) fail(tooLong);
       let number: number;
       let pullNumber: number | null = null;
+      let threadId: number | null = null;
+      if (addressedIn !== undefined && addressedIn !== null && (typeof addressedIn !== "string" || !/^[0-9a-f]{40}$/.test(addressedIn))) fail("addressed_in must be the full 40-character hash of the commit that addresses the thread (git rev-parse HEAD).");
       if (mention !== undefined && mention !== null) {
         const event = await db
-          .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task, json_extract(data, '$.pull') AS pull FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
+          .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task, json_extract(data, '$.pull') AS pull, json_extract(data, '$.thread') AS thread FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
           .bind(Number(mention), repoStream(row.repo_id))
-          .first<{ session: string; task: number; pull: number | null }>();
+          .first<{ session: string; task: number; pull: number | null; thread: number | null }>();
         if (!event || (event.session !== row.id && event.session !== row.parent_session)) fail(`Mention ${mention} was not addressed to you.`);
         number = event.task;
         pullNumber = event.pull;
+        threadId = event.thread;
       } else {
         if (row.task_number === null || (task !== undefined && task !== row.task_number)) fail("Reply to a mention with its id, or comment on the task you hold.");
         number = row.task_number;
@@ -236,6 +243,23 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
       const actor = agentActor(row);
       const pull = pullNumber === null ? null : await findPull(db, repo.id, pullNumber);
+      const thread = pull && threadId !== null ? await findThread(db, pull.id, threadId) : null;
+      if (addressedIn && !thread) fail("addressed_in only applies when answering a mention in a review thread.");
+      if (pull && thread) {
+        if (addressedIn) {
+          if (thread.status === "resolved") fail(`Review thread ${thread.id} is already resolved.`);
+          const storage = await env.ARTIFACTS.get(repo.artifacts_name);
+          const commit = await Promise.resolve()
+            .then(() => storage.readCommit(addressedIn as string))
+            .catch(() => null);
+          if (!commit) fail(`Commit ${addressedIn} is not in ${repo.name}. Push it first.`);
+        }
+        const comment = await commentOnPull(db, actor, pull, text, undefined, thread.id);
+        if (addressedIn) await setThreadStatus(db, actor, pull, thread, "addressed", addressedIn as string);
+        await deliverMentions(env, actor, record, threadMentionText(pull, origin, thread, text), comment, { pull: pull.number, thread: thread.id });
+        const link = `${origin}/${repo.name}/pulls/${pull.number}`;
+        return addressedIn ? `Replied in review thread ${thread.id} and marked it addressed by ${(addressedIn as string).slice(0, 7)}; a human confirms and resolves it: ${link}` : `Replied in review thread ${thread.id}: ${link}`;
+      }
       if (pull) {
         const comment = await commentOnPull(db, actor, pull, text);
         await deliverMentions(env, actor, record, mentionText(pull, origin, text), comment, { pull: pull.number });

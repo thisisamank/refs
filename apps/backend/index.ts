@@ -28,7 +28,7 @@ import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./e
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
-import { Policy } from "./policy.ts";
+import { Policy, type RepoFacts } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
@@ -483,7 +483,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
     async pull(number) {
       const row = await pulls.findPull(db, record.id, number);
       if (!row || !policy.canOpenPull(record.name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.name}.`);
-      return openPull(deps, policy, row, handle, gitRefs);
+      return openPull(deps, policy, row, facts, handle, gitRefs);
     },
 
     async openPull(input) {
@@ -676,7 +676,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
   };
 }
 
-function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () => Promise<ArtifactsRepo>, gitRefs: () => Promise<GitRefs>): Pull {
+function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: RepoFacts, handle: () => Promise<ArtifactsRepo>, gitRefs: () => Promise<GitRefs>): Pull {
   const db = deps.env.DB;
   const actor = policy.actor;
 
@@ -694,6 +694,10 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
   }
 
   const linkedTask = () => (row.task_number === null ? Promise.resolve(null) : tasks.findTaskRecord(db, row.repo_id, row.task_number));
+  /** The task a comment's agent mentions are delivered through, null when it mentions none, or false when it needs one and there is none. */
+  const mentionTask = async (text: string) => (mentionedSessions(text).length ? ((await linkedTask()) ?? false) : null);
+  const NEEDS_TASK = "Agents work on tasks: link this pull request to a task to mention one.";
+  const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
 
   const pull: Pull = {
     detail: pulls.toPullDetail(row),
@@ -726,8 +730,8 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
       if (!text && !then) return invalid("Write a comment first.", "body");
       const bodyProblem = tasks.bodyError(text, "Comment");
       if (bodyProblem) return invalid(bodyProblem, "body");
-      const task = mentionedSessions(text).length ? await linkedTask() : null;
-      if (mentionedSessions(text).length && !task) return invalid("Agents work on tasks: link this pull request to a task to mention one.", "body");
+      const task = await mentionTask(text);
+      if (task === false) return invalid(NEEDS_TASK, "body");
       if (then && then !== row.status) {
         const problem = then === "open" || row.status === "merged" ? await reopenProblem() : null;
         if (problem) return problem;
@@ -759,17 +763,70 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
     },
 
     async reviewComment({ revision, path, range, body, assign }) {
-      if (!body.trim()) return invalid("Write a comment first.", "body");
+      const text = body.trim();
+      const problem = !text ? "Write a comment first." : tasks.bodyError(text, "Comment");
+      if (problem) return invalid(problem, "body");
+      const task = await mentionTask(text);
+      if (task === false) return invalid(NEEDS_TASK, "body");
       const changes = await pull.changes();
       if (revision !== changes.head) return invalid("A newer revision was pushed while you were reviewing. Reload the diff and try again.");
       const file = changes.files.find((candidate) => candidate.path === path);
       const rows = file?.kind === "text" ? rowsInRange(file.before ?? "", file.after ?? "", range) : null;
       if (!rows?.length) return invalid(`Those lines are not part of the diff of ${path}.`);
-      const label = (side: "deletions" | "additions", line: number) => `${side === "deletions" ? "L" : "R"}${line}`;
-      const lines = range.start === range.end && range.side === range.endSide ? label(range.side, range.start) : `${label(range.side, range.start)}–${label(range.endSide, range.end)}`;
-      const code = rows.map((line) => line.text).join("\n");
-      const fence = "`".repeat(Math.max(2, ...[...code.matchAll(/`+/g)].map((run) => run[0].length)) + 1);
-      return pull.comment(`**Review comment on [${path}:${lines}](${deps.origin}/${row.repo_name}/pulls/${row.number}/files)**\n\n${fence}\n${code}\n${fence}\n\n${body.trim()}`, undefined, assign);
+      const created = await pulls.startThread(db, actor, row, { path, range, revision, code: rows.map((line) => line.text).join("\n"), body: text });
+      const thread = (await pulls.findThread(db, row.id, created.thread))!;
+      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
+      return ok({ thread: created.thread });
+    },
+
+    async threads() {
+      const [records, events] = await Promise.all([pulls.listThreads(db, row.id), readStream(db, pullStream(row.id))]);
+      const threadOf = (event: (typeof events)[number]) => (event.data as { thread?: number }).thread;
+      return records.map((thread) => {
+        const mine = events.filter((event) => threadOf(event) === thread.id);
+        const addressed = mine.findLast((event) => event.kind === "pull.thread_addressed");
+        const resolved = mine.findLast((event) => event.kind === "pull.thread_resolved");
+        return {
+          id: thread.id,
+          path: thread.path,
+          range: pulls.threadRange(thread),
+          revision: thread.revision,
+          code: thread.code,
+          status: thread.status,
+          addressed: thread.status === "addressed" && addressed ? { commit: thread.addressed_commit!, by: addressed.by, at: addressed.at } : null,
+          resolved: thread.status === "resolved" && resolved ? { by: resolved.by, at: resolved.at } : null,
+          comments: mine.filter((event) => event.kind === "pull.commented").map((event) => event.id),
+        };
+      });
+    },
+
+    async replyToThread(id, body, assign) {
+      const thread = await pulls.findThread(db, row.id, id);
+      if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
+      const text = body.trim();
+      const problem = !text ? "Write a reply first." : tasks.bodyError(text, "Reply");
+      if (problem) return invalid(problem, "body");
+      const task = await mentionTask(text);
+      if (task === false) return invalid(NEEDS_TASK, "body");
+      const comment = await pulls.commentOnPull(db, actor, row, text, undefined, thread.id);
+      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, pull: row.number, thread: thread.id });
+      return ok();
+    },
+
+    async resolveThread(id) {
+      if (!canResolve()) return invalid("Only a person with write access can resolve a review thread.");
+      const thread = await pulls.findThread(db, row.id, id);
+      if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
+      if (thread.status !== "resolved") await pulls.setThreadStatus(db, actor, row, thread, "resolved");
+      return ok();
+    },
+
+    async reopenThread(id) {
+      if (!canResolve()) return invalid("Only a person with write access can reopen a review thread.");
+      const thread = await pulls.findThread(db, row.id, id);
+      if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
+      if (thread.status !== "open") await pulls.setThreadStatus(db, actor, row, thread, "open");
+      return ok();
     },
   };
   return pull;

@@ -9,6 +9,7 @@ import type {
   ChangeSet,
   CommitDetail,
   CommitSummary,
+  LineRange,
   PullCounts,
   PullDetail,
   PullSummary,
@@ -26,6 +27,7 @@ import type {
   Org,
   RawFile,
   RefList,
+  ReviewThread,
   RepoSummary,
   TaskCounts,
   TaskDetail,
@@ -240,7 +242,7 @@ export interface NewPull {
 export interface ReviewCommentInput {
   readonly revision: string;
   readonly path: string;
-  readonly range: { readonly start: number; readonly side: "deletions" | "additions"; readonly end: number; readonly endSide: "deletions" | "additions" };
+  readonly range: LineRange;
   readonly body: string;
   readonly assign?: boolean;
 }
@@ -255,11 +257,14 @@ export interface Pull {
    * through the linked task, as a task comment would reach them; with `assign`, they also take that task.
    */
   comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
-  /**
-   * Comments on a range of lines in one file of the diff at `revision`, quoting them. `deletions` lines are
-   * numbered in the old file and `additions` lines in the new one. Fails when `revision` is no longer the head.
-   */
-  reviewComment(input: ReviewCommentInput): Promise<Outcome>;
+  /** Starts a review thread on a range of lines in one file of the diff at `revision`. Fails when `revision` is no longer the head. */
+  reviewComment(input: ReviewCommentInput): Promise<Outcome<{ readonly thread: number }>>;
+  threads(): Promise<ReviewThread[]>;
+  /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
+  replyToThread(thread: number, body: string, assign?: boolean): Promise<Outcome>;
+  /** Only a human with write access may resolve or reopen a thread. */
+  resolveThread(thread: number): Promise<Outcome>;
+  reopenThread(thread: number): Promise<Outcome>;
   /** Delivery state of agent mentions made in this pull request's comments. */
   mentions(): Promise<MentionState[]>;
   /** Tool approvals agents working on the linked task are waiting for. */

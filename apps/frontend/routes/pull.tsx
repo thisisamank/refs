@@ -3,7 +3,7 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { GitMergeIcon, GitPullRequestIcon, PencilSimpleIcon, TextAaIcon } from "@phosphor-icons/react";
-import { MAX_BODY_LENGTH, taskLink, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
+import { MAX_BODY_LENGTH, pullLink, taskLink, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
 import { Avatar, formatAgo } from "@refs/design-system";
 import { Fragment, useEffect, useState } from "react";
 import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
@@ -12,13 +12,15 @@ import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
+import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { failed, formText, found, signedIn } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(params.repo));
   const pull = await found(repo.pull(Number(params.number)));
-  const [timeline, agents, mentions, permissions] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.permissions()]);
-  return { timeline, agents, mentions, permissions };
+  const refs = signedIn(context);
+  const [timeline, agents, mentions, permissions, threads] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.permissions(), pull.threads()]);
+  return { timeline, agents, mentions, permissions, threads, canResolve: refs.viewer.agent === null && repo.summary.can.write };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -26,6 +28,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
+  if (intent === "thread-reply" || intent === "thread-resolve" || intent === "thread-reopen") {
+    const thread = Number(formText(form, "thread"));
+    const outcome =
+      intent === "thread-reply"
+        ? await pull.replyToThread(thread, formText(form, "body"), formText(form, "assign") === "1")
+        : intent === "thread-resolve"
+          ? await pull.resolveThread(thread)
+          : await pull.reopenThread(thread);
+    return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
+  }
   if (intent === "permission") {
     const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
@@ -140,7 +152,9 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline, agents, mentions, permissions } = loaderData;
+  const { timeline, agents, mentions, permissions, threads, canResolve } = loaderData;
+  const threadById = new Map(threads.map((thread) => [thread.id, thread]));
+  const threadComments = (thread: (typeof threads)[number]) => timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread === thread.id);
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
   const runsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
@@ -151,7 +165,25 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
         <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />
         <Comment author={pull.author.name} verb="opened this" at={pull.createdAt} html={pull.bodyHtml} now={now} />
         {timeline.map((event) =>
-          event.kind === "pull.opened" ? null : event.kind === "pull.commented" ? (
+          event.kind === "pull.opened" ? null : event.kind === "pull.commented" && event.data.thread !== undefined ? (
+            threadById.get(event.data.thread)?.comments[0] === event.id ? (
+              <div key={event.id} className="relative flex gap-3">
+                <span className="relative z-1 mt-1 hidden sm:block">
+                  <Avatar name={event.by.actor.name} size="base" />
+                </span>
+                <ReviewThreadCard
+                  thread={threadById.get(event.data.thread)!}
+                  comments={threadComments(threadById.get(event.data.thread)!)}
+                  filesLink={`${pullLink(pull.repo, pull.number)}/files`}
+                  agents={agents}
+                  task={pull.task?.number ?? null}
+                  canResolve={canResolve}
+                  mentionsOf={(comment) => mentions.filter((mention) => mention.comment === comment)}
+                  now={now}
+                />
+              </div>
+            ) : null
+          ) : event.kind === "pull.commented" ? (
             <Fragment key={event.id}>
               <Comment author={actorName(event.by)} verb="commented" at={event.at} html={event.data.html} now={now} mentions={mentionsOf(event.id)} />
               <RunRows mentions={runsOf(event.id)} />
