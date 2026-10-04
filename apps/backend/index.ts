@@ -16,7 +16,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
-import { ancestors, branchChanges, commitDetail, rowsInRange } from "./diff.ts";
+import { ancestors, branchChanges, commitDetail, rememberReads, rowsInRange } from "./diff.ts";
 import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
@@ -362,7 +362,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
 
   let artifacts: Promise<ArtifactsRepo> | undefined;
   let advertised: Promise<GitRefs> | undefined;
-  const handle = () => (artifacts ??= env.ARTIFACTS.get(record.artifacts_name));
+  const handle = () => (artifacts ??= env.ARTIFACTS.get(record.artifacts_name).then((opened) => rememberReads(opened, record.id)));
   const gitRefs = () => (advertised ??= handle().then(readRefs));
 
   async function at<T>(segments: readonly string[], load: (handle: ArtifactsRepo, ref: string, path: string[]) => Promise<T | null>) {

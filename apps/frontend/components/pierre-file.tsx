@@ -1,14 +1,25 @@
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { InputArea } from "@cloudflare/kumo/components/input";
-import { parseDiffFromFile, type DiffLineAnnotation, type SelectedLineRange, type SelectionSide } from "@pierre/diffs";
-import { FileDiff } from "@pierre/diffs/react";
+import { getFiletypeFromFileName, parseDiffFromFile, type DiffLineAnnotation, type SelectedLineRange, type SelectionSide } from "@pierre/diffs";
+import { FileDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
+import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { UserIcon, XIcon } from "@phosphor-icons/react";
 import type { ChangeFile } from "@refs/backend/contract";
 import { useMemo, useState } from "react";
 import { Form } from "react-router";
 import type { DiffStyle, ReviewContext } from "./diff-view";
 import { MentionTools } from "./mentions";
+
+/** Highlights in Web Workers, preloaded with every language `paths` need, so the page stays responsive and shows lines before their colors. */
+export function DiffPool({ paths, children }: { paths: readonly string[]; children: React.ReactNode }) {
+  const langs = useMemo(() => [...new Set(paths.map(getFiletypeFromFileName))], [paths]);
+  return (
+    <WorkerPoolContextProvider poolOptions={{ workerFactory: () => new DiffsWorker(), poolSize: Math.min(4, Math.max(1, navigator.hardwareConcurrency - 1)) }} highlighterOptions={{ langs, preferredHighlighter: "shiki-js" }}>
+      {children}
+    </WorkerPoolContextProvider>
+  );
+}
 
 type Range = { start: number; side: SelectionSide; end: number; endSide: SelectionSide };
 

@@ -3,7 +3,7 @@ import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { FileCodeIcon, FileDashedIcon } from "@phosphor-icons/react";
 import type { ChangeFile, ChangeSet, Choice, OnlineAgent } from "@refs/backend/contract";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ReviewContext {
   readonly agents: readonly OnlineAgent[];
@@ -15,7 +15,9 @@ export interface ReviewContext {
 export type DiffStyle = "split" | "unified";
 
 const STYLE_KEY = "refs.diffStyle";
-const PierreFile = import.meta.env.SSR ? null : lazy(() => import("./pierre-file"));
+const pierre = import.meta.env.SSR ? null : import("./pierre-file");
+const PierreFile = pierre && lazy(() => pierre);
+const PierrePool = pierre && lazy(() => pierre.then((module) => ({ default: module.DiffPool })));
 
 function FileCard({ file, children }: { file: ChangeFile; children: React.ReactNode }) {
   return (
@@ -51,6 +53,20 @@ function Loading({ file }: { file: ChangeFile }) {
   );
 }
 
+/** Renders its children once the placeholder comes within about two screens of the viewport, and keeps them after. */
+function NearViewport({ placeholder, children }: { placeholder: React.ReactNode; children: React.ReactNode }) {
+  const marker = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const node = marker.current;
+    if (!node || near) return;
+    const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setNear(true), { rootMargin: "1500px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near]);
+  return near ? children : <div ref={marker}>{placeholder}</div>;
+}
+
 /** Renders each file with @pierre/diffs in the browser. With `review`, lines can be selected and commented on, mentioning teammates and agents. */
 export function DiffView({ changes, review = null }: { changes: ChangeSet; review?: ReviewContext | null }) {
   const [style, setStyle] = useState<DiffStyle>("split");
@@ -68,6 +84,17 @@ export function DiffView({ changes, review = null }: { changes: ChangeSet; revie
     } catch {}
   };
 
+  const paths = useMemo(() => changes.files.filter((file) => file.kind === "text").map((file) => file.path), [changes.files]);
+  const placeholders = changes.files.map((file) => (file.kind === "text" ? <Loading key={file.path} file={file} /> : <Unavailable key={file.path} file={file} />));
+  const files = changes.files.map((file) =>
+    file.kind !== "text" ? (
+      <Unavailable key={file.path} file={file} />
+    ) : (
+      <NearViewport key={file.path} placeholder={<Loading file={file} />}>
+        <Suspense fallback={<Loading file={file} />}>{PierreFile && <PierreFile file={file} revision={changes.head} diffStyle={style} review={review} />}</Suspense>
+      </NearViewport>
+    ),
+  );
   if (!changes.files.length) return <Empty icon={<FileCodeIcon size={40} className="text-kumo-subtle" />} title="No file changes" description="These revisions have identical trees." />;
   return (
     <div className="flex flex-col gap-4">
@@ -82,16 +109,12 @@ export function DiffView({ changes, review = null }: { changes: ChangeSet; revie
           ]}
         />
       </div>
-      {changes.files.map((file) =>
-        file.kind !== "text" ? (
-          <Unavailable key={file.path} file={file} />
-        ) : mounted && PierreFile ? (
-          <Suspense key={file.path} fallback={<Loading file={file} />}>
-            <PierreFile file={file} revision={changes.head} diffStyle={style} review={review} />
-          </Suspense>
-        ) : (
-          <Loading key={file.path} file={file} />
-        ),
+      {mounted && PierrePool ? (
+        <Suspense fallback={placeholders}>
+          <PierrePool paths={paths}>{files}</PierrePool>
+        </Suspense>
+      ) : (
+        placeholders
       )}
     </div>
   );

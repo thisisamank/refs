@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchChanges, compareCommits, diffRows, lineDiff, mergeBase, rowsInRange } from "../diff.ts";
+import { branchChanges, commitDetail, compareCommits, diffRows, lineDiff, mergeBase, rememberReads, rowsInRange } from "../diff.ts";
 
 function fakeRepo() {
   const commits: Record<string, { treeHash: string; parents: string[] }> = {
@@ -80,4 +80,19 @@ test("a branch that merged its base lists only its own commits", async () => {
   assert.equal(changes.base, "c");
   assert.deepEqual(changes.commits.map((commit) => commit.hash).sort(), ["d", "m"]);
   assert.deepEqual(changes.files.map((file) => file.path), ["file.txt"]);
+});
+
+test("remembered reads stay inside their repository", async () => {
+  let reads = 0;
+  const counting = (message: string) => {
+    const base = fakeRepo();
+    return { ...base, readCommit: async (hash: string) => { reads++; const commit = await base.readCommit(hash); return commit && { ...commit, message }; } } as unknown as ArtifactsRepo;
+  };
+  const secret = rememberReads(counting("secret"), "private-repo");
+  const other = rememberReads(counting("public"), "public-repo");
+  assert.equal((await commitDetail(secret, "a"))?.message, "secret");
+  const before = reads;
+  assert.equal((await commitDetail(secret, "a"))?.message, "secret");
+  assert.equal(reads, before, "a second read of the same commit comes from memory");
+  assert.equal((await commitDetail(other, "a"))?.message, "public");
 });
