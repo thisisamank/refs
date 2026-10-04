@@ -4,14 +4,14 @@ import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { GitCommitIcon } from "@phosphor-icons/react";
 import { formatAgo } from "@refs/design-system";
 import { useRouteLoaderData } from "react-router";
-import type { Route } from "./+types/task-commits";
-import type { loader as taskLoader } from "./task-layout";
+import type { Route } from "./+types/pull-commits";
+import type { loader as pullLoader } from "./pull-layout";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Commits · ${params.repo}#${params.number} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Commits · Pull request #${params.number} · ${params.repo} · refs` }];
 
 export default function TaskCommits() {
-  const { task, changes, now } = useRouteLoaderData<typeof taskLoader>("routes/task-layout")!;
-  if (!changes?.commits.length) return <Empty icon={<GitCommitIcon size={40} className="text-kumo-subtle" />} title="No commits yet" description={`Nothing has been pushed to tasks/${task.number}.`} />;
+  const { pull, changes, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  if (!changes?.commits.length) return <Empty icon={<GitCommitIcon size={40} className="text-kumo-subtle" />} title="No commits yet" description={changes ? `${pull.base} already contains every commit on ${pull.head}.` : `The ${pull.head} branch no longer exists.`} />;
   return (
     <LayerCard>
       <LayerCard.Primary className="gap-0 p-0">
@@ -27,7 +27,7 @@ export default function TaskCommits() {
                   </span>
                 </span>
               </span>
-              <LinkButton variant="secondary" size="sm" href={`/${task.repo}/commit/${commit.hash}`} className="font-mono">
+              <LinkButton variant="secondary" size="sm" href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono">
                 {commit.hash.slice(0, 7)}
               </LinkButton>
             </li>

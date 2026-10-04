@@ -47,7 +47,7 @@ export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; curre
     ...(signedIn
       ? [
           { value: "tasks", label: tab(<CheckSquareIcon size={16} />, "Tasks", repo.openTasks) },
-          { value: "pulls", label: tab(<GitPullRequestIcon size={16} />, "Pull requests") },
+          { value: "pulls", label: tab(<GitPullRequestIcon size={16} />, "Pull requests", repo.openPulls) },
         ]
       : []),
     ...(repo.can.admin ? [{ value: "settings", label: tab(<GearIcon size={16} />, "Settings") }] : []),

@@ -9,6 +9,9 @@ import type {
   ChangeSet,
   CommitDetail,
   CommitSummary,
+  PullCounts,
+  PullDetail,
+  PullSummary,
   File,
   Invitation,
   Label,
@@ -168,7 +171,12 @@ export interface Repo {
   raw(at: readonly string[]): Promise<RawFile>;
   history(at: readonly string[], page?: PageRequest): Promise<{ readonly location: Location; readonly page: Page<CommitSummary> }>;
   lastChanges(at: readonly string[]): Promise<LastChanges>;
-  taskChanges(task: number): Promise<ChangeSet>;
+  /** What merging `head` into `base` would change. Both are branch names. */
+  compare(base: string, head: string): Promise<ChangeSet>;
+  pulls(query: PullQuery): Promise<{ readonly items: PullSummary[]; readonly counts: PullCounts }>;
+  /** Throws `not_found` when the pull request is missing or outside the actor's grant. */
+  pull(number: number): Promise<Pull>;
+  openPull(input: NewPull): Promise<Outcome<PullSummary>>;
   commit(hash: string): Promise<CommitDetail>;
   /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
@@ -213,6 +221,31 @@ export interface Task {
   setLabels(labels: readonly Id[]): Promise<Outcome>;
   editComment(comment: Id, body: string): Promise<Outcome>;
   deleteComment(comment: Id): Promise<Outcome>;
+}
+
+export interface PullQuery {
+  /** `closed` lists closed and merged pull requests. */
+  readonly status: "open" | "closed";
+}
+
+export interface NewPull {
+  readonly title: string;
+  readonly body: string;
+  readonly base: string;
+  readonly head: string;
+  /** The task this pull request works on, by number in the same repository. */
+  readonly task: number | null;
+}
+
+export interface Pull {
+  readonly detail: PullDetail;
+  timeline(): Promise<TimelineItem[]>;
+  /** While open, the live branches; once merged or closed, the commits they pointed at then. Throws `not_found` when an open pull request's branch is gone. */
+  changes(): Promise<ChangeSet>;
+  /** With `then`, also closes or reopens the pull request in the same change. */
+  comment(body: string, then?: "open" | "closed"): Promise<Outcome>;
+  setStatus(status: "open" | "closed"): Promise<Outcome>;
+  rename(title: string): Promise<Outcome>;
 }
 
 export interface LabelInput {

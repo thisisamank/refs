@@ -24,3 +24,7 @@ export function isCommitHash(value: string): boolean {
 export function taskLink(repo: string, number: number): string {
   return `/${repo}/tasks/${number}`;
 }
+
+export function pullLink(repo: string, number: number): string {
+  return `/${repo}/pulls/${number}`;
+}

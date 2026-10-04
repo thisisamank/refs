@@ -1,10 +1,10 @@
-import { MAX_BODY_LENGTH, NONE } from "@refs/backend/contract";
+import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE } from "@refs/backend/contract";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Checkbox } from "@cloudflare/kumo/components/checkbox";
 import { Dialog } from "@cloudflare/kumo/components/dialog";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { InputArea } from "@cloudflare/kumo/components/input";
+import { Input, InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import {
   ArrowsLeftRightIcon,
@@ -28,7 +28,7 @@ import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
 import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
 import { Avatar } from "@refs/design-system";
-import { LabelBadge, LabelPicker, StatusIcon } from "@refs/design-system";
+import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
 import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
@@ -63,6 +63,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       const then = formText(form, "toggle") === "1" ? opposite(task.detail.status) : undefined;
       return respond(await (!body && then ? task.setStatus(then) : task.comment(body, then, formText(form, "assign") === "1")));
     }
+    case "title":
+      return respond(await task.rename(formText(form, "title")));
     case "description":
       return respond(await task.describe(formText(form, "body"), formText(form, "assign") === "1"));
     case "assignee": {
@@ -90,6 +92,43 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 type Event = Exclude<TimelineItem, { kind: "task.commented" | "task.opened" }>;
+
+function TitleEditor({ title, number }: { title: string; number: number }) {
+  const fetcher = useFetcher<typeof action>();
+  const [editing, setEditing] = useState(false);
+  const saving = fetcher.state !== "idle";
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) setEditing(false);
+  }, [fetcher.state, fetcher.data]);
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="m-0 min-w-0 text-3xl font-semibold break-words">
+          {title} <span className="font-normal text-kumo-subtle">#{number}</span>
+        </h1>
+        <Button variant="secondary" icon={<PencilSimpleIcon />} onClick={() => setEditing(true)}>
+          Edit title
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="intent" value="title" />
+      <div className="min-w-72 flex-1">
+        <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
+      </div>
+      <Button type="submit" variant="primary" loading={saving}>
+        Save
+      </Button>
+      <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
+        Cancel
+      </Button>
+      {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
+    </fetcher.Form>
+  );
+}
 
 function agentLabel(agent: OnlineAgent): string {
   return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
@@ -525,6 +564,16 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
+      <div className="mb-8 flex flex-col gap-3 border-b border-kumo-line pb-6">
+        <TitleEditor title={task.title} number={task.number} />
+        <div className="flex flex-wrap items-center gap-2 text-kumo-subtle">
+          <StatusBadge status={task.status} />
+          <span>
+            <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
+            {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
+          </span>
+        </div>
+      </div>
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="relative flex flex-col gap-4">
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />

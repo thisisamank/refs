@@ -96,7 +96,7 @@ async function changedFile(handle: ArtifactsRepo, path: string, before: FlatEntr
   return { path, status, kind: "text", ...diff };
 }
 
-async function ancestors(handle: ArtifactsRepo, start: string): Promise<Map<string, number>> {
+export async function ancestors(handle: ArtifactsRepo, start: string): Promise<Map<string, number>> {
   const distances = new Map<string, number>();
   const queue: { hash: string; distance: number }[] = [{ hash: start, distance: 0 }];
   while (queue.length && distances.size < MAX_ANCESTORS) {
@@ -162,9 +162,9 @@ export async function compareCommits(handle: ArtifactsRepo, baseHash: string, he
   };
 }
 
-export async function taskChanges(handle: ArtifactsRepo, defaultHead: string, taskHead: string): Promise<ChangeSet> {
-  const onDefault = await ancestors(handle, defaultHead);
-  return compareCommits(handle, await mergeBase(handle, defaultHead, taskHead, onDefault), taskHead, onDefault);
+export async function branchChanges(handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<ChangeSet> {
+  const onBase = await ancestors(handle, baseTip);
+  return compareCommits(handle, await mergeBase(handle, baseTip, headTip, onBase), headTip, onBase);
 }
 
 export async function commitDetail(handle: ArtifactsRepo, hash: string): Promise<CommitDetail | null> {

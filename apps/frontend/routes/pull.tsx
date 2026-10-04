@@ -1,0 +1,159 @@
+import { Banner } from "@cloudflare/kumo/components/banner";
+import { Button } from "@cloudflare/kumo/components/button";
+import { InputArea } from "@cloudflare/kumo/components/input";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { GitMergeIcon, GitPullRequestIcon, PencilSimpleIcon, TextAaIcon } from "@phosphor-icons/react";
+import { MAX_BODY_LENGTH, taskLink, type TimelineItem } from "@refs/backend/contract";
+import { Avatar, formatAgo } from "@refs/design-system";
+import { useEffect, useState } from "react";
+import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
+import type { Route } from "./+types/pull";
+import type { loader as pullLoader } from "./pull-layout";
+import { failed, formText, found, signedIn } from "../lib/session";
+
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const repo = await found(signedIn(context).repo(params.repo));
+  const pull = await found(repo.pull(Number(params.number)));
+  return { timeline: await pull.timeline() };
+}
+
+export async function action({ request, params, context }: Route.ActionArgs) {
+  const repo = await found(signedIn(context).repo(params.repo));
+  const pull = await found(repo.pull(Number(params.number)));
+  const form = await request.formData();
+  const intent = formText(form, "intent");
+  if (intent !== "comment") return data({ intent, error: "Unknown action." }, { status: 400 });
+  const then = formText(form, "toggle") === "1" ? (pull.detail.status === "open" ? "closed" : "open") : undefined;
+  const outcome = await pull.comment(formText(form, "body"), then);
+  return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
+}
+
+function actorName(by: TimelineItem["by"]): string {
+  return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
+}
+
+function Comment({ author, verb, at, html, now }: { author: string; verb: string; at: number; html: string | null; now: number }) {
+  return (
+    <div className="relative flex gap-3">
+      <span className="relative z-1 mt-1 hidden sm:block">
+        <Avatar name={author} size="base" />
+      </span>
+      <LayerCard className="min-w-0 flex-1">
+        <LayerCard.Secondary className="font-normal">
+          <span className="font-semibold text-kumo-default">{author}</span> {verb} {formatAgo(at, now)}
+        </LayerCard.Secondary>
+        <LayerCard.Primary className="px-5 py-4">{html ? <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} /> : <p className="m-0 text-kumo-subtle italic">No description provided.</p>}</LayerCard.Primary>
+      </LayerCard>
+    </div>
+  );
+}
+
+function EventRow({ event, now }: { event: Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>; now: number }) {
+  const [icon, text] =
+    event.kind === "pull.merged"
+      ? [<GitMergeIcon size={16} className="text-[var(--color-kumo-badge-purple)]" />, <>merged commit <code className="text-xs">{event.data.head.slice(0, 7)}</code></>]
+      : event.kind === "pull.closed"
+        ? [<GitPullRequestIcon size={16} className="text-kumo-danger" />, "closed this"]
+        : event.kind === "pull.reopened"
+          ? [<GitPullRequestIcon size={16} className="text-kumo-success" />, "reopened this"]
+          : event.kind === "pull.renamed"
+            ? [<TextAaIcon size={16} />, <>changed the title from <s>{event.data.from}</s> to {event.data.to}</>]
+            : [null, null];
+  if (!text) return null;
+  return (
+    <div className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
+      <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">{icon}</span>
+      <span className="flex min-w-0 flex-wrap items-center gap-1">
+        <Avatar name={event.by.actor.name} />
+        <span className="font-semibold text-kumo-default">{actorName(event.by)}</span> {text} {formatAgo(event.at, now)}
+      </span>
+    </div>
+  );
+}
+
+function Composer({ status }: { status: "open" | "closed" | "merged" }) {
+  const fetcher = useFetcher<typeof action>();
+  const [body, setBody] = useState("");
+  const [round, setRound] = useState(0);
+  const busy = fetcher.state !== "idle";
+  useEffect(() => {
+    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) {
+      setBody("");
+      setRound((value) => value + 1);
+    }
+  }, [fetcher.state, fetcher.data]);
+  const toggleLabel = status === "open" ? (body ? "Close with comment" : "Close pull request") : body ? "Reopen with comment" : "Reopen pull request";
+
+  return (
+    <div className="relative flex gap-3">
+      <span className="relative z-1 mt-1 hidden sm:block">
+        <span className="flex size-8 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
+          <PencilSimpleIcon size={16} className="text-kumo-subtle" />
+        </span>
+      </span>
+      <LayerCard className="min-w-0 flex-1 p-4">
+        <fetcher.Form key={round} method="post" className="flex flex-col gap-3">
+          <input type="hidden" name="intent" value="comment" />
+          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={5} description="Markdown is supported." />
+          {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
+          <div className="flex flex-wrap justify-end gap-2">
+            {status !== "merged" && (
+              <Button type="submit" name="toggle" value="1" variant="secondary" icon={<GitPullRequestIcon size={16} />} loading={busy && fetcher.formData?.get("toggle") === "1"}>
+                {toggleLabel}
+              </Button>
+            )}
+            <Button type="submit" variant="primary" disabled={!body.trim()} loading={busy && fetcher.formData?.get("toggle") !== "1"}>
+              Comment
+            </Button>
+          </div>
+        </fetcher.Form>
+      </LayerCard>
+    </div>
+  );
+}
+
+function SidebarSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 border-b border-kumo-hairline pb-4 last:border-b-0">
+      <h2 className="m-0 text-sm font-semibold text-kumo-subtle">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function PullConversation({ loaderData }: Route.ComponentProps) {
+  const { timeline } = loaderData;
+  const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  return (
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="relative flex flex-col gap-4">
+        <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />
+        <Comment author={pull.author.name} verb="opened this" at={pull.createdAt} html={pull.bodyHtml} now={now} />
+        {timeline.map((event) =>
+          event.kind === "pull.opened" ? null : event.kind === "pull.commented" ? (
+            <Comment key={event.id} author={actorName(event.by)} verb="commented" at={event.at} html={event.data.html} now={now} />
+          ) : (
+            <EventRow key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
+          ),
+        )}
+        <Composer status={pull.status} />
+      </div>
+      <aside className="flex flex-col gap-4">
+        <SidebarSection title="Task">
+          {pull.task ? (
+            <Link to={taskLink(pull.repo, pull.task.number)} className="text-sm text-kumo-link">
+              #{pull.task.number} {pull.task.title}
+            </Link>
+          ) : (
+            <span className="text-sm text-kumo-subtle">Not linked to a task</span>
+          )}
+        </SidebarSection>
+        <SidebarSection title="Branches">
+          <span className="font-mono text-sm">
+            {pull.head} → {pull.base}
+          </span>
+        </SidebarSection>
+      </aside>
+    </div>
+  );
+}

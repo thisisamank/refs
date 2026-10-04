@@ -3,7 +3,7 @@ import { Empty } from "@cloudflare/kumo/components/empty";
 import { InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { FileCodeIcon, FileDashedIcon, XIcon } from "@phosphor-icons/react";
-import type { ChangeFile, ChangeSet, Choice, OnlineAgent } from "@refs/backend/contract";
+import type { ChangeFile, ChangeSet } from "@refs/backend/contract";
 import { useState } from "react";
 import { Form } from "react-router";
 
@@ -11,7 +11,7 @@ function fileId(path: string): string {
   return `diff-${path.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 }
 
-function LineComposer({ file, line, side, revision, agents, people, onClose }: { file: ChangeFile; line: number; side: "LEFT" | "RIGHT"; revision: string; agents: readonly OnlineAgent[]; people: readonly Choice[]; onClose: () => void }) {
+function LineComposer({ file, line, side, revision, onClose }: { file: ChangeFile; line: number; side: "LEFT" | "RIGHT"; revision: string; onClose: () => void }) {
   const selected = file.lines.find((candidate) => side === "LEFT" ? candidate.oldLine === line && candidate.kind === "delete" : candidate.newLine === line && candidate.kind !== "delete")!;
   return (
     <tr className="bg-kumo-tint">
@@ -29,34 +29,9 @@ function LineComposer({ file, line, side, revision, agents, people, onClose }: {
               <XIcon />
             </Button>
           </div>
-          <InputArea label="Review comment" name="body" rows={4} required autoFocus description="Markdown and @mentions are supported." />
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap gap-3">
-              <label className="flex min-w-56 flex-col gap-1.5 text-sm font-medium">
-                Mention teammate
-                <select name="person" defaultValue="" className="h-9 rounded-lg border border-kumo-line bg-kumo-control px-3 font-normal text-kumo-default">
-                  <option value="">No teammate</option>
-                  {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-                </select>
-              </label>
-              <label className="flex min-w-64 flex-col gap-1.5 text-sm font-medium">
-                Mention an agent
-                <select name="agent" defaultValue="" className="h-9 rounded-lg border border-kumo-line bg-kumo-control px-3 font-normal text-kumo-default">
-                  <option value="">No agent</option>
-                  {agents.map((agent) => (
-                    <option key={agent.session} value={agent.session}>
-                      {agent.runtime} · {agent.onBehalfOf.name} · {agent.task ? `task #${agent.task.number}` : "idle"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="assign" value="1" /> Assign selected agent this task
-              </label>
-              <Button type="submit" variant="primary">Add review comment</Button>
-            </div>
+          <InputArea label="Review comment" name="body" rows={4} required autoFocus description="Markdown is supported." />
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary">Add review comment</Button>
           </div>
         </Form>
       </td>
@@ -64,7 +39,7 @@ function LineComposer({ file, line, side, revision, agents, people, onClose }: {
   );
 }
 
-function FileDiff({ file, revision, agents, people, commentable }: { file: ChangeFile; revision: string; agents: readonly OnlineAgent[]; people: readonly Choice[]; commentable: boolean }) {
+function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision: string; commentable: boolean }) {
   const [commentLine, setCommentLine] = useState<{ line: number; side: "LEFT" | "RIGHT" } | null>(null);
   return (
     <LayerCard id={fileId(file.path)}>
@@ -101,7 +76,7 @@ function FileDiff({ file, revision, agents, people, commentable }: { file: Chang
                         {line.text || " "}
                       </td>
                     </tr>,
-                    commentLine?.line === number && commentLine.side === side ? <LineComposer key={`${anchor}-composer`} file={file} line={number} side={side} revision={revision} agents={agents} people={people} onClose={() => setCommentLine(null)} /> : null,
+                    commentLine?.line === number && commentLine.side === side ? <LineComposer key={`${anchor}-composer`} file={file} line={number} side={side} revision={revision} onClose={() => setCommentLine(null)} /> : null,
                   ];
                 })}
               </tbody>
@@ -114,7 +89,7 @@ function FileDiff({ file, revision, agents, people, commentable }: { file: Chang
   );
 }
 
-export function DiffView({ changes, agents = [], people = [], commentable = false }: { changes: ChangeSet; agents?: readonly OnlineAgent[]; people?: readonly Choice[]; commentable?: boolean }) {
+export function DiffView({ changes, commentable = false }: { changes: ChangeSet; commentable?: boolean }) {
   if (!changes.files.length) return <Empty icon={<FileCodeIcon size={40} className="text-kumo-subtle" />} title="No file changes" description="These revisions have identical trees." />;
-  return <div className="flex flex-col gap-4">{changes.files.map((file) => <FileDiff key={file.path} file={file} revision={changes.head} agents={agents} people={people} commentable={commentable} />)}</div>;
+  return <div className="flex flex-col gap-4">{changes.files.map((file) => <FileDiff key={file.path} file={file} revision={changes.head} commentable={commentable} />)}</div>;
 }

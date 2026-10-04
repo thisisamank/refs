@@ -3,6 +3,7 @@ import type { Id, Timestamp } from "./common.ts";
 
 export type Visibility = "public" | "private";
 export type TaskStatus = "open" | "closed";
+export type PullStatus = "open" | "closed" | "merged";
 export type LabelColor = "blue" | "green" | "orange" | "purple" | "red" | "teal" | "neutral";
 
 export interface Org {
@@ -23,6 +24,7 @@ export interface RepoSummary {
   readonly visibility: Visibility;
   readonly createdAt: Timestamp;
   readonly openTasks: number;
+  readonly openPulls: number;
   readonly forks: number;
   readonly origin: { readonly kind: "fork"; readonly repo: string | null } | { readonly kind: "import"; readonly url: string } | null;
   readonly cloneUrl: string;
@@ -216,6 +218,34 @@ export interface TaskDetail extends TaskSummary {
   /** Sanitized HTML of `body`, or null when it is empty. */
   readonly bodyHtml: string | null;
   readonly updatedAt: Timestamp;
+}
+
+export interface PullSummary {
+  /** The pull request's number within its repository, as in `/<repo>/pulls/<number>`. Pull requests are numbered apart from tasks. */
+  readonly number: number;
+  readonly repo: string;
+  readonly title: string;
+  readonly status: PullStatus;
+  readonly author: PersonRef;
+  /** Branch names: `head` is merged into `base`. */
+  readonly base: string;
+  readonly head: string;
+  readonly task: { readonly number: number; readonly title: string } | null;
+  readonly comments: number;
+  readonly createdAt: Timestamp;
+  readonly closedAt: Timestamp | null;
+}
+
+export interface PullDetail extends PullSummary {
+  readonly body: string;
+  readonly bodyHtml: string | null;
+  readonly updatedAt: Timestamp;
+}
+
+export interface PullCounts {
+  readonly open: number;
+  /** Closed and merged together, as GitHub counts them. */
+  readonly closed: number;
 }
 
 export interface TaskCounts {

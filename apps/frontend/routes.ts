@@ -27,11 +27,13 @@ export default [
     route("commit/:hash", "routes/repo-commit.tsx"),
     route("tasks", "routes/repo-tasks.tsx"),
     route("pulls", "routes/repo-pulls.tsx"),
-    route("tasks/:number", "routes/task-layout.tsx", [
-      index("routes/task.tsx"),
-      route("commits", "routes/task-commits.tsx"),
-      route("files", "routes/task-files.tsx"),
+    route("compare", "routes/repo-compare.tsx"),
+    route("pulls/:number", "routes/pull-layout.tsx", [
+      index("routes/pull.tsx"),
+      route("commits", "routes/pull-commits.tsx"),
+      route("files", "routes/pull-files.tsx"),
     ]),
+    route("tasks/:number", "routes/task.tsx"),
     route("settings", "routes/repo-settings.tsx"),
     route("fork", "routes/repo-fork.tsx"),
   ]),

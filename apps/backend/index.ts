@@ -16,15 +16,15 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
-import { commitDetail, taskChanges } from "./diff.ts";
-import type { Grant, Person, Role } from "./contract/actor.ts";
+import { ancestors, branchChanges, commitDetail } from "./diff.ts";
+import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
-import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
+import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
 import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
 import { decorateMentions, deliverMentions, mentionStates } from "./mentions.ts";
-import { recordEvent, readStream, repoStream, taskStream } from "./events.ts";
+import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
@@ -32,8 +32,9 @@ import { Policy } from "./policy.ts";
 import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
+import * as pulls from "./pulls.ts";
 import * as tasks from "./tasks.ts";
-import { refProblem, taskBranch } from "@refs/protocol";
+import { refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -187,12 +188,34 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
         .then(async ({ updates }) => {
           if (!updates.length) return;
           await recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run();
+          await detectMerges(env, actor, record!, updates);
           if (actor.kind === "agent") await indexAgentPush(env, actor, record!, updates);
         })
         .catch((error) => console.error("push event failed", error)),
     );
   }
   return response;
+}
+
+/** A push that brings an open pull request's head into its base merges it, however the merge was made. */
+async function detectMerges(env: Env, actor: Actor, record: RepoRecord, updates: readonly { ref: string; from: string | null; to: string | null }[]): Promise<void> {
+  const moved = new Map(updates.flatMap((update) => (update.to && update.ref.startsWith("refs/heads/") ? [[update.ref.slice("refs/heads/".length), { from: update.from, to: update.to }] as const] : [])));
+  if (!moved.size) return;
+  const candidates = (await pulls.openPulls(env.DB, record.id)).filter((pull) => moved.has(pull.base_ref));
+  if (!candidates.length) return;
+  const handle = await env.ARTIFACTS.get(record.artifacts_name);
+  const tips = (await readRefs(handle)).branches;
+  const reachable = new Map<string, Promise<Map<string, number>>>();
+  const at = now();
+  const merged: D1PreparedStatement[] = [];
+  for (const pull of candidates) {
+    const head = tips.get(pull.head_ref);
+    const base = moved.get(pull.base_ref)!;
+    if (!head) continue;
+    if (!reachable.has(base.to)) reachable.set(base.to, ancestors(handle, base.to));
+    if ((await reachable.get(base.to)!).has(head)) merged.push(...pulls.markMerged(env.DB, actor, pull, { base: base.from ?? base.to, head }, at));
+  }
+  if (merged.length) await env.DB.batch(merged);
 }
 
 function openRefs(deps: Deps, policy: Policy, org: string): Refs {
@@ -429,14 +452,45 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       return { asOf: now(), changes: found.data };
     },
 
-    async taskChanges(number) {
-      if (!policy.canOpenTask(record.name, number)) raise("not_found", `No task #${number} in ${record.name}.`);
+    async compare(base, head) {
       const [opened, refs] = await Promise.all([handle(), gitRefs()]);
-      const baseRef = defaultRef(refs);
-      const base = baseRef ? refs.branches.get(baseRef) : null;
-      const head = refs.branches.get(taskBranch(number));
-      if (!base || !head) raise("not_found", head ? "The default branch is unavailable." : `Task #${number} has no pushed changes yet.`);
-      return taskChanges(opened, base, head);
+      const baseTip = refs.branches.get(base);
+      const headTip = refs.branches.get(head);
+      if (!baseTip || !headTip) raise("not_found", `No branch named "${baseTip ? head : base}" in ${record.name}.`);
+      return branchChanges(opened, baseTip, headTip);
+    },
+
+    async pulls(query) {
+      if (!policy.canUseTasks()) raise("sign_in_required", "Sign in to see pull requests.");
+      const found = await pulls.listPulls(db, record.id, query.status);
+      return { items: found.items.filter((row) => policy.canOpenPull(record.name, row.task_number)).map(pulls.toPullSummary), counts: found.counts };
+    },
+
+    async pull(number) {
+      const row = await pulls.findPull(db, record.id, number);
+      if (!row || !policy.canOpenPull(record.name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.name}.`);
+      return openPull(deps, policy, row, handle, gitRefs);
+    },
+
+    async openPull(input) {
+      const person = policy.person ?? raise("sign_in_required", "Sign in to open a pull request.");
+      const title = input.title.trim();
+      const body = input.body.trim();
+      const problem = tasks.titleError(title) ?? tasks.bodyError(body);
+      if (problem) return invalid(problem, tasks.titleError(title) ? "title" : "body");
+      if (input.base === input.head) return invalid("Choose two different branches.", "head");
+      const task = input.task === null ? null : await tasks.findTaskRecord(db, record.id, input.task);
+      if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.name}.`, "task");
+      if (!policy.canOpenPull(record.name, task?.number ?? null)) return invalid("You can only open pull requests for the task you are working on.", "task");
+      const [opened, refs] = await Promise.all([handle(), gitRefs()]);
+      const baseTip = refs.branches.get(input.base);
+      const headTip = refs.branches.get(input.head);
+      if (!baseTip || !headTip) return invalid(`No branch named "${baseTip ? input.head : input.base}".`, baseTip ? "head" : "base");
+      const existing = await db.prepare("SELECT number FROM pulls WHERE repo_id = ? AND base_ref = ? AND head_ref = ? AND status = 'open'").bind(record.id, input.base, input.head).first<number>("number");
+      if (existing) return invalid(`Pull request #${existing} already proposes ${input.head} into ${input.base}.`, "head");
+      if (!(await branchChanges(opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
+      const number = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, taskId: task?.id ?? null, base: input.base, head: input.head });
+      return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, number))!));
     },
 
     async commit(hash) {
@@ -496,6 +550,7 @@ function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSet
       }
       await db.batch([
         db.prepare("DELETE FROM events WHERE stream IN (SELECT 'task:' || id FROM tasks WHERE repo_id = ?)").bind(record.id),
+        db.prepare("DELETE FROM events WHERE stream IN (SELECT 'pull:' || id FROM pulls WHERE repo_id = ?)").bind(record.id),
         db.prepare("DELETE FROM repos WHERE id = ?").bind(record.id),
         recordEvent(db, policy.actor, repoStream(record.id), "repo.deleted", { name: record.name }, now()),
       ]);
@@ -602,6 +657,67 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
 
     async deleteComment(comment) {
       if (!(await tasks.deleteComment(db, record, Number(comment), person.id, policy.canModerateComments()))) raise("not_found", "No such comment, or you can't delete it.");
+      return ok();
+    },
+  };
+}
+
+function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () => Promise<ArtifactsRepo>, gitRefs: () => Promise<GitRefs>): Pull {
+  const db = deps.env.DB;
+  const actor = policy.actor;
+
+  async function liveTips(): Promise<{ base: string; head: string } | null> {
+    const branches = (await gitRefs()).branches;
+    const base = branches.get(row.base_ref);
+    const head = branches.get(row.head_ref);
+    return base && head ? { base, head } : null;
+  }
+
+  async function reopenProblem(): Promise<Outcome | null> {
+    if (row.status === "merged") return invalid("A merged pull request can't be closed or reopened.");
+    const clash = await db.prepare("SELECT number FROM pulls WHERE repo_id = ? AND base_ref = ? AND head_ref = ? AND status = 'open' AND id != ?").bind(row.repo_id, row.base_ref, row.head_ref, row.id).first<number>("number");
+    return clash ? invalid(`Pull request #${clash} is already open for these branches.`) : null;
+  }
+
+  return {
+    detail: pulls.toPullDetail(row),
+
+    timeline: () => readStream(db, pullStream(row.id)),
+
+    async changes() {
+      const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
+      if (!tips) raise("not_found", `The ${row.head_ref} or ${row.base_ref} branch no longer exists.`);
+      return branchChanges(await handle(), tips.base, tips.head);
+    },
+
+    async comment(body, then) {
+      const text = body.trim();
+      if (!text && !then) return invalid("Write a comment first.", "body");
+      const bodyProblem = tasks.bodyError(text, "Comment");
+      if (bodyProblem) return invalid(bodyProblem, "body");
+      if (then && then !== row.status) {
+        const problem = then === "open" || row.status === "merged" ? await reopenProblem() : null;
+        if (problem) return problem;
+      }
+      const change = then && then !== row.status ? { status: then, tips: then === "closed" ? await liveTips() : null } : undefined;
+      if (text) await pulls.commentOnPull(db, actor, row, text, change);
+      else if (change) await pulls.setPullStatus(db, actor, row, change.status, change.tips);
+      return ok();
+    },
+
+    async setStatus(status) {
+      if (status === row.status) return ok();
+      const problem = status === "open" || row.status === "merged" ? await reopenProblem() : null;
+      if (problem) return problem;
+      await pulls.setPullStatus(db, actor, row, status, status === "closed" ? await liveTips() : null);
+      return ok();
+    },
+
+    async rename(title) {
+      const text = title.trim();
+      const titleProblem = tasks.titleError(text);
+      if (titleProblem) return invalid(titleProblem, "title");
+      await pulls.renamePull(db, actor, row, text);
       return ok();
     },
   };

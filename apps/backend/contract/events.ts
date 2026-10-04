@@ -6,7 +6,7 @@ import type { Label, PersonRef, TaskStatus, Visibility } from "./views.ts";
  * The thing an event belongs to. Streams use internal ids, which never change, so a
  * repository rename or task transfer keeps its history. A task's timeline is its stream.
  */
-export type Stream = "org" | `repo:${string}` | `task:${number}`;
+export type Stream = "org" | `repo:${string}` | `task:${number}` | `pull:${number}`;
 
 interface Payloads {
   "task.opened": { readonly title: string };
@@ -19,6 +19,12 @@ interface Payloads {
   "task.transferred": { readonly from: { readonly repo: string; readonly number: number }; readonly to: { readonly repo: string; readonly number: number } };
   "task.labeled": { readonly label: Pick<Label, "name" | "color"> };
   "task.unlabeled": { readonly label: Pick<Label, "name" | "color"> };
+  "pull.opened": { readonly title: string };
+  "pull.commented": { readonly body: string; readonly html: string; readonly editedAt: Timestamp | null };
+  "pull.closed": Record<string, never>;
+  "pull.reopened": Record<string, never>;
+  "pull.merged": { readonly head: string };
+  "pull.renamed": { readonly from: string; readonly to: string };
   "repo.created": { readonly name: string; readonly visibility: Visibility };
   "repo.forked": { readonly name: string; readonly from: string };
   "repo.imported": { readonly name: string; readonly url: string };

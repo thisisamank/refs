@@ -88,6 +88,11 @@ export class Policy {
     return this.signedIn && this.allGrants().every((grant) => grant.tasks === "all" || grant.tasks.some((task) => task.repo.toLowerCase() === repo.toLowerCase() && task.number === number));
   }
 
+  /** Agents limited to some tasks see only the pull requests linked to those tasks. */
+  canOpenPull(repo: string, task: number | null): boolean {
+    return this.signedIn && this.allGrants().every((grant) => grant.tasks === "all" || (task !== null && grant.tasks.some((granted) => granted.repo.toLowerCase() === repo.toLowerCase() && granted.number === task)));
+  }
+
   canManageLabels(): boolean {
     return this.signedIn && this.orgGranted("member");
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCommits, lineDiff, mergeBase, taskChanges } from "../diff.ts";
+import { compareCommits, lineDiff, mergeBase, branchChanges } from "../diff.ts";
 
 function fakeRepo() {
   const commits: Record<string, { treeHash: string; parents: string[] }> = {
@@ -61,8 +61,8 @@ test("compares trees and blobs with file totals", async () => {
   assert.equal(changes.deletions, 1);
 });
 
-test("a task that merged the default branch lists only its own commits", async () => {
-  const changes = await taskChanges(fakeRepo(), "c", "m");
+test("a branch that merged its base lists only its own commits", async () => {
+  const changes = await branchChanges(fakeRepo(), "c", "m");
   assert.equal(changes.base, "c");
   assert.deepEqual(changes.commits.map((commit) => commit.hash).sort(), ["d", "m"]);
   assert.deepEqual(changes.files.map((file) => file.path), ["file.txt"]);

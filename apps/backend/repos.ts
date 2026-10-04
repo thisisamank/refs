@@ -17,6 +17,7 @@ export interface RepoRecord {
   forked_from_url: string | null;
   forked_from_name: string | null;
   open_tasks: number;
+  open_pulls: number;
   forks: number;
 }
 
@@ -24,7 +25,7 @@ const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest", "api", "llms.txt", "mcp", "oauth", "install", "cli"]);
 
 const SELECT_REPO =
-  "SELECT r.*, f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r LEFT JOIN repos f ON f.id = r.forked_from_repo_id";
+  "SELECT r.*, f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM pulls p WHERE p.repo_id = r.id AND p.status = 'open') AS open_pulls, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r LEFT JOIN repos f ON f.id = r.forked_from_repo_id";
 
 export function repoFacts(record: RepoRecord): RepoFacts {
   return { name: record.name, visibility: record.visibility, creatorId: record.creator_id };
@@ -47,6 +48,7 @@ export function toSummary(record: RepoRecord, policy: Policy, origin: string): R
     visibility: record.visibility,
     createdAt: record.created_at,
     openTasks: record.open_tasks,
+    openPulls: record.open_pulls,
     forks: record.forks,
     origin: record.forked_from_url ? { kind: "import", url: record.forked_from_url } : record.forked_from_name ? { kind: "fork", repo: record.forked_from_name } : null,
     cloneUrl: `${origin}/${record.name}.git`,

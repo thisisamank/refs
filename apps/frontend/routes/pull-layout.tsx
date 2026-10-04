@@ -3,36 +3,33 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { ChatCircleIcon, GitDiffIcon, GitCommitIcon, PencilSimpleIcon } from "@phosphor-icons/react";
-import { MAX_TITLE_LENGTH, refsErrorCode, taskLink } from "@refs/backend/contract";
-import { StatusBadge, formatAgo } from "@refs/design-system";
+import { MAX_TITLE_LENGTH, pullLink, refsErrorCode } from "@refs/backend/contract";
+import { formatAgo } from "@refs/design-system";
 import { useEffect, useState } from "react";
-import { Outlet, data, redirect, useFetcher, useLocation, useNavigate } from "react-router";
-import type { Route } from "./+types/task-layout";
+import { Outlet, data, useFetcher, useLocation, useNavigate } from "react-router";
+import type { Route } from "./+types/pull-layout";
+import { PullStatusBadge } from "../components/pull-status";
 import { failed, formText, found, signedIn } from "../lib/session";
 
-export async function loader({ request, params, context }: Route.LoaderArgs) {
-  const refs = signedIn(context);
-  const task = await found(refs.task(params.repo, Number(params.number)));
-  const { detail } = task;
-  if (detail.repo !== params.repo || String(detail.number) !== params.number) {
-    const tab = new URL(request.url).pathname.slice(`/${params.repo}/tasks/${params.number}`.length);
-    throw redirect(`${taskLink(detail.repo, detail.number)}${tab}`);
-  }
-  const repo = await found(refs.repo(detail.repo));
-  const changes = await repo.taskChanges(detail.number).catch((error: unknown) => {
+export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.pull.title} · Pull request #${params.number} · ${params.repo} · refs` : "Pull request · refs" }];
+
+export async function loader({ params, context }: Route.LoaderArgs) {
+  const repo = await found(signedIn(context).repo(params.repo));
+  const pull = await found(repo.pull(Number(params.number)));
+  const changes = await pull.changes().catch((error: unknown) => {
     if (refsErrorCode(error) === "not_found") return null;
     throw error;
   });
-  return { task: detail, changes, now: Math.floor(Date.now() / 1000) };
+  return { pull: pull.detail, changes, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const refs = signedIn(context);
-  const task = await found(refs.task(params.repo, Number(params.number)));
+  const repo = await found(signedIn(context).repo(params.repo));
+  const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
   if (intent !== "title") return data({ intent, error: "Unknown action." }, { status: 400 });
-  const outcome = await task.rename(formText(form, "title"));
+  const outcome = await pull.rename(formText(form, "title"));
   return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
 }
 
@@ -75,13 +72,15 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
 
 type Tab = "conversation" | "commits" | "files";
 
-export default function TaskLayout({ loaderData }: Route.ComponentProps) {
-  const { task, changes, now } = loaderData;
+export default function PullLayout({ loaderData }: Route.ComponentProps) {
+  const { pull, changes, now } = loaderData;
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const base = taskLink(task.repo, task.number);
+  const base = pullLink(pull.repo, pull.number);
   const current: Tab = pathname.endsWith("/commits") ? "commits" : pathname.endsWith("/files") ? "files" : "conversation";
   const hrefs: Record<Tab, string> = { conversation: base, commits: `${base}/commits`, files: `${base}/files` };
+  const commits = changes?.commits.length ?? 0;
+  const branch = (name: string) => <code className="rounded bg-kumo-recessed px-1.5 py-0.5 text-sm text-kumo-link">{name}</code>;
   const tab = (icon: React.ReactNode, label: string, count: number) => (
     <span className="flex items-center gap-2">
       {icon}
@@ -93,17 +92,12 @@ export default function TaskLayout({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <div className="mb-6 flex flex-col gap-3">
-        <TitleEditor title={task.title} number={task.number} />
+        <TitleEditor title={pull.title} number={pull.number} />
         <div className="flex flex-wrap items-center gap-2 text-kumo-subtle">
-          <StatusBadge status={task.status} />
+          <PullStatusBadge status={pull.status} />
           <span>
-            <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, now)}
-            {changes && (
-              <>
-                {" · "}
-                {changes.commits.length} {changes.commits.length === 1 ? "commit" : "commits"} on <code className="rounded bg-kumo-recessed px-1.5 py-0.5 text-sm">tasks/{task.number}</code>
-              </>
-            )}
+            <span className="font-medium text-kumo-default">{pull.author.name}</span> {pull.status === "merged" ? "merged" : pull.status === "open" ? "wants to merge" : "proposed"} {commits} {commits === 1 ? "commit" : "commits"} into {branch(pull.base)} from {branch(pull.head)}
+            {pull.status !== "open" && pull.closedAt ? ` · ${pull.status} ${formatAgo(pull.closedAt, now)}` : ""}
           </span>
         </div>
       </div>
@@ -113,8 +107,8 @@ export default function TaskLayout({ loaderData }: Route.ComponentProps) {
           listClassName="border-b-0 pb-0"
           value={current}
           tabs={[
-            { value: "conversation", label: tab(<ChatCircleIcon size={16} />, "Conversation", task.comments) },
-            { value: "commits", label: tab(<GitCommitIcon size={16} />, "Commits", changes?.commits.length ?? 0) },
+            { value: "conversation", label: tab(<ChatCircleIcon size={16} />, "Conversation", pull.comments) },
+            { value: "commits", label: tab(<GitCommitIcon size={16} />, "Commits", commits) },
             { value: "files", label: tab(<GitDiffIcon size={16} />, "Files changed", changes?.files.length ?? 0) },
           ]}
           onValueChange={(value) => navigate(hrefs[value as Tab])}
