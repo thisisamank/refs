@@ -83,6 +83,7 @@ function LineComposer({ file, selection, revision, review, onClose }: { file: Ch
 function FileDiff({ file, revision, review }: { file: ChangeFile; revision: string; review: ReviewContext | null }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const dragFrom = useRef<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const span = (anchor: number, index: number): Selection => ({ anchor, from: Math.min(anchor, index), to: Math.max(anchor, index) });
   const select = (index: number, extend: boolean) => {
     const anchor = extend && selection ? selection.anchor : index;
@@ -90,7 +91,10 @@ function FileDiff({ file, revision, review }: { file: ChangeFile; revision: stri
     return anchor;
   };
   useEffect(() => {
-    const stop = () => (dragFrom.current = null);
+    const stop = () => {
+      dragFrom.current = null;
+      setDragging(false);
+    };
     window.addEventListener("mouseup", stop);
     return () => window.removeEventListener("mouseup", stop);
   }, []);
@@ -136,6 +140,7 @@ function FileDiff({ file, revision, review }: { file: ChangeFile; revision: stri
                     ? (event: React.MouseEvent) => {
                         event.preventDefault();
                         dragFrom.current = select(index, event.shiftKey);
+                        setDragging(true);
                       }
                     : undefined;
                   const keyboard = review ? (event: React.MouseEvent) => event.detail === 0 && select(index, event.shiftKey) : undefined;
@@ -155,7 +160,7 @@ function FileDiff({ file, revision, review }: { file: ChangeFile; revision: stri
                         {line.text || " "}
                       </td>
                     </tr>,
-                    review && selection?.to === index ? <LineComposer key={`${anchor}-composer`} file={file} selection={selection} revision={revision} review={review} onClose={() => setSelection(null)} /> : null,
+                    review && !dragging && selection?.to === index ? <LineComposer key={`${anchor}-composer`} file={file} selection={selection} revision={revision} review={review} onClose={() => setSelection(null)} /> : null,
                   ];
                 })}
               </tbody>
