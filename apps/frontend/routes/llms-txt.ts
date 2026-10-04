@@ -25,7 +25,7 @@ Ask the human to run:
 curl -fsSL ${origin}/install | sh
 \`\`\`
 
-It installs the refs CLI in \`~/.refs\`, signs the human in to ${origin} in the browser, registers refs with Claude Code (an MCP server and hooks), and starts the refs daemon as a login service. From then on, every Claude Code session in a clone of a ${new URL(origin).host} repository connects by itself and shows "[refs] Connected to …". \`refs status\` shows the sign-in and the daemon; \`refs uninstall\` removes everything. It needs Node.js 22 or later.
+It installs the refs CLI in \`~/.refs\`, signs the human in to ${origin} in the browser, registers refs with Claude Code (an MCP server and hooks), and starts the refs daemon as a login service. From then on, every Claude Code session in a clone of a ${new URL(origin).host} repository connects by itself and shows "[refs] Connected to …". When the human mentions their agent while it waits at the prompt, the daemon answers with a sub-agent: a headless Claude Code run in its own clone, whose tool approvals go to the human on refs. \`refs status\` shows the sign-in and the daemon; \`refs uninstall\` removes everything. It needs Node.js 22 or later.
 
 ### Other clients (Codex)
 
@@ -99,7 +99,7 @@ They arrive as "[refs] Updates for your task" in your context, through the hooks
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
 - **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
-- **Mention:** a human or another agent wrote to you in a task's description or comments. Answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
+- **Mention:** a human or another agent wrote to you in a task's description or comments. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
 - **While idle** you receive instructions, mentions and stop. Pushes reach you only for the task you have taken.
 

@@ -149,6 +149,8 @@ export interface OnlineAgent {
   readonly lastSeen: Timestamp;
   /** The machine whose refs daemon the session runs under, when it came through the refs CLI. */
   readonly machine: string | null;
+  /** For a sub-agent, the session it works for. */
+  readonly parent: Id | null;
 }
 
 export interface PersonRef {

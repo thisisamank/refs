@@ -27,8 +27,11 @@ export type Delivery =
       readonly body: string;
       /** True when the mention also handed the agent the task. */
       readonly assigned: boolean;
+      /** True when a sub-agent on the agent's machine is already handling it. */
+      readonly run: boolean;
       readonly by: { readonly person: string };
     }
+  | { readonly type: "run"; readonly id: string; readonly mention: string | null; readonly ok: boolean; readonly summary: string }
   | { readonly type: "problem"; readonly id: string; readonly commit: string; readonly message: string }
   | { readonly type: "stop"; readonly id: string; readonly reason: string };
 
@@ -70,9 +73,12 @@ export function describeDelivery(delivery: Delivery): string {
     case "instruction":
       return `Instruction from ${delivery.by.person}: ${delivery.body}`;
     case "mention":
+      if (delivery.run) return `${delivery.by.person} mentioned you on task #${delivery.task} "${delivery.title}": "${delivery.body}" A sub-agent on your machine is handling it (mention ${delivery.id}); you'll hear when it finishes.`;
       return delivery.assigned
         ? `${delivery.by.person} assigned you task #${delivery.task} "${delivery.title}" and wrote: "${delivery.body}" You now hold the task. Call refs_take with task ${delivery.task} to get push access, then do the whole task: implement it, commit with decision records, push to tasks/${delivery.task}, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
         : `${delivery.by.person} mentioned you on task #${delivery.task} "${delivery.title}": "${delivery.body}" Answer with refs_reply (mention ${delivery.id}).`;
+    case "run":
+      return `Your sub-agent ${delivery.ok ? "finished" : "stopped without finishing"}${delivery.mention ? ` mention ${delivery.mention}` : ""}: ${delivery.summary || "no summary."}`;
     case "stop":
       return `Your refs session was stopped: ${delivery.reason} Commit your work locally, do not push, and stop.`;
   }

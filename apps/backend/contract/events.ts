@@ -29,7 +29,8 @@ interface Payloads {
   "session.tasked": { readonly session: string; readonly task: number | null };
   "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string; readonly task: number | null };
   "agent.permission_decided": { readonly session: string; readonly request_id: string; readonly behavior: "allow" | "deny" };
-  "agent.mentioned": { readonly session: string; readonly task: number; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean };
+  "agent.mentioned": { readonly session: string; readonly task: number; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean };
+  "agent.run_finished": { readonly session: string; readonly run: string; readonly mention: string | null; readonly ok: boolean; readonly summary: string };
   "session.problem": { readonly commit: string; readonly message: string };
   "session.instructed": { readonly session: string; readonly body: string };
   "session.ended": { readonly session: string; readonly outcome: "finished" | "failed"; readonly reason: string };

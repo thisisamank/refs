@@ -13,27 +13,56 @@ export function mentionedSessions(text: string): string[] {
 }
 
 /**
- * Statements that deliver `text` to every live session it newly mentions on the task's repository,
- * skipping sessions `before` already mentioned. With `assign`, each of them also takes the task.
+ * Delivers `text` to every live session it newly mentions on the task's repository, skipping sessions
+ * `before` already mentioned. With `assign`, each of them also takes the task. When a human mentions
+ * their own agent and that agent's machine is connected, the mention becomes a run: the machine's
+ * refs daemon starts a sub-agent for it at once.
  */
-export async function mentionStatements(db: D1Database, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean } = {}): Promise<D1PreparedStatement[]> {
+export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean } = {}): Promise<void> {
+  const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
   const fresh = mentionedSessions(text).filter((session) => !already.has(session));
-  if (!fresh.length) return [];
+  if (!fresh.length) return;
   const { results } = await db
-    .prepare("SELECT id FROM agent_sessions WHERE id IN (SELECT value FROM json_each(?)) AND repo_id = ? AND ended_at IS NULL AND expires_at > ?")
+    .prepare(
+      `SELECT s.id, s.user_id, s.machine, (s.parent_session IS NULL AND m.connected = 1) AS runnable
+       FROM agent_sessions s LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
+       WHERE s.id IN (SELECT value FROM json_each(?)) AND s.repo_id = ? AND s.ended_at IS NULL AND s.expires_at > ?`,
+    )
     .bind(JSON.stringify(fresh), task.repo_id, now())
-    .all<{ id: string }>();
+    .all<{ id: string; user_id: string; machine: string | null; runnable: number | null }>();
   const at = now();
   const stream = repoStream(task.repo_id);
   const assign = Boolean(options.assign) && task.status === "open";
-  return results.flatMap(({ id }) => [
-    ...(assign
-      ? [db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, id), recordEvent(db, actor, stream, "session.tasked", { session: id, task: task.number }, at)]
-      : []),
-    recordEvent(db, actor, stream, "agent.mentioned", { session: id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign }, at),
-  ]);
+  const owner = actor.kind === "human" ? actor.person.id : null;
+  const statements: D1PreparedStatement[] = [];
+  const runs: { userId: string; machine: string; index: number; session: string }[] = [];
+  for (const session of results) {
+    const run = session.user_id === owner && Boolean(session.runnable) && session.machine !== null;
+    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task.number }, at));
+    if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
+    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run }, at));
+  }
+  if (!statements.length) return;
+  const written = await db.batch(statements);
+  const repo = await db.prepare("SELECT name FROM repos WHERE id = ?").bind(task.repo_id).first<string>("name");
+  await Promise.all(
+    runs.map(async ({ userId, machine, index, session }) => {
+      const mention = written[index].meta.last_row_id;
+      const dispatched = await env.USER_HUB.get(env.USER_HUB.idFromName(userId)).dispatch(machine, {
+        type: "run",
+        parent: session,
+        mention: String(mention),
+        repo: repo!,
+        task: task.number,
+        title: task.title,
+        body: text.slice(0, MAX_MENTION_BODY),
+        assigned: assign,
+      });
+      if (!dispatched) await db.prepare("UPDATE events SET data = json_set(data, '$.run', json('false')) WHERE id = ?").bind(mention).run();
+    }),
+  );
 }
 
 interface AgentName {

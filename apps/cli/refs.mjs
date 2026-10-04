@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -19,6 +19,8 @@ const MACHINE = (process.env.REFS_MACHINE || os.hostname().split(".")[0]).replac
 const LAUNCHD = path.join(os.homedir(), "Library", "LaunchAgents", "dev.refs.daemon.plist");
 const SYSTEMD = path.join(os.homedir(), ".config", "systemd", "user", "refs.service");
 const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
+const RUNS = path.join(HOME, "runs.json");
+const WORK = path.join(HOME, "work");
 
 class CliError extends Error {}
 
@@ -213,6 +215,7 @@ async function daemon() {
         Object.assign(state, { connected: true, since: new Date().toISOString() });
         log(`connected to ${origin} as ${MACHINE}`);
       }
+      if (message.type === "run") queueRun(message, log);
     });
     socket.addEventListener("close", () => {
       clearInterval(ping);
@@ -224,6 +227,108 @@ async function daemon() {
   };
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (fs.rmSync(SOCKET, { force: true }), process.exit(0)));
   await connect();
+}
+
+const runQueues = new Map();
+
+function queueRun(run, log) {
+  const previous = runQueues.get(run.parent) ?? Promise.resolve();
+  const next = previous.then(() => runSubAgent(run, log)).catch((error) => log(`run for mention ${run.mention} failed: ${error.message}`));
+  runQueues.set(run.parent, next);
+}
+
+function readRuns() {
+  try {
+    return JSON.parse(fs.readFileSync(RUNS, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function subAgentPrompt(run) {
+  const job = run.assigned
+    ? `This mention assigned you the task. Call refs_take with task ${run.task}, run the git config command it returns in this directory, and do the whole task: implement it, commit with decision records, and push tasks/${run.task}. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
+    : `Answer with refs_reply (mention ${run.mention}). The repository is checked out in the current directory if you need it.`;
+  return [
+    `Your human mentioned their agent on refs while away from it, and you are answering for that agent. Mention ${run.mention} on task #${run.task} "${run.title}":`,
+    "",
+    run.body,
+    "",
+    job,
+    "Work only in this directory. Nobody is watching the terminal: tool approvals go to your human on refs. Finish with a one-paragraph summary of what you did.",
+  ].join("\n");
+}
+
+/**
+ * Answers a mention with a headless Claude Code run: a sub-agent session linked to the mentioned one,
+ * in its own clone, resuming the same conversation on later mentions, with every tool approval sent
+ * to the portal. The parent session hears how it went at its next turn.
+ */
+async function runSubAgent(run, log) {
+  const runs = readRuns();
+  const known = runs[run.parent];
+  const conversation = known?.conversation ?? randomUUID();
+  const dir = known?.dir ?? path.join(WORK, run.repo, run.parent.slice(0, 8));
+  log(`mention ${run.mention} on ${run.repo}#${run.task}: starting a sub-agent`);
+
+  const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code" }, capabilities: {} } });
+  const connection = init.headers.get("mcp-session-id");
+  const connected = await (
+    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo: run.repo, client_session: conversation, machine: MACHINE, parent: run.parent } } }, connection)
+  ).json();
+  const rules = connected.result?.content?.[0]?.text ?? "";
+  const child = rules.match(/session ([0-9a-f-]{36})/)?.[1];
+  if (connected.result?.isError || !child) throw new CliError(rules || "refs did not start a sub-agent session");
+
+  if (!fs.existsSync(dir)) {
+    const clone = rules.split("\n").find((line) => line.trim().startsWith("git clone"));
+    if (!clone) throw new CliError("refs gave no clone command for the sub-agent");
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    execFileSync("sh", ["-c", `${clone.trim()} ${JSON.stringify(dir)}`], { stdio: "ignore" });
+  }
+  runs[run.parent] = { conversation, dir, child };
+  fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
+
+  const config = path.join(HOME, "runs", `${conversation}.mcp.json`);
+  fs.mkdirSync(path.dirname(config), { recursive: true });
+  fs.writeFileSync(config, JSON.stringify({ mcpServers: { refs: { command: process.execPath, args: [process.argv[1], "mcp"], env: { REFS_CLIENT_SESSION: conversation, REFS_HOME: HOME } } } }));
+  const args = [
+    "-p",
+    subAgentPrompt(run),
+    ...(known ? ["--resume", conversation] : ["--session-id", conversation]),
+    "--mcp-config",
+    config,
+    "--strict-mcp-config",
+    "--permission-prompt-tool",
+    "mcp__refs__refs_approve",
+    "--allowedTools",
+    "mcp__refs",
+    "--append-system-prompt",
+    rules.replace(/Bearer refs_agent_[0-9a-f]+/g, "Bearer <token>"),
+    "--output-format",
+    "json",
+    ...(process.env.REFS_SUBAGENT_MODEL ? ["--model", process.env.REFS_SUBAGENT_MODEL] : []),
+  ];
+  const { code, stdout, stderr } = await new Promise((resolve) => {
+    const child = spawn("claude", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("error", (error) => resolve({ code: -1, stdout, stderr: error.message }));
+    child.on("exit", (code) => resolve({ code, stdout, stderr }));
+  });
+  let result = {};
+  try {
+    result = JSON.parse(stdout);
+  } catch {}
+  const ok = code === 0 && !result.is_error;
+  log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
+  await api("/api/cli/runs/finished", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ session: child, mention: run.mention, ok, summary: String(result.result ?? stderr ?? "").trim().slice(0, 2000) }),
+  });
 }
 
 async function mcpRequest(body, session) {
@@ -250,6 +355,7 @@ async function mcp() {
       return;
     }
     if (message.method === "tools/call" && message.params?.name === "refs_connect") message.params.arguments = { ...message.params.arguments, machine: MACHINE };
+    if (message.method === "tools/call" && process.env.REFS_CLIENT_SESSION) message.params.arguments = { client_session: process.env.REFS_CLIENT_SESSION, ...message.params.arguments };
     try {
       const response = await mcpRequest(message, session);
       session ??= response.headers.get("mcp-session-id");

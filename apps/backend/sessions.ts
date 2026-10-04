@@ -7,7 +7,7 @@ import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
 import { Policy } from "./policy.ts";
 import { findRepoRecord, repoFacts, type RepoRecord } from "./repos.ts";
-import { mentionStatements } from "./mentions.ts";
+import { deliverMentions } from "./mentions.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
 
 /** A session counts as online while it has called the origin within this window. */
@@ -27,12 +27,13 @@ function fail(message: string): never {
 }
 
 interface SessionRow extends AgentSessionRow {
+  parent_session: string | null;
   ended_at: number | null;
   delivered_through: number | null;
   started: number | null;
 }
 
-const SELECT_SESSION = `SELECT s.id, s.runtime, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
+const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
   u.id AS user_id, u.email, u.name, u.role, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
@@ -132,7 +133,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       await db.prepare("UPDATE agent_sessions SET mcp_session = NULL, last_seen_at = 0 WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(userId, mcpSession).run();
     },
 
-    async connect(repoName: unknown, resume?: unknown, machine?: unknown): Promise<string> {
+    async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown): Promise<string> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's name, as in <origin>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name, role FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
@@ -155,7 +156,9 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       }
       if (live(previous)) await endRow(previous, agentActor(previous), "finished", "Moved to another repository.");
 
-      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine) });
+      const parentRow = typeof parent === "string" && parent ? await liveWhere("s.id = ?", parent) : null;
+      if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
+      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
       const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name, role: user.role });
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 
@@ -218,7 +221,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
           .prepare("SELECT json_extract(data, '$.session') AS session, json_extract(data, '$.task') AS task FROM events WHERE id = ? AND stream = ? AND kind = 'agent.mentioned'")
           .bind(Number(mention), repoStream(row.repo_id))
           .first<{ session: string; task: number }>();
-        if (!event || event.session !== row.id) fail(`Mention ${mention} was not addressed to you.`);
+        if (!event || (event.session !== row.id && event.session !== row.parent_session)) fail(`Mention ${mention} was not addressed to you.`);
         number = event.task;
       } else {
         if (row.task_number === null || (task !== undefined && task !== row.task_number)) fail("Reply to a mention with its id, or comment on the task you hold.");
@@ -229,8 +232,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
       const actor = agentActor(row);
       const comment = await addComment(db, actor, record, text);
-      const mentions = await mentionStatements(db, actor, record, text, comment);
-      if (mentions.length) await db.batch(mentions);
+      await deliverMentions(env, actor, record, text, comment);
       return `Posted your comment on task #${record.number}: ${origin}/${repo.name}/tasks/${record.number}`;
     },
 
@@ -242,8 +244,8 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const row = await active();
       const requestId = randomToken(4);
       const lastMention = await db
-        .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') = ? ORDER BY id DESC LIMIT 1")
-        .bind(repoStream(row.repo_id), row.id)
+        .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') IN (?, ?) ORDER BY id DESC LIMIT 1")
+        .bind(repoStream(row.repo_id), row.id, row.parent_session ?? row.id)
         .first<number>("task");
       await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_requested", {
         session: row.id,
@@ -330,6 +332,25 @@ export async function decidePermission(db: D1Database, actor: Actor, repoId: str
   const pending = (await pendingPermissions(db, repoId, viewer ?? "")).find((request) => request.session === session && request.requestId === requestId);
   if (!viewer || !pending?.canDecide) return false;
   await recordEvent(db, actor, repoStream(repoId), "agent.permission_decided", { session, request_id: requestId, behavior }, now()).run();
+  return true;
+}
+
+/**
+ * The daemon reports that a sub-agent run ended. The parent session hears about it at its next turn,
+ * through `agent.run_finished`.
+ */
+export async function recordRunFinished(env: Env, userId: string, input: Record<string, unknown>): Promise<boolean> {
+  const db = env.DB;
+  const child = typeof input.session === "string" ? await db.prepare(`${SELECT_SESSION} WHERE s.id = ? AND s.user_id = ?`).bind(input.session, userId).first<SessionRow>() : null;
+  if (!child?.parent_session) return false;
+  const summary = typeof input.summary === "string" ? input.summary.slice(0, MAX_PREVIEW) : "";
+  await recordEvent(db, agentActor(child), repoStream(child.repo_id), "agent.run_finished", {
+    session: child.parent_session,
+    run: child.id,
+    mention: typeof input.mention === "string" ? input.mention : null,
+    ok: input.ok === true,
+    summary,
+  }, now()).run();
   return true;
 }
 

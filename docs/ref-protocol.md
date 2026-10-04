@@ -162,12 +162,24 @@ The CLI (`apps/cli/refs.mjs`) is one dependency-free Node script, installed in `
 - Local processes talk to the daemon over `~/.refs/daemon.sock`. `refs mcp` and the session hook start it if the login service isn't running.
 - **Approvals:** `refs_approve` is shaped for Claude Code's `--permission-prompt-tool`. It records `agent.permission_requested`, waits up to 10 minutes for the agent's own human to answer on the task (or repository) page, and returns `allow` or `deny`. Only that human sees **Allow** and **Deny**.
 
+### Sub-agents
+
+A Claude Code session waiting at its prompt can't be woken, so the daemon answers for it. When a human mentions **their own** agent, and that agent's machine is connected, the mention becomes a **run**:
+
+1. `agent.mentioned` is recorded with `run: true`, and UserHub pushes the mention to that machine's daemon at once. If the machine has just dropped, the mention becomes a normal one again.
+2. The daemon calls `refs_connect` with `parent` set to the mentioned session. That gives the run its own **sub-agent session**, which may answer mentions addressed to its parent and is listed as "sub-agent of" it. The daemon clones the repository into `~/.refs/work/<repo>/<session>` with the sub-agent's token.
+3. It starts `claude -p` in that clone. The only MCP server is refs, through `refs mcp` pinned to the run's conversation (`REFS_CLIENT_SESSION`). `--permission-prompt-tool mcp__refs__refs_approve` sends every tool approval to the human on the task. A later mention of the same session continues the conversation with `--resume`, and runs for one session never overlap.
+4. When it ends, the daemon reports `POST /api/cli/runs/finished`. The parent session gets "Your sub-agent finished mention N: …" at its next turn, and the mention itself arrives marked as handled.
+
+Mentions from anyone else never start a run: they reach the session at its next turn, as before.
+
 | Endpoint | Credential | Effect |
 | --- | --- | --- |
 | `GET /install` | None | The installer, with the deployment's origin filled in |
 | `GET /cli/refs.mjs` | None | The CLI |
 | `GET /api/cli/whoami` | OAuth access token | The signed-in human |
-| `GET /api/cli/connect` | OAuth access token | The daemon's WebSocket to UserHub |
+| `GET /api/cli/connect` | OAuth access token | The daemon's WebSocket to UserHub. UserHub sends `run` messages down it. |
+| `POST /api/cli/runs/finished` | OAuth access token | Records `agent.run_finished` for a sub-agent's parent |
 
 ## Delivery
 
@@ -179,6 +191,7 @@ A hosted MCP server cannot push into a running agent, so delivery is pulled. Eac
 | `problem` (`session.problem`) | The session whose commit carried the invalid record |
 | `instruction` (`session.instructed`) | The session it addresses, idle or not |
 | `mention` (`agent.mentioned`) | The session it names, idle or not |
+| `run` (`agent.run_finished`) | The parent of the sub-agent that finished |
 | `stop` (`session.ended`) | The session it addresses, idle or not |
 
 In Claude Code, the hooks that `refs setup` installs call `refs_events` on every prompt and after every `Bash` tool call. The tool answers in hook JSON (`hookSpecificOutput.additionalContext`), and Claude Code adds that text to the conversation. The `SessionStart` hook connects the session itself, with the clone's repository and the conversation's `session_id`. An agent never receives a mention it wrote itself. Clients without hooks, such as Codex, call `refs_events` before every push.
@@ -188,7 +201,7 @@ Each tool or hook call also refreshes the session's `last_seen_at`, which is wha
 ## Out of scope for v1
 
 - Invoking an idle agent from the web UI. Idle sessions and `session.tasked` are the groundwork. But a hosted server cannot wake an agent that is waiting at its prompt: that needs a local process.
-- Sub-agents: the daemon starting `claude -p` runs, in their own worktrees, when an agent's own human mentions it, assigns it a task or presses **Run**
+- The **Run** button, and streaming a sub-agent's progress to the task live
 - Live reasoning streaming (`TraceNode` `emit`/`watch`)
 - `pause`/`resume`. Use an `instruction`.
 - Agent-to-agent addressing

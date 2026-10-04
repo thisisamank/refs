@@ -15,7 +15,7 @@ export interface Recipient {
   branchRef: string | null;
 }
 
-export const DELIVERABLE_KINDS = ["repo.pushed", "session.problem", "session.instructed", "agent.mentioned", "session.ended"] as const;
+export const DELIVERABLE_KINDS = ["repo.pushed", "session.problem", "session.instructed", "agent.mentioned", "agent.run_finished", "session.ended"] as const;
 
 /**
  * The frames one session receives for one event on its repository's stream: pushes to its current
@@ -38,8 +38,12 @@ export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
     return session === to.session ? [{ type: "instruction", id, body, by: { person: row.actor ?? "unknown" } }] : [];
   }
   if (row.kind === "agent.mentioned") {
-    const { session, task, title, body, assigned } = JSON.parse(row.data) as { session: string; task: number; title: string; body: string; assigned: boolean };
-    return session === to.session ? [{ type: "mention", id, task, title, body, assigned, by: { person: row.actor ?? "unknown" } }] : [];
+    const { session, task, title, body, assigned, run } = JSON.parse(row.data) as { session: string; task: number; title: string; body: string; assigned: boolean; run?: boolean };
+    return session === to.session ? [{ type: "mention", id, task, title, body, assigned, run: run === true, by: { person: row.actor ?? "unknown" } }] : [];
+  }
+  if (row.kind === "agent.run_finished") {
+    const { session, mention, ok, summary } = JSON.parse(row.data) as { session: string; mention: string | null; ok: boolean; summary: string };
+    return session === to.session ? [{ type: "run", id, mention, ok, summary }] : [];
   }
   if (row.kind === "session.ended") {
     const { session, reason } = JSON.parse(row.data) as { session: string; reason: string };

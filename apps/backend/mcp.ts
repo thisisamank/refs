@@ -29,7 +29,7 @@ const TOOLS: readonly Tool[] = [
       },
       required: ["repo"],
     },
-    run: (sessions, args) => sessions.connect(args.repo, args.resume, args.machine),
+    run: (sessions, args) => sessions.connect(args.repo, args.resume, args.machine, args.parent),
   },
   {
     name: "refs_take",

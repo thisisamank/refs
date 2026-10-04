@@ -5,6 +5,18 @@ interface Machine {
   name: string;
 }
 
+/** A mention the daemon answers with a sub-agent run. */
+export interface RunMessage {
+  readonly type: "run";
+  readonly parent: string;
+  readonly mention: string;
+  readonly repo: string;
+  readonly task: number;
+  readonly title: string;
+  readonly body: string;
+  readonly assigned: boolean;
+}
+
 type DaemonMessage = { type: "hello"; machine: string; runtimes: string[]; version: string } | { type: "ping" };
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
@@ -21,6 +33,14 @@ export class UserHub extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ userId, name: "" } satisfies Machine);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Hands a run to the named machine's daemon. False when that machine isn't connected. */
+  async dispatch(machine: string, run: RunMessage): Promise<boolean> {
+    const socket = this.ctx.getWebSockets().find((ws) => (ws.deserializeAttachment() as Machine).name === machine);
+    if (!socket) return false;
+    socket.send(JSON.stringify(run));
+    return true;
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {

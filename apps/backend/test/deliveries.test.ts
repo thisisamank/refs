@@ -42,6 +42,12 @@ test("delivers instructions and stop only to the session they address, idle or n
 
 test("delivers mentions to the session they name", () => {
   const mentioned: DeliverableRow = { id: 14, kind: "agent.mentioned", data: JSON.stringify({ session: "s1", task: 7, title: "Fix login", comment: 99, body: "@agent/s1 look", assigned: true }), session_id: null, actor: "Aman" };
-  assert.deepEqual(framesFor(mentioned, idle), [{ type: "mention", id: "14", task: 7, title: "Fix login", body: "@agent/s1 look", assigned: true, by: { person: "Aman" } }]);
+  assert.deepEqual(framesFor(mentioned, idle), [{ type: "mention", id: "14", task: 7, title: "Fix login", body: "@agent/s1 look", assigned: true, run: false, by: { person: "Aman" } }]);
   assert.deepEqual(framesFor(mentioned, { ...me, session: "s2" }), []);
+});
+
+test("tells the parent session when its sub-agent finishes", () => {
+  const finished: DeliverableRow = { id: 15, kind: "agent.run_finished", data: JSON.stringify({ session: "s1", run: "s9", mention: "14", ok: true, summary: "Answered." }), session_id: "s9", actor: "claude-code" };
+  assert.deepEqual(framesFor(finished, idle), [{ type: "run", id: "15", mention: "14", ok: true, summary: "Answered." }]);
+  assert.deepEqual(framesFor(finished, { ...me, session: "s2" }), []);
 });
