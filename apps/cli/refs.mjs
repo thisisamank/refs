@@ -280,12 +280,14 @@ async function runSubAgent(run, log) {
   const child = rules.match(/session ([0-9a-f-]{36})/)?.[1];
   if (connected.result?.isError || !child) throw new CliError(rules || "refs did not start a sub-agent session");
 
+  const clone = rules.match(/git clone -c "(http\.\S+\.extraHeader)=([^"]+)" (\S+)/);
+  if (!clone) throw new CliError("refs gave no clone command for the sub-agent");
+  const [, header, credential, remote] = clone;
   if (!fs.existsSync(dir)) {
-    const clone = rules.split("\n").find((line) => line.trim().startsWith("git clone"));
-    if (!clone) throw new CliError("refs gave no clone command for the sub-agent");
     fs.mkdirSync(path.dirname(dir), { recursive: true });
-    execFileSync("sh", ["-c", `${clone.trim()} ${JSON.stringify(dir)}`], { stdio: "ignore" });
+    execFileSync("git", ["-c", `${header}=${credential}`, "clone", "-q", remote, dir], { stdio: "ignore" });
   }
+  execFileSync("git", ["-C", dir, "config", "--replace-all", header, credential], { stdio: "ignore" });
   runs[run.parent] = { conversation, dir, child, started: known?.started === true };
   fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
 
