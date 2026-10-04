@@ -3,7 +3,8 @@ import type { ChangeFile, ChangeSet, CommitDetail, DiffLine } from "./contract/v
 export const MAX_CHANGED_FILES = 200;
 export const MAX_BLOB_BYTES = 512 * 1024;
 export const MAX_DIFF_LINES = 4_000;
-const MAX_LCS_CELLS = 300_000;
+const MAX_TRACE_CELLS = 4_000_000;
+const CONTEXT_LINES = 3;
 const MAX_ANCESTORS = 1_000;
 const MAX_TREE_DEPTH = 64;
 const MAX_TREE_ENTRIES = 10_000;
@@ -27,49 +28,122 @@ function splitLines(text: string): string[] {
   return text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
 }
 
-function numbered(kind: DiffLine["kind"], text: string, oldLine: number | null, newLine: number | null): DiffLine {
-  return { kind, text, oldLine, newLine };
+type Edit = { kind: DiffLine["kind"]; oldIndex: number; newIndex: number };
+
+/** Myers' O((N+M)D) diff over the lines between the common prefix and suffix, or null when the edit script is too long to trace. */
+function editScript(oldLines: readonly string[], newLines: readonly string[]): Edit[] | null {
+  let start = 0;
+  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++;
+  let oldEnd = oldLines.length;
+  let newEnd = newLines.length;
+  while (oldEnd > start && newEnd > start && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  const n = oldEnd - start;
+  const m = newEnd - start;
+  const max = n + m;
+  const offset = max + 1;
+  const maxEdits = Math.min(max, Math.floor(MAX_TRACE_CELLS / (2 * max + 3)));
+  const v = new Int32Array(2 * max + 3);
+  const trace: Int32Array[] = [];
+  let found = max === 0;
+  for (let d = 0; d <= maxEdits && !found; d++) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1]) ? v[offset + k + 1] : v[offset + k - 1] + 1;
+      let y = x - k;
+      while (x < n && y < m && oldLines[start + x] === newLines[start + y]) {
+        x++;
+        y++;
+      }
+      v[offset + k] = x;
+      if (x >= n && y >= m) {
+        found = true;
+        break;
+      }
+    }
+  }
+  if (!found) return null;
+
+  const middle: Edit[] = [];
+  let x = n;
+  let y = m;
+  for (let d = trace.length - 1; d >= 0; d--) {
+    const previous = trace[d];
+    const k = x - y;
+    const fromK = k === -d || (k !== d && previous[offset + k - 1] < previous[offset + k + 1]) ? k + 1 : k - 1;
+    const fromX = previous[offset + fromK];
+    const fromY = fromX - fromK;
+    while (x > fromX && y > fromY) middle.push({ kind: "context", oldIndex: start + --x, newIndex: start + --y });
+    if (d > 0) {
+      if (x === fromX) middle.push({ kind: "add", oldIndex: -1, newIndex: start + --y });
+      else middle.push({ kind: "delete", oldIndex: start + --x, newIndex: -1 });
+    }
+    x = fromX;
+    y = fromY;
+  }
+  while (x > 0 && y > 0) middle.push({ kind: "context", oldIndex: start + --x, newIndex: start + --y });
+  middle.reverse();
+
+  const edits: Edit[] = [];
+  for (let index = 0; index < start; index++) edits.push({ kind: "context", oldIndex: index, newIndex: index });
+  for (let index = 0; index < middle.length; ) {
+    if (middle[index].kind === "context") {
+      edits.push(middle[index++]);
+      continue;
+    }
+    const run: Edit[] = [];
+    while (index < middle.length && middle[index].kind !== "context") run.push(middle[index++]);
+    edits.push(...run.filter((edit) => edit.kind === "delete"), ...run.filter((edit) => edit.kind === "add"));
+  }
+  for (let index = 0; index < oldLines.length - oldEnd; index++) edits.push({ kind: "context", oldIndex: oldEnd + index, newIndex: newEnd + index });
+  return edits;
+}
+
+/** Keeps each change with CONTEXT_LINES of unchanged lines around it, under an `@@ -old,count +new,count @@` header per hunk. */
+function hunks(oldLines: readonly string[], newLines: readonly string[], edits: readonly Edit[]): DiffLine[] {
+  const keep = new Uint8Array(edits.length);
+  edits.forEach((edit, index) => {
+    if (edit.kind === "context") return;
+    for (let near = Math.max(0, index - CONTEXT_LINES); near <= Math.min(edits.length - 1, index + CONTEXT_LINES); near++) keep[near] = 1;
+  });
+  const lines: DiffLine[] = [];
+  for (let index = 0; index < edits.length; ) {
+    if (!keep[index]) {
+      index++;
+      continue;
+    }
+    let end = index;
+    while (end < edits.length && keep[end]) end++;
+    const hunk = edits.slice(index, end);
+    const firstOld = hunk.find((edit) => edit.oldIndex >= 0)?.oldIndex ?? (edits.slice(0, index).findLast((edit) => edit.oldIndex >= 0)?.oldIndex ?? -1) + 1;
+    const firstNew = hunk.find((edit) => edit.newIndex >= 0)?.newIndex ?? (edits.slice(0, index).findLast((edit) => edit.newIndex >= 0)?.newIndex ?? -1) + 1;
+    const oldCount = hunk.filter((edit) => edit.kind !== "add").length;
+    const newCount = hunk.filter((edit) => edit.kind !== "delete").length;
+    lines.push({ kind: "hunk", text: `@@ -${oldCount ? firstOld + 1 : firstOld},${oldCount} +${newCount ? firstNew + 1 : firstNew},${newCount} @@`, oldLine: null, newLine: null });
+    for (const edit of hunk) {
+      lines.push({
+        kind: edit.kind,
+        text: edit.kind === "add" ? newLines[edit.newIndex] : oldLines[edit.oldIndex],
+        oldLine: edit.kind === "add" ? null : edit.oldIndex + 1,
+        newLine: edit.kind === "delete" ? null : edit.newIndex + 1,
+      });
+    }
+    index = end;
+  }
+  return lines;
 }
 
 export function lineDiff(before: string, after: string): { lines: DiffLine[]; additions: number; deletions: number; truncated: boolean } {
   const oldLines = before ? splitLines(before) : [];
   const newLines = after ? splitLines(after) : [];
-  if (oldLines.length + newLines.length > MAX_DIFF_LINES || oldLines.length * newLines.length > MAX_LCS_CELLS) {
-    const deletions = oldLines.map((text, index) => numbered("delete", text, index + 1, null));
-    const additions = newLines.map((text, index) => numbered("add", text, null, index + 1));
-    return { lines: [...deletions, ...additions].slice(0, MAX_DIFF_LINES), additions: newLines.length, deletions: oldLines.length, truncated: true };
-  }
-
-  const width = newLines.length + 1;
-  const table = new Uint32Array((oldLines.length + 1) * width);
-  for (let oldIndex = oldLines.length - 1; oldIndex >= 0; oldIndex--) {
-    for (let newIndex = newLines.length - 1; newIndex >= 0; newIndex--) {
-      const at = oldIndex * width + newIndex;
-      table[at] = oldLines[oldIndex] === newLines[newIndex] ? table[(oldIndex + 1) * width + newIndex + 1] + 1 : Math.max(table[(oldIndex + 1) * width + newIndex], table[oldIndex * width + newIndex + 1]);
-    }
-  }
-
-  const lines: DiffLine[] = [];
-  let oldIndex = 0;
-  let newIndex = 0;
-  let additions = 0;
-  let deletions = 0;
-  while (oldIndex < oldLines.length || newIndex < newLines.length) {
-    if (oldIndex < oldLines.length && newIndex < newLines.length && oldLines[oldIndex] === newLines[newIndex]) {
-      lines.push(numbered("context", oldLines[oldIndex], oldIndex + 1, newIndex + 1));
-      oldIndex++;
-      newIndex++;
-    } else if (newIndex < newLines.length && (oldIndex === oldLines.length || table[oldIndex * width + newIndex + 1] >= table[(oldIndex + 1) * width + newIndex])) {
-      lines.push(numbered("add", newLines[newIndex], null, newIndex + 1));
-      additions++;
-      newIndex++;
-    } else {
-      lines.push(numbered("delete", oldLines[oldIndex], oldIndex + 1, null));
-      deletions++;
-      oldIndex++;
-    }
-  }
-  return { lines, additions, deletions, truncated: false };
+  const edits = editScript(oldLines, newLines);
+  if (!edits) return { lines: [], additions: newLines.length, deletions: oldLines.length, truncated: true };
+  const lines = hunks(oldLines, newLines, edits);
+  const additions = edits.filter((edit) => edit.kind === "add").length;
+  const deletions = edits.filter((edit) => edit.kind === "delete").length;
+  return { lines: lines.slice(0, MAX_DIFF_LINES), additions, deletions, truncated: lines.length > MAX_DIFF_LINES };
 }
 
 async function textBlob(handle: ArtifactsRepo, hash: string | null): Promise<{ kind: "text"; text: string } | { kind: "binary" | "too_large" | "missing" }> {

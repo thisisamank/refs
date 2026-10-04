@@ -52,8 +52,9 @@ export interface CommitSummary {
   readonly pushedBy?: Attribution;
 }
 
+/** A `hunk` line is the `@@ -old,count +new,count @@` header that starts each run of changes; it has no line numbers. */
 export interface DiffLine {
-  readonly kind: "context" | "add" | "delete";
+  readonly kind: "context" | "add" | "delete" | "hunk";
   readonly text: string;
   readonly oldLine: number | null;
   readonly newLine: number | null;

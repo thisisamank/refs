@@ -60,7 +60,15 @@ function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision:
           <div className="overflow-x-auto">
             <table className="diff-view w-full border-collapse font-mono text-xs">
               <tbody>
-                {file.lines.map((line) => {
+                {file.lines.map((line, index) => {
+                  if (line.kind === "hunk") {
+                    return (
+                      <tr key={`hunk-${index}`} className="bg-kumo-recessed text-kumo-subtle">
+                        <td colSpan={3} className="select-none border-r border-kumo-hairline px-2 py-1" />
+                        <td className="whitespace-pre px-2 py-1">{line.text}</td>
+                      </tr>
+                    );
+                  }
                   const number = line.newLine ?? line.oldLine!;
                   const side = line.kind === "delete" ? "LEFT" : "RIGHT";
                   const anchor = `${fileId(file.path)}-${side === "LEFT" ? "L" : "R"}${number}`;
@@ -83,7 +91,7 @@ function FileDiff({ file, revision, commentable }: { file: ChangeFile; revision:
             </table>
           </div>
         )}
-        {file.truncated && <p className="m-0 border-t border-kumo-hairline px-4 py-3 text-sm text-kumo-warning">This diff was truncated to stay within review limits.</p>}
+        {file.truncated && <p className="m-0 border-t border-kumo-hairline px-4 py-3 text-sm text-kumo-warning">{file.lines.length ? "This diff was cut short to stay within review limits." : "This diff is too large to display."}</p>}
       </LayerCard.Primary>
     </LayerCard>
   );
