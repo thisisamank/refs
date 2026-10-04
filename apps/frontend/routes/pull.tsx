@@ -13,6 +13,7 @@ import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
+import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
@@ -28,14 +29,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
-  if (intent === "thread-reply" || intent === "thread-resolve" || intent === "thread-reopen") {
-    const thread = Number(formText(form, "thread"));
-    const outcome =
-      intent === "thread-reply"
-        ? await pull.replyToThread(thread, formText(form, "body"), formText(form, "assign") === "1")
-        : intent === "thread-resolve"
-          ? await pull.resolveThread(thread)
-          : await pull.reopenThread(thread);
+  if (THREAD_INTENTS.has(intent)) {
+    const outcome = await threadAction(pull, intent, form);
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
   }
   if (intent === "permission") {

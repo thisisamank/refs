@@ -781,6 +781,13 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
 
     async threads() {
       const [records, events] = await Promise.all([pulls.listThreads(db, row.id), readStream(db, pullStream(row.id))]);
+      const changes = records.length ? await pull.changes().catch(() => null) : null;
+      const outdated = (thread: pulls.ThreadRecord) => {
+        if (!changes || thread.revision === changes.head) return false;
+        const file = changes.files.find((candidate) => candidate.path === thread.path);
+        const rows = file?.kind === "text" ? rowsInRange(file.before ?? "", file.after ?? "", pulls.threadRange(thread)) : null;
+        return rows?.map((line) => line.text).join("\n") !== thread.code;
+      };
       const threadOf = (event: (typeof events)[number]) => (event.data as { thread?: number }).thread;
       return records.map((thread) => {
         const mine = events.filter((event) => threadOf(event) === thread.id);
@@ -796,6 +803,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
           addressed: thread.status === "addressed" && addressed ? { commit: thread.addressed_commit!, by: addressed.by, at: addressed.at } : null,
           resolved: thread.status === "resolved" && resolved ? { by: resolved.by, at: resolved.at } : null,
           comments: mine.filter((event) => event.kind === "pull.commented").map((event) => event.id),
+          outdated: outdated(thread),
         };
       });
     },

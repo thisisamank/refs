@@ -75,6 +75,7 @@ export function ReviewThreadCard({
           {thread.path}:{rangeLabel(thread.range)}
         </Link>
         <span className="flex items-center gap-2">
+          {thread.outdated && <Badge variant="outline">Outdated</Badge>}
           <StatusBadge thread={thread} now={now} />
           {thread.status === "resolved" && (
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>

@@ -2,7 +2,7 @@ import { Empty } from "@cloudflare/kumo/components/empty";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { FileCodeIcon, FileDashedIcon } from "@phosphor-icons/react";
-import type { ChangeFile, ChangeSet, Choice, OnlineAgent } from "@refs/backend/contract";
+import type { ChangeFile, ChangeSet, Choice, OnlineAgent, ReviewThread } from "@refs/backend/contract";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ReviewContext {
@@ -10,6 +10,9 @@ export interface ReviewContext {
   readonly people: readonly Choice[];
   /** The linked task agents work through; agent mentions need one. */
   readonly task: number | null;
+  /** Threads to show beside their lines; outdated ones belong in the conversation only. */
+  readonly threads?: readonly ReviewThread[];
+  readonly renderThread?: (thread: ReviewThread) => React.ReactNode;
 }
 
 export type DiffStyle = "split" | "unified";

@@ -271,6 +271,8 @@ export interface ReviewThread {
   readonly resolved: { readonly by: Attribution; readonly at: Timestamp } | null;
   /** Ids of the thread's comments in the pull request's timeline, oldest first. */
   readonly comments: readonly Id[];
+  /** Pushes since the thread started changed its lines, or took its file out of the diff. */
+  readonly outdated: boolean;
 }
 
 export interface PullCounts {

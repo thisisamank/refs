@@ -5,8 +5,8 @@ import { getFiletypeFromFileName, parseDiffFromFile, type DiffLineAnnotation, ty
 import { FileDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { UserIcon, XIcon } from "@phosphor-icons/react";
-import type { ChangeFile } from "@refs/backend/contract";
-import { useMemo, useState } from "react";
+import type { ChangeFile, ReviewThread } from "@refs/backend/contract";
+import { useEffect, useMemo, useState } from "react";
 import { Form } from "react-router";
 import type { DiffStyle, ReviewContext } from "./diff-view";
 import { MentionTools } from "./mentions";
@@ -22,6 +22,7 @@ export function DiffPool({ paths, children }: { paths: readonly string[]; childr
 }
 
 type Range = { start: number; side: SelectionSide; end: number; endSide: SelectionSide };
+type Note = { kind: "composer"; range: Range } | { kind: "thread"; thread: ReviewThread };
 
 function normalize(range: SelectedLineRange): Range {
   const side = range.side ?? "additions";
@@ -95,15 +96,29 @@ export default function PierreFile({ file, revision, diffStyle, review }: { file
     setSelected(range);
     setComposing(range && review ? normalize(range) : null);
   };
-  const annotations: DiffLineAnnotation<Range>[] = composing ? [{ side: composing.endSide, lineNumber: composing.end, metadata: composing }] : [];
+  const threads = useMemo(() => (review?.threads ?? []).filter((thread) => thread.path === file.path && !thread.outdated), [review?.threads, file.path]);
+  const threadCount = review?.threads?.length ?? 0;
+  useEffect(() => {
+    setSelected(null);
+    setComposing(null);
+  }, [threadCount]);
+  const annotations: DiffLineAnnotation<Note>[] = [
+    ...threads.map((thread) => ({ side: thread.range.endSide, lineNumber: thread.range.end, metadata: { kind: "thread" as const, thread } })),
+    ...(composing ? [{ side: composing.endSide, lineNumber: composing.end, metadata: { kind: "composer" as const, range: composing } }] : []),
+  ];
 
   return (
-    <FileDiff<Range>
+    <FileDiff<Note>
       fileDiff={fileDiff}
       selectedLines={selected}
       lineAnnotations={annotations}
-      renderAnnotation={(annotation) =>
-        review && <LineComposer file={file} range={annotation.metadata} revision={revision} review={review} onClose={() => open(null)} />
+      renderAnnotation={({ metadata }) =>
+        review &&
+        (metadata.kind === "thread" ? (
+          <div className="border-y border-kumo-line p-3 font-sans">{review.renderThread?.(metadata.thread)}</div>
+        ) : (
+          <LineComposer file={file} range={metadata.range} revision={revision} review={review} onClose={() => open(null)} />
+        ))
       }
       options={{
         diffStyle,
