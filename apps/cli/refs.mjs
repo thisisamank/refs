@@ -286,7 +286,7 @@ async function runSubAgent(run, log) {
     fs.mkdirSync(path.dirname(dir), { recursive: true });
     execFileSync("sh", ["-c", `${clone.trim()} ${JSON.stringify(dir)}`], { stdio: "ignore" });
   }
-  runs[run.parent] = { conversation, dir, child };
+  runs[run.parent] = { conversation, dir, child, started: known?.started === true };
   fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
 
   const config = path.join(HOME, "runs", `${conversation}.mcp.json`);
@@ -295,7 +295,7 @@ async function runSubAgent(run, log) {
   const args = [
     "-p",
     subAgentPrompt(run),
-    ...(known ? ["--resume", conversation] : ["--session-id", conversation]),
+    ...(known?.started ? ["--resume", conversation] : ["--session-id", conversation]),
     "--mcp-config",
     config,
     "--strict-mcp-config",
@@ -323,6 +323,10 @@ async function runSubAgent(run, log) {
     result = JSON.parse(stdout);
   } catch {}
   const ok = code === 0 && !result.is_error;
+  if (result.session_id && !runs[run.parent].started) {
+    runs[run.parent].started = true;
+    fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
+  }
   log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
   const summary = String(result.result ?? stderr ?? "").trim().slice(0, 2000);
   if (!ok) {
