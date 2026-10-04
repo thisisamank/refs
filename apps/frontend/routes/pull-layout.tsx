@@ -20,7 +20,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     if (refsErrorCode(error) === "not_found") return null;
     throw error;
   });
-  return { pull: pull.detail, changes, now: Math.floor(Date.now() / 1000) };
+  const summary = changes && { ...changes, files: changes.files.map((file) => ({ ...file, before: null, after: null })) };
+  return { pull: pull.detail, changes: summary, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {

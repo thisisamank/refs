@@ -4,7 +4,7 @@ import { Empty } from "@cloudflare/kumo/components/empty";
 import { InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { CheckCircleIcon, GitDiffIcon, XCircleIcon } from "@phosphor-icons/react";
-import { pullLink } from "@refs/backend/contract";
+import { pullLink, refsErrorCode } from "@refs/backend/contract";
 import { redirect, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-files";
 import type { loader as pullLoader } from "./pull-layout";
@@ -16,8 +16,12 @@ export const meta: Route.MetaFunction = ({ params }) => [{ title: `Files changed
 export async function loader({ params, context }: Route.LoaderArgs) {
   const refs = signedIn(context);
   const repo = await found(refs.repo(params.repo));
-  const [agents, choices] = await Promise.all([repo.agents(), refs.taskChoices()]);
-  return { human: refs.viewer.agent === null, agents, people: choices.people };
+  const pull = await found(repo.pull(Number(params.number)));
+  const [agents, choices, changes] = await Promise.all([repo.agents(), refs.taskChoices(), pull.changes().catch((error: unknown) => {
+      if (refsErrorCode(error) === "not_found") return null;
+      throw error;
+    })]);
+  return { human: refs.viewer.agent === null, agents, people: choices.people, changes };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -49,8 +53,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 export default function PullFiles({ loaderData, actionData }: Route.ComponentProps) {
-  const { human, agents, people } = loaderData;
-  const { pull, changes } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  const { human, agents, people, changes } = loaderData;
+  const { pull } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
   if (!changes) return <Empty icon={<GitDiffIcon size={40} className="text-kumo-subtle" />} title="Changes unavailable" description={`The ${pull.head} or ${pull.base} branch no longer exists.`} />;
   return (
     <div className="flex flex-col gap-6">

@@ -21,7 +21,7 @@ import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
-import type { Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
+import type { ChangeSet, Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
@@ -43,6 +43,20 @@ interface Deps {
   env: Env;
   ctx: ExecutionContext;
   origin: string;
+}
+
+/**
+ * A change set depends only on its two commits, so it is cached by them in the colo's cache. Callers check
+ * access before asking; the key is never reachable from outside the Worker.
+ */
+async function cachedChanges(deps: Deps, repoId: string, handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<ChangeSet> {
+  const key = new Request(`${deps.origin}/__refs-cache/changes/v1/${repoId}/${baseTip}/${headTip}`);
+  const cache = await caches.open("refs-changes").catch(() => null);
+  const hit = await cache?.match(key).catch(() => undefined);
+  if (hit) return hit.json();
+  const changes = await branchChanges(handle, baseTip, headTip);
+  if (cache) deps.ctx.waitUntil(cache.put(key, new Response(JSON.stringify(changes), { headers: { "content-type": "application/json", "cache-control": "max-age=2592000" } })).catch(() => undefined));
+  return changes;
 }
 
 function session(token: string): Session {
@@ -457,7 +471,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       const baseTip = refs.branches.get(base);
       const headTip = refs.branches.get(head);
       if (!baseTip || !headTip) raise("not_found", `No branch named "${baseTip ? head : base}" in ${record.name}.`);
-      return branchChanges(opened, baseTip, headTip);
+      return cachedChanges(deps, record.id, opened, baseTip, headTip);
     },
 
     async pulls(query) {
@@ -488,7 +502,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       if (!baseTip || !headTip) return invalid(`No branch named "${baseTip ? input.head : input.base}".`, baseTip ? "head" : "base");
       const existing = await db.prepare("SELECT number FROM pulls WHERE repo_id = ? AND base_ref = ? AND head_ref = ? AND status = 'open'").bind(record.id, input.base, input.head).first<number>("number");
       if (existing) return invalid(`Pull request #${existing} already proposes ${input.head} into ${input.base}.`, "head");
-      if (!(await branchChanges(opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
+      if (!(await cachedChanges(deps, record.id, opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
       const number = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, taskId: task?.id ?? null, base: input.base, head: input.head });
       return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, number))!));
     },
@@ -704,7 +718,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, handle: () 
     async changes() {
       const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
       if (!tips) raise("not_found", `The ${row.head_ref} or ${row.base_ref} branch no longer exists.`);
-      return branchChanges(await handle(), tips.base, tips.head);
+      return cachedChanges(deps, row.repo_id, await handle(), tips.base, tips.head);
     },
 
     async comment(body, then, assign) {

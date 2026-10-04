@@ -27,7 +27,7 @@ function fakeRepo() {
   return {
     readCommit: async (hash: string) => {
       const commit = commits[hash];
-      return commit ? { hash, ...commit, message: `commit ${hash}`, author: { name: "A", email: "a@example.com" }, committer: { name: "A", email: "a@example.com" }, authoredAt: 1, committedAt: 1 } : null;
+      return commit ? { hash, ...commit, message: `commit ${hash}`, author: { name: "A", email: "a@example.com" }, committer: { name: "A", email: "a@example.com" }, authoredAt: 1, committedAt: "abcdm".indexOf(hash) + 1 } : null;
     },
     readTree: async (hash: string) => trees[hash] ?? null,
     readBlob: async (hash: string) => (hash in blobs ? new Blob([blobs[hash]]) : null),

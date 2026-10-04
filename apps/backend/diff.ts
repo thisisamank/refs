@@ -1,4 +1,4 @@
-import type { ChangeFile, ChangeSet, CommitDetail, DiffLine } from "./contract/views.ts";
+import type { ChangeFile, ChangeSet, CommitDetail, CommitSummary, DiffLine } from "./contract/views.ts";
 
 export const MAX_CHANGED_FILES = 200;
 export const MAX_BLOB_BYTES = 512 * 1024;
@@ -6,20 +6,32 @@ export const MAX_CHANGE_SET_BYTES = 8 * 1024 * 1024;
 const MAX_TRACE_CELLS = 4_000_000;
 const MAX_ANCESTORS = 1_000;
 const MAX_TREE_DEPTH = 64;
-const MAX_TREE_ENTRIES = 10_000;
+const WALK_SLOP = 8;
 
 type FlatEntry = Pick<ArtifactsTreeEntry, "hash" | "type" | "mode">;
 
-async function flattenTree(handle: ArtifactsRepo, treeHash: string, prefix = "", found = new Map<string, FlatEntry>(), depth = 0): Promise<Map<string, FlatEntry>> {
-  if (found.size >= MAX_TREE_ENTRIES) return found;
-  if (depth > MAX_TREE_DEPTH) return found;
-  const entries = await handle.readTree(treeHash);
-  for (const entry of entries ?? []) {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.type === "tree") await flattenTree(handle, entry.hash, path, found, depth + 1);
-    else found.set(path, { hash: entry.hash, type: entry.type, mode: entry.mode });
-    if (found.size >= MAX_TREE_ENTRIES) break;
+type ChangedEntry = { before?: FlatEntry; after?: FlatEntry };
+
+/** The files that differ between two trees, descending only into subtrees whose hashes differ. */
+async function changedEntries(handle: ArtifactsRepo, beforeTree: string | null, afterTree: string | null, prefix = "", depth = 0, found = new Map<string, ChangedEntry>()): Promise<Map<string, ChangedEntry>> {
+  if (beforeTree === afterTree || depth > MAX_TREE_DEPTH || found.size > MAX_CHANGED_FILES) return found;
+  const [before, after] = await Promise.all([beforeTree ? handle.readTree(beforeTree) : null, afterTree ? handle.readTree(afterTree) : null]);
+  const old = new Map((before ?? []).map((entry) => [entry.name, entry]));
+  const current = new Map((after ?? []).map((entry) => [entry.name, entry]));
+  const subtrees: Promise<unknown>[] = [];
+  for (const name of new Set([...old.keys(), ...current.keys()])) {
+    const was = old.get(name);
+    const now = current.get(name);
+    if (was && now && was.hash === now.hash && was.mode === now.mode) continue;
+    const path = prefix ? `${prefix}/${name}` : name;
+    const wasTree = was?.type === "tree" ? was.hash : null;
+    const nowTree = now?.type === "tree" ? now.hash : null;
+    if (wasTree || nowTree) subtrees.push(changedEntries(handle, wasTree, nowTree, path, depth + 1, found));
+    const wasFile = was && !wasTree ? was : undefined;
+    const nowFile = now && !nowTree ? now : undefined;
+    if (wasFile || nowFile) found.set(path, { before: wasFile, after: nowFile });
   }
+  await Promise.all(subtrees);
   return found;
 }
 
@@ -179,75 +191,90 @@ export async function ancestors(handle: ArtifactsRepo, start: string): Promise<M
   return distances;
 }
 
-export async function mergeBase(handle: ArtifactsRepo, base: string, head: string, baseAncestors?: Map<string, number>): Promise<string> {
-  baseAncestors ??= await ancestors(handle, base);
-  const visited = new Set<string>();
-  const queue = [head];
-  while (queue.length && visited.size < MAX_ANCESTORS) {
-    const hash = queue.shift()!;
-    if (baseAncestors.has(hash)) return hash;
-    if (visited.has(hash)) continue;
-    visited.add(hash);
-    const commit = await handle.readCommit(hash);
-    queue.push(...(commit?.parents ?? []));
-  }
-  return base;
-}
-
-function summary(commit: ArtifactsCommitMetadata) {
+function summary(commit: ArtifactsCommitMetadata): CommitSummary {
   return { hash: commit.hash, title: commit.message.split("\n")[0], author: commit.author.name, committedAt: commit.committedAt };
 }
 
-async function commitsOnlyIn(handle: ArtifactsRepo, head: string, excluded: Map<string, number>) {
-  const commits: ReturnType<typeof summary>[] = [];
-  const seen = new Set<string>();
-  const queue = [head];
-  while (queue.length && commits.length < 200) {
+/**
+ * Walks both histories newest first, as git's merge-base does, marking each commit with the tips that reach it,
+ * until every commit still queued is reachable from both. Returns the newest common commit and the commits only
+ * the head reaches, oldest first.
+ */
+async function compareHistory(handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<{ mergeBase: string; onlyHead: CommitSummary[] }> {
+  const BASE = 1;
+  const HEAD = 2;
+  const BOTH = BASE | HEAD;
+  const commits = new Map<string, ArtifactsCommitMetadata>();
+  const flags = new Map<string, number>();
+  const queue: string[] = [];
+  const read = async (hash: string) => {
+    if (!commits.has(hash)) {
+      const commit = await handle.readCommit(hash);
+      if (commit) commits.set(hash, commit);
+    }
+  };
+  const mark = (hash: string, flag: number) => {
+    const before = flags.get(hash) ?? 0;
+    if ((before | flag) === before) return;
+    flags.set(hash, before | flag);
+    if (!queue.includes(hash)) queue.push(hash);
+  };
+  await Promise.all([read(baseTip), read(headTip)]);
+  mark(baseTip, BASE);
+  mark(headTip, HEAD);
+  let mergeBase: string | null = null;
+  let slop = WALK_SLOP;
+  for (let steps = 0; queue.length && steps < MAX_ANCESTORS; steps++) {
+    if (queue.every((hash) => flags.get(hash) === BOTH)) {
+      if (slop-- <= 0) break;
+    } else slop = WALK_SLOP;
+    queue.sort((a, b) => (commits.get(b)?.committedAt ?? 0) - (commits.get(a)?.committedAt ?? 0));
     const hash = queue.shift()!;
-    if (seen.has(hash) || excluded.has(hash)) continue;
-    seen.add(hash);
-    const commit = await handle.readCommit(hash);
-    if (!commit) continue;
-    commits.push(summary(commit));
-    queue.push(...commit.parents);
+    const flag = flags.get(hash)!;
+    if (flag === BOTH) mergeBase ??= hash;
+    const parents = commits.get(hash)?.parents ?? [];
+    await Promise.all(parents.map(read));
+    for (const parent of parents) mark(parent, flag);
   }
-  return commits.sort((a, b) => a.committedAt - b.committedAt);
+  const onlyHead = [...flags]
+    .filter(([hash, flag]) => flag === HEAD && commits.has(hash))
+    .map(([hash]) => summary(commits.get(hash)!))
+    .sort((a, b) => a.committedAt - b.committedAt);
+  return { mergeBase: mergeBase ?? baseTip, onlyHead };
 }
 
-export async function compareCommits(handle: ArtifactsRepo, baseHash: string, headHash: string, excluded?: Map<string, number>): Promise<ChangeSet> {
-  const [base, head] = await Promise.all([handle.readCommit(baseHash), handle.readCommit(headHash)]);
-  if (!base || !head) throw new Error("Commit not found");
-  const [before, after] = await Promise.all([flattenTree(handle, base.treeHash), flattenTree(handle, head.treeHash)]);
-  const paths = [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path)?.hash !== after.get(path)?.hash || before.get(path)?.mode !== after.get(path)?.mode).sort();
+export async function mergeBase(handle: ArtifactsRepo, base: string, head: string): Promise<string> {
+  return (await compareHistory(handle, base, head)).mergeBase;
+}
+
+/** Compares `headHash` with `baseHash`, or with an empty tree when `baseHash` is null. */
+export async function compareCommits(handle: ArtifactsRepo, baseHash: string | null, headHash: string, commits?: CommitSummary[]): Promise<ChangeSet> {
+  const [base, head] = await Promise.all([baseHash ? handle.readCommit(baseHash) : null, handle.readCommit(headHash)]);
+  if ((baseHash && !base) || !head) throw new Error("Commit not found");
+  const entries = await changedEntries(handle, base?.treeHash ?? null, head.treeHash);
+  const paths = [...entries.keys()].sort();
   const visible = paths.slice(0, MAX_CHANGED_FILES);
-  const files = withinBudget(await Promise.all(visible.map((path) => changedFile(handle, path, before.get(path), after.get(path)))));
+  const files = withinBudget(await Promise.all(visible.map((path) => changedFile(handle, path, entries.get(path)!.before, entries.get(path)!.after))));
   return {
-    base: baseHash,
+    base: baseHash ?? "",
     head: headHash,
-    commits: excluded ? await commitsOnlyIn(handle, headHash, excluded) : [summary(head)],
+    commits: commits ?? [summary(head)],
     files,
     additions: files.reduce((total, file) => total + file.additions, 0),
     deletions: files.reduce((total, file) => total + file.deletions, 0),
-    truncated: paths.length > visible.length || before.size >= MAX_TREE_ENTRIES || after.size >= MAX_TREE_ENTRIES,
+    truncated: paths.length > visible.length,
   };
 }
 
 export async function branchChanges(handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<ChangeSet> {
-  const onBase = await ancestors(handle, baseTip);
-  return compareCommits(handle, await mergeBase(handle, baseTip, headTip, onBase), headTip, onBase);
+  const { mergeBase, onlyHead } = await compareHistory(handle, baseTip, headTip);
+  return compareCommits(handle, mergeBase, headTip, onlyHead);
 }
 
 export async function commitDetail(handle: ArtifactsRepo, hash: string): Promise<CommitDetail | null> {
   const commit = await handle.readCommit(hash);
   if (!commit) return null;
-  const emptyTree = commit.parents.length ? null : new Map<string, FlatEntry>();
-  const changes = commit.parents[0]
-    ? await compareCommits(handle, commit.parents[0], hash)
-    : await (async () => {
-        const after = await flattenTree(handle, commit.treeHash);
-        const files = withinBudget(await Promise.all([...after.keys()].slice(0, MAX_CHANGED_FILES).sort().map((path) => changedFile(handle, path, emptyTree?.get(path), after.get(path)))));
-        return { base: "", head: hash, commits: [summary(commit)], files, additions: files.reduce((sum, file) => sum + file.additions, 0), deletions: 0, truncated: after.size > MAX_CHANGED_FILES };
-      })();
+  const changes = await compareCommits(handle, commit.parents[0] ?? null, hash);
   return {
     hash: commit.hash,
     message: commit.message,
