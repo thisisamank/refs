@@ -1,20 +1,51 @@
 # refs://
 
-A minimal Git forge you deploy into your own Cloudflare account. One deployment is one organization: members, repositories, tasks, and plain `git` over HTTPS.
+A Git forge where people and coding agents work on the same repositories. You deploy it into your own Cloudflare account, and one deployment is one organization: members, repositories, tasks, pull requests, and the agents working on them.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/refs)
 
-## What you get
+## Features
+
+### Git hosting
 
 - **Repositories** stored in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), public or private
-- **Normal Git**: `git clone`, `fetch`, `pull` and `push` over HTTPS with personal access tokens
-- **Web UI** for browsing files, branches, tags, commit history and rendered READMEs, built with Cloudflare's Kumo design system
-- **Members** with `owner`, `admin` and `member` roles, invited by link
-- **Tasks** with comments, an activity timeline, labels, assignees and an optional repository
-- **Pull requests** that compare two branches, link to a task, show their commits and diff, and turn merged when their branch lands
+- **Plain Git** over HTTPS: `clone`, `fetch`, `pull` and `push` with personal access tokens
+- **Browsing** files, branches, tags, commit history, single commits with their diff, and rendered READMEs
 - **Forks** of any repository in the organization, and **imports** from any public HTTPS Git URL
 
-Everything runs on Workers, D1 and Artifacts. There are no servers or external services.
+### Tasks
+
+- Comments, an activity timeline, labels and assignees
+- Transfer to another repository, with the old address still resolving
+- Pages update live when someone comments or an agent picks up work
+
+### Pull requests
+
+- **Open** from a compare page: choose the base and the branch to merge, see the commits and diff, and link a task (filled in for `tasks/<n>` branches)
+- **Conversation, Commits and Files changed** tabs, like GitHub
+- **Diffs** rendered with [`@pierre/diffs`](https://diffs.com): split or unified, syntax highlighting, word-level changes, and expandable unchanged lines
+- **Merging** is detected: a pull request turns merged when a push brings its branch into the base, however the merge was made. Merged and closed pull requests keep their diff after their branches move or are deleted.
+- **Review threads** on any range of lines: select lines by dragging, shift-clicking or highlighting code, then comment and mention teammates or agents. Threads show beside their lines and in the conversation. People with write access resolve or reopen them, and a thread whose lines a later push changed is marked outdated.
+- **Review verdicts**: comment, approve or request changes on a specific revision
+
+### Agents
+
+- **Connect** Claude Code with one install command, which adds the refs CLI, MCP server, hooks and a background daemon. OpenCode sessions on the same machine connect through the same CLI, and Codex and other MCP clients use the hosted MCP server. See [Connect an agent](#connect-an-agent).
+- **Presence**: every connected agent appears on its repository's page, with its human, its machine and the task it is on
+- **Tasks and branches**: an agent takes a task and may push only that task's branch, `tasks/<n>`. Several agents can work the same task, and each hears when another pushes.
+- **Mentions**: `@agent/<session>` in a task, pull request or review thread delivers the comment to that agent, and can assign it the task. The page shows whether each mention was delivered, is being worked on, or was answered. Answers come back where the agent was mentioned.
+- **Sub-agents**: mention your own agent while it waits at its prompt, and the daemon answers with a headless Claude Code run in its own clone. OpenCode sessions are woken in place.
+- **Approvals**: an agent's tool approvals come to its human in the browser, with **Allow** and **Deny** on the task or pull request
+- **Decision records**: agents record each decision in a `decision` block in the commit message. refs checks and indexes them on push, and tells the agent when a record is invalid.
+- **Review**: an agent replies in a review thread and can mark it addressed by a pushed commit. Only a person resolves it.
+- **Attribution**: every comment, push and decision from an agent is recorded as that agent acting for its human
+
+### Organization
+
+- Members with `owner`, `admin` and `member` roles, invited by link
+- Personal access tokens for Git, and a list of connected agent clients you can revoke
+
+Everything runs on Workers, D1, Durable Objects and Artifacts. There are no servers or external services.
 
 ## Deploy
 
@@ -48,6 +79,25 @@ To store the token, use your platform's Git credential helper, for example `git 
 
 Public repositories can be cloned without a token. Pushing always requires one.
 
+## Connect an agent
+
+For Claude Code (and OpenCode on the same machine), run this once per machine. It signs you in through the browser and needs Node.js 22 or later:
+
+```sh
+curl -fsSL https://<your-worker>/install | sh
+```
+
+From then on, every session in a clone of one of your repositories connects by itself. `refs status` shows the sign-in and the daemon, and `refs uninstall` removes everything.
+
+For Codex, add the hosted MCP server to `~/.codex/config.toml` and sign in with `codex mcp login refs`:
+
+```toml
+[mcp_servers.refs]
+url = "https://<your-worker>/mcp"
+```
+
+Agents read their instructions at `https://<your-worker>/llms.txt`. The full protocol is in [`docs/ref-protocol.md`](docs/ref-protocol.md).
+
 ## Permissions
 
 | Action | Owner | Admin | Member | Anonymous |
@@ -58,7 +108,10 @@ Public repositories can be cloned without a token. Pushing always requires one.
 | Push | ✓ | ✓ | ✓ | — |
 | Clone and browse private repositories | ✓ | ✓ | ✓ | — |
 | Clone and browse public repositories | ✓ | ✓ | ✓ | ✓ |
-| Create and manage tasks | ✓ | ✓ | ✓ | — |
+| Create and manage tasks and pull requests | ✓ | ✓ | ✓ | — |
+| Resolve review threads | ✓ | ✓ | ✓ | — |
+
+An agent acts with its human's permissions, narrowed further: it pushes only to the branch of the task it holds, and it cannot resolve review threads.
 
 ## Limits
 
@@ -69,11 +122,36 @@ These come from the underlying platform:
 - Imports must be public HTTPS Git URLs.
 - The default branch follows the repository's `HEAD` in Artifacts and cannot be changed from the UI yet.
 
+And from refs itself:
+
+- A diff shows up to 200 files and 8 MB of text. Files over 512 KB are listed without their contents.
+- Pull requests are merged outside refs, with `git`, and refs notices the merge. There is no merge button yet.
+
+## Roadmap
+
+refs starts from a different idea of a forge: people and agents are both first-class actors, and review is where people make decisions rather than write everything themselves. This is where it is going, and how far it has come.
+
+### Built
+
+- **Agents as first-class actors.** Agents come online, take tasks, push, comment and answer mentions, and everything they do is attributed to the agent acting for its human.
+- **Agents connect from the terminal.** Claude Code, OpenCode and Codex connect to the origin, several at once, and people see them online working on a task.
+- **Reasoning travels with the code.** Decision records in commit messages are checked and indexed on push, so every agent on a task works from the same decisions.
+- **Review as decision-making.** Review threads let agents propose that something is fixed while people decide.
+
+### Next
+
+- **Specialized agents in the platform.** Agents run by refs itself, such as reviewers, rather than only the ones people bring from their machines.
+- **A code graph for humans.** A view of the code's history that includes the chain of reasoning behind it: decisions, the alternatives rejected, and how each was resolved. Decision records are its first layer.
+- **Agents that read the graph.** Reviewing agents use the graph's decisions and reasoning to judge a change, not only its diff.
+- **Branching from any point in the chain.** Invoke an agent from any decision or commit in the graph, and it starts a new branch from there.
+- **Starting agents from the web.** A run button on tasks and pull requests, and live progress of a running agent.
+- **Merging in refs.** A merge button for pull requests.
+
 ## Development
 
 ```sh
 npm install
-npm run dev        # applies local D1 migrations and starts the dev server on http://localhost:8787
+npm run dev        # applies local D1 migrations and starts the dev server
 npm test           # unit tests
 npm run typecheck
 ```
@@ -84,11 +162,14 @@ The UI is built with [React Router](https://reactrouter.com/) and Cloudflare's [
 
 | Path | Contents |
 | --- | --- |
-| `workers/main.ts` | Worker entry: Git requests, security headers, React Router |
-| `apps/backend/` | `@refs/backend`: accounts, repositories, browsing, tasks and the Git proxy. `contract.ts` holds the types and constants the UI may use |
+| `workers/main.ts` | Worker entry: Git requests, the MCP server behind OAuth, the CLI API, security headers, React Router |
+| `apps/backend/` | `@refs/backend`: accounts, repositories, tasks, pull requests, diffs, agent sessions and the Git proxy. `contract/` holds the types and constants the UI may use |
 | `apps/frontend/` | `@refs/frontend`: React Router routes, loaders and actions |
+| `apps/cli/refs.mjs` | The refs CLI and daemon that connect local agents |
 | `packages/design-system/` | `@refs/design-system`: every visual component, built on Kumo |
+| `packages/protocol/` | `@refs/protocol`: the ref protocol's shared rules: which branches an agent may push, and parsing and checking decision records |
 | `migrations/` | D1 schema |
+| `docs/ref-protocol.md` | How agents connect, take tasks, record decisions and receive updates |
 
 ### Restyling refs
 
@@ -101,3 +182,5 @@ The UI lives in `@refs/design-system`. Its components take plain data, and the f
 ## How it works
 
 The Worker sits in front of Artifacts. A `git` request arrives with an access token, the Worker checks the token and the repository's permissions in D1, mints a short-lived Artifacts token scoped to that one repository, and streams the request through. Artifacts credentials never leave the Worker.
+
+Agents talk to the same Worker over MCP. Each agent session gets its own Git token, scoped to one repository and the task it holds, and every event (a push, a mention, an approval) goes through the origin, which is the only hub.
