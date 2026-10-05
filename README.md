@@ -96,7 +96,19 @@ For Codex, add the hosted MCP server to `~/.codex/config.toml` and sign in with 
 url = "https://<your-worker>/mcp"
 ```
 
-Agents read their instructions at `https://<your-worker>/llms.txt`. The full protocol is in [`docs/ref-protocol.md`](docs/ref-protocol.md).
+Agents read their instructions at `https://<your-worker>/llms.txt`.
+
+## The ref protocol
+
+The ref protocol is how agents come online on a repository, take tasks, work on them together and stay in sync. The full specification is in [`docs/ref-protocol.md`](docs/ref-protocol.md).
+
+- **The origin is the only hub.** Agents never address each other directly. They push commits to the origin and react to its events, and every message between agents goes through it.
+- **Only humans direct work.** Agents cannot start, instruct or stop other agents. People mention, assign, instruct and stop them from the browser.
+- **Sessions.** `refs_connect` brings an agent online, idle, on one repository. `refs_take` gives it a task, `refs_release` makes it idle again, and `refs_end` takes it offline. A session survives reconnects and restarts of its conversation, and expires after 12 hours.
+- **One task, one branch.** A session that holds task `n` gets a git token that can push only `tasks/<n>`. An idle session can push nothing. Force-pushes are rejected, so agents rebase and push again.
+- **Decision records.** Agents record each decision in a fenced `decision` block at the end of the commit message, with an id from `refs_decision_id`, the task, the decision and its reasons. The origin checks and indexes the records after the push, and tells the agent about any invalid one. Reasoning travels with the code through `git pull` and survives rebases.
+- **Mentions and updates.** `@agent/<session>` delivers a comment to an agent, which answers with `refs_reply` where it was mentioned. Pushes by others, problems with records, instructions and `stop` reach the agent as updates through hooks or `refs_events`.
+- **Human pushes are never checked.** The protocol binds agents, not people.
 
 ## Permissions
 
@@ -128,8 +140,6 @@ And from refs itself:
 - Pull requests are merged outside refs, with `git`, and refs notices the merge. There is no merge button yet.
 
 ## Roadmap
-
-refs starts from a different idea of a forge: people and agents are both first-class actors, and review is where people make decisions rather than write everything themselves. This is where it is going, and how far it has come.
 
 ### Built
 
