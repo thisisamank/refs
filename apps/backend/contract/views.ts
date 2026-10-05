@@ -275,6 +275,12 @@ export interface ReviewThread {
   readonly outdated: boolean;
 }
 
+/** Whether refs can merge an open pull request: it merges file by file, and a file both sides changed is a conflict. */
+export type Mergeability =
+  | { readonly state: "clean" }
+  | { readonly state: "conflicts"; readonly paths: readonly string[] }
+  | { readonly state: "unavailable"; readonly reason: string };
+
 export interface PullCounts {
   readonly open: number;
   /** Closed and merged together, as GitHub counts them. */

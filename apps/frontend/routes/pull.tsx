@@ -12,6 +12,7 @@ import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
+import { MergeBox } from "../components/merge-box";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn } from "../lib/session";
@@ -20,8 +21,15 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(params.repo));
   const pull = await found(repo.pull(Number(params.number)));
   const refs = signedIn(context);
-  const [timeline, agents, mentions, permissions, threads] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.permissions(), pull.threads()]);
-  return { timeline, agents, mentions, permissions, threads, canResolve: refs.viewer.agent === null && repo.summary.can.write };
+  const [timeline, agents, mentions, permissions, threads, mergeability] = await Promise.all([
+    pull.timeline(),
+    repo.agents(),
+    pull.mentions(),
+    pull.permissions(),
+    pull.threads(),
+    pull.detail.status === "open" ? pull.mergeability() : null,
+  ]);
+  return { timeline, agents, mentions, permissions, threads, mergeability, canResolve: refs.viewer.agent === null && repo.summary.can.write };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -29,6 +37,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
+  if (intent === "merge") {
+    const outcome = await pull.merge();
+    return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
+  }
   if (THREAD_INTENTS.has(intent)) {
     const outcome = await threadAction(pull, intent, form);
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
@@ -147,7 +159,7 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline, agents, mentions, permissions, threads, canResolve } = loaderData;
+  const { timeline, agents, mentions, permissions, threads, mergeability, canResolve } = loaderData;
   const threadById = new Map(threads.map((thread) => [thread.id, thread]));
   const threadComments = (thread: (typeof threads)[number]) => timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread === thread.id);
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
@@ -188,6 +200,16 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
           ),
         )}
         <PermissionRequests requests={permissions} now={now} timeline />
+        {mergeability && (
+          <div className="relative flex gap-3">
+            <span className="relative z-1 mt-1 hidden sm:block">
+              <span className="flex size-8 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
+                <GitMergeIcon size={16} className="text-kumo-subtle" />
+              </span>
+            </span>
+            <MergeBox mergeability={mergeability} base={pull.base} head={pull.head} canMerge={canResolve} />
+          </div>
+        )}
         <Composer status={pull.status} agents={agents} task={pull.task?.number ?? null} />
       </div>
       <aside className="flex flex-col gap-4">

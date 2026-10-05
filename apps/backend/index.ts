@@ -16,7 +16,8 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
-import { ancestors, branchChanges, commitDetail, rememberReads, rowsInRange } from "./diff.ts";
+import { ancestors, branchChanges, commitDetail, mergeBase, readCommit, readTree, rememberReads, rowsInRange } from "./diff.ts";
+import { commitBody, gitObject, mergeTrees, pushRef, treeBody } from "./gitwrite.ts";
 import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
@@ -699,6 +700,20 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
   const NEEDS_TASK = "Agents work on tasks: link this pull request to a task to mention one.";
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
 
+  /** What merging would produce right now: the tips it was computed from and the merged tree, or why it can't. */
+  async function planMerge() {
+    if (row.status !== "open") return { problem: "This pull request is not open." } as const;
+    const tips = await liveTips();
+    if (!tips) return { problem: `The ${row.head_ref} or ${row.base_ref} branch no longer exists.` } as const;
+    const opened = await handle();
+    const common = await mergeBase(opened, tips.base, tips.head);
+    if (common === tips.head) return { problem: `${row.base_ref} already contains every commit on ${row.head_ref}.` } as const;
+    const [baseCommit, ourCommit, theirCommit] = await Promise.all([readCommit(opened, common), readCommit(opened, tips.base), readCommit(opened, tips.head)]);
+    if (!baseCommit || !ourCommit || !theirCommit) return { problem: "A commit of this pull request could not be read." } as const;
+    const merged = await mergeTrees((hash) => readTree(opened, hash), baseCommit.treeHash, ourCommit.treeHash, theirCommit.treeHash);
+    return { opened, tips, merged } as const;
+  }
+
   const pull: Pull = {
     detail: pulls.toPullDetail(row),
 
@@ -819,6 +834,32 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const comment = await pulls.commentOnPull(db, actor, row, text, undefined, thread.id);
       if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, pull: row.number, thread: thread.id });
       return ok();
+    },
+
+    async mergeability() {
+      const plan = await planMerge();
+      if ("problem" in plan) return { state: "unavailable", reason: plan.problem! };
+      return plan.merged.conflicts.length ? { state: "conflicts", paths: plan.merged.conflicts } : { state: "clean" };
+    },
+
+    async merge() {
+      const person = policy.person;
+      if (!canResolve() || !person) return invalid("Only a person with write access can merge a pull request.");
+      const plan = await planMerge();
+      if ("problem" in plan) return invalid(plan.problem!);
+      const { opened, tips, merged } = plan;
+      if (merged.conflicts.length) return invalid(`${merged.conflicts.length === 1 ? "A file conflicts" : `${merged.conflicts.length} files conflict`} with ${row.base_ref}: ${merged.conflicts.slice(0, 5).join(", ")}. Merge ${row.base_ref} into ${row.head_ref} locally and push to resolve.`);
+      const empty = merged.tree === null ? await gitObject("tree", treeBody([])) : null;
+      const at = now();
+      const commit = await gitObject(
+        "commit",
+        commitBody({ tree: merged.tree ?? empty!.hash, parents: [tips.base, tips.head], author: { name: person.name, email: person.email }, at, message: `Merge pull request #${row.number} from ${row.head_ref}\n\n${row.title}` }),
+      );
+      const ref = `refs/heads/${row.base_ref}`;
+      const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
+      if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
+      await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
+      return ok({ commit: commit.hash });
     },
 
     async resolveThread(id) {

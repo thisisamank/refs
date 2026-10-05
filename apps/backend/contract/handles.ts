@@ -10,6 +10,7 @@ import type {
   CommitDetail,
   CommitSummary,
   LineRange,
+  Mergeability,
   PullCounts,
   PullDetail,
   PullSummary,
@@ -262,6 +263,12 @@ export interface Pull {
   threads(): Promise<ReviewThread[]>;
   /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
   replyToThread(thread: number, body: string, assign?: boolean): Promise<Outcome>;
+  mergeability(): Promise<Mergeability>;
+  /**
+   * Merges the head into the base with a merge commit, as the person merging. Only a human with write access may
+   * merge. Fails without changing anything when files conflict or the base moved since the check.
+   */
+  merge(): Promise<Outcome<{ readonly commit: string }>>;
   /** Only a human with write access may resolve or reopen a thread. */
   resolveThread(thread: number): Promise<Outcome>;
   reopenThread(thread: number): Promise<Outcome>;

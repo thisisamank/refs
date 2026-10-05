@@ -40,11 +40,11 @@ function remembered<T extends ArtifactsCommitMetadata | ArtifactsTreeEntry[]>(ha
   return loading;
 }
 
-function readCommit(handle: ArtifactsRepo, hash: string): Promise<ArtifactsCommitMetadata | null> {
+export function readCommit(handle: ArtifactsRepo, hash: string): Promise<ArtifactsCommitMetadata | null> {
   return remembered(handle, "commit", hash, () => handle.readCommit(hash));
 }
 
-function readTree(handle: ArtifactsRepo, hash: string): Promise<ArtifactsTreeEntry[] | null> {
+export function readTree(handle: ArtifactsRepo, hash: string): Promise<ArtifactsTreeEntry[] | null> {
   return remembered(handle, "tree", hash, () => handle.readTree(hash));
 }
 
