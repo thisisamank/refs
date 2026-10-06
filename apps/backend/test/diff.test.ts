@@ -82,6 +82,11 @@ test("a branch that merged its base lists only its own commits", async () => {
   assert.deepEqual(changes.files.map((file) => file.path), ["file.txt"]);
 });
 
+test("each commit on a branch lists the paths it changed against its first parent", async () => {
+  const changes = await branchChanges(fakeRepo(), "c", "m");
+  assert.deepEqual(Object.fromEntries(changes.commits.map((commit) => [commit.hash, commit.files])), { d: ["file.txt"], m: ["new.txt"] });
+});
+
 test("remembered reads stay inside their repository", async () => {
   let reads = 0;
   const counting = (message: string) => {

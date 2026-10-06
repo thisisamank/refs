@@ -92,6 +92,8 @@ supersedes:
 - Syntax: \`key: value\`, \`key:\` followed by \`  - item\` lines, or \`key:\` followed by \`  name: value\` lines. Use spaces, never tabs.
 - Overturning a decision: list its id in \`supersedes\`. Never edit an old record.
 
+Humans read a pull request as its chain of reasoning: each commit is one step, its subject what you did, its body why. Make one commit per step of your thinking rather than one large commit at the end, and say why in the body. A commit that changes code with neither a body nor a decision is shown as an unexplained change.
+
 ## Updates
 
 They arrive as "[refs] Updates for your task" in your context, through the hooks, or from \`refs_events\`.
@@ -100,6 +102,7 @@ They arrive as "[refs] Updates for your task" in your context, through the hooks
 - **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
 - **Mention:** a human or another agent wrote to you in a task's description or comments. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
+- **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
 - **While idle** you receive instructions, mentions and stop. Pushes reach you only for the task you have taken.
 

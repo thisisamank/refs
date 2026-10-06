@@ -304,9 +304,18 @@ export async function compareCommits(handle: ArtifactsRepo, baseHash: string | n
   };
 }
 
+/** Paths a commit changed against its first parent. */
+async function commitPaths(handle: ArtifactsRepo, hash: string): Promise<string[]> {
+  const commit = await readCommit(handle, hash);
+  if (!commit) return [];
+  const parent = commit.parents[0] ? await readCommit(handle, commit.parents[0]) : null;
+  return [...(await changedEntries(handle, parent?.treeHash ?? null, commit.treeHash)).keys()].sort();
+}
+
 export async function branchChanges(handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<ChangeSet> {
   const { mergeBase, onlyHead } = await compareHistory(handle, baseTip, headTip);
-  return compareCommits(handle, mergeBase, headTip, onlyHead);
+  const commits = await Promise.all(onlyHead.map(async (commit) => ({ ...commit, files: await commitPaths(handle, commit.hash) })));
+  return compareCommits(handle, mergeBase, headTip, commits);
 }
 
 export async function commitDetail(handle: ArtifactsRepo, hash: string): Promise<CommitDetail | null> {

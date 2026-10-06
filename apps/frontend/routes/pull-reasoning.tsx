@@ -267,33 +267,56 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
   return (
     <SteeringContext.Provider value={steering}>
       <ol className="relative m-0 flex list-none flex-col gap-6 p-0 before:absolute before:top-4 before:bottom-4 before:left-4 before:w-0.5 before:bg-kumo-line">
-        {steps.map(({ commit, story, decisions }, index) => (
-          <li key={commit.hash} id={`step-${index + 1}`} className="relative flex gap-3">
-            <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed text-sm font-semibold tabular-nums ring-4 ring-kumo-canvas">{index + 1}</span>
-            <LayerCard className="min-w-0 flex-1">
-              <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
-                <span className="min-w-0">
-                  <span className="font-semibold text-kumo-default">{commit.title}</span>
-                  <span className="text-kumo-subtle">
-                    {" "}
-                    · {commit.author} {formatAgo(commit.committedAt, now)}
+        {steps.map(({ commit, story, decisions }, index) => {
+          const files = commit.files ?? [];
+          const unexplained = files.length > 0 && !story && decisions.length === 0;
+          return (
+            <li key={commit.hash} id={`step-${index + 1}`} className="relative flex gap-3">
+              <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed text-sm font-semibold tabular-nums ring-4 ring-kumo-canvas">{index + 1}</span>
+              <LayerCard className="min-w-0 flex-1">
+                <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
+                  <span className="min-w-0">
+                    {unexplained && (
+                      <Badge variant="warning" className="mr-2">
+                        Unexplained change
+                      </Badge>
+                    )}
+                    <span className="font-semibold text-kumo-default">{commit.title}</span>
+                    <span className="text-kumo-subtle">
+                      {" "}
+                      · {commit.author} {formatAgo(commit.committedAt, now)}
+                    </span>
                   </span>
-                </span>
-                <LinkButton variant="ghost" size="sm" icon={<GitDiffIcon />} href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono">
-                  {commit.hash.slice(0, 7)}
-                </LinkButton>
-              </LayerCard.Secondary>
-              {(story || decisions.length > 0) && (
-                <LayerCard.Primary className="flex flex-col gap-4 px-5 py-4">
-                  {story && <p className="m-0 whitespace-pre-line text-kumo-default">{story}</p>}
-                  {decisions.map((record) => (
-                    <Decision key={record.decisionId} record={record} supersededIn={supersededIn.get(record.decisionId)} />
-                  ))}
-                </LayerCard.Primary>
-              )}
-            </LayerCard>
-          </li>
-        ))}
+                  <LinkButton variant="ghost" size="sm" icon={<GitDiffIcon />} href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono">
+                    {commit.hash.slice(0, 7)}
+                  </LinkButton>
+                </LayerCard.Secondary>
+                {(story || decisions.length > 0) && (
+                  <LayerCard.Primary className="flex flex-col gap-4 px-5 py-4">
+                    {story && <p className="m-0 whitespace-pre-line text-kumo-default">{story}</p>}
+                    {decisions.map((record) => (
+                      <Decision key={record.decisionId} record={record} supersededIn={supersededIn.get(record.decisionId)} />
+                    ))}
+                  </LayerCard.Primary>
+                )}
+                {files.length > 0 && (
+                  <details className="group border-t border-kumo-hairline px-5 py-2 text-sm">
+                    <summary className="cursor-pointer text-kumo-subtle select-none">
+                      {files.length} {files.length === 1 ? "file" : "files"} changed
+                    </summary>
+                    <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 font-mono text-xs">
+                      {files.map((path) => (
+                        <li key={path} className="truncate">
+                          {path}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </LayerCard>
+            </li>
+          );
+        })}
       </ol>
     </SteeringContext.Provider>
   );
