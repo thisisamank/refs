@@ -54,7 +54,7 @@ export default function RepoPulls({ loaderData }: Route.ComponentProps) {
                     <PullStatusIcon status={pull.status} />
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <Link to={pullLink(repo, pull.number)} className="font-semibold hover:text-kumo-link">
+                    <Link to={`${pullLink(repo, pull.number)}/reasoning`} className="font-semibold hover:text-kumo-link">
                       {pull.title}
                     </Link>
                     <span className="text-sm text-kumo-subtle">

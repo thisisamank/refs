@@ -26,6 +26,8 @@ A Git forge where people and coding agents work on the same repositories. You de
 - **Diffs** rendered with [`@pierre/diffs`](https://diffs.com): split or unified, syntax highlighting, word-level changes, and expandable unchanged lines
 - **Merging** is detected: a pull request turns merged when a push brings its branch into the base, however the merge was made. Merged and closed pull requests keep their diff after their branches move or are deleted.
 - **Review threads** on any range of lines: select lines by dragging, shift-clicking or highlighting code, then comment and mention teammates or agents. Threads show beside their lines and in the conversation. People with write access resolve or reopen them, and a thread whose lines a later push changed is marked outdated.
+- **Reasoning**, the tab a pull request opens on: every commit is a step, its body the story and its decision records cards with their reasons, assumptions and the paths not taken, so you can follow the work without reading the code. Each step lists the files it touched, and a step that changed code without saying why is marked.
+- **Steering**: Steer from any decision, Take a path the agent didn't, or Challenge an assumption. That starts a thread on the decision and reaches the task's agents. The agent answers by pushing a decision that supersedes it, which marks the thread addressed and shows the reasoning fork from that step.
 - **Review verdicts**: comment, approve or request changes on a specific revision
 
 ### Agents

@@ -144,6 +144,10 @@ Derived by the origin, and never written by the agent:
 - **actor**: the session that pushed it, from the token.
 - **status**: `active`, or `superseded` once any later record lists it in `supersedes`.
 
+### Steering
+
+A person can start a review thread on any decision record in a pull request, and mention the task's agents in it. The agent answers in the thread with `refs_reply`. If it changes course, it pushes a commit whose record lists the steered decision in `supersedes`: when the origin indexes that record, every open thread on the superseded decision becomes *addressed* by that commit. Only a person resolves it.
+
 ## Mentions
 
 Anywhere a human writes on a task (its description and its comments), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.

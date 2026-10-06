@@ -39,7 +39,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData();
   const task = formText(form, "task");
   const outcome = await repo.openPull({ title: formText(form, "title"), body: formText(form, "body"), base: formText(form, "base"), head: formText(form, "head"), task: task ? Number(task) : null });
-  return outcome.ok ? redirect(pullLink(params.repo, outcome.value.number)) : failed(outcome.problem, {});
+  return outcome.ok ? redirect(`${pullLink(params.repo, outcome.value.number)}/reasoning`) : failed(outcome.problem, {});
 }
 
 function BranchSelect({ name, label, value, branches }: { name: string; label: string; value: string; branches: readonly string[] }) {
