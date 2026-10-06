@@ -33,13 +33,13 @@ function StatusBadge({ thread, now }: { thread: ReviewThread; now: number }) {
 }
 
 /**
- * A review thread: the lines it is about, its comments, a reply box, and, for people with write access,
+ * A review thread: the lines or decision it is about, its comments, a reply box, and, for people with write access,
  * Resolve or Reopen. Posts `thread-reply`, `thread-resolve` and `thread-reopen` to the current route.
  */
 export function ReviewThreadCard({
   thread,
   comments,
-  filesLink,
+  pullBase,
   agents,
   task,
   canResolve,
@@ -48,7 +48,7 @@ export function ReviewThreadCard({
 }: {
   thread: ReviewThread;
   comments: readonly ThreadComment[];
-  filesLink: string;
+  pullBase: string;
   agents: readonly OnlineAgent[];
   task: number | null;
   canResolve: boolean;
@@ -71,8 +71,8 @@ export function ReviewThreadCard({
   return (
     <LayerCard className="min-w-0 flex-1">
       <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
-        <Link to={filesLink} className="min-w-0 truncate font-mono text-sm text-kumo-link">
-          {thread.path}:{rangeLabel(thread.range)}
+        <Link to={thread.range ? `${pullBase}/files` : `${pullBase}/reasoning#${thread.decision}`} className="min-w-0 truncate font-mono text-sm text-kumo-link">
+          {thread.range ? `${thread.path}:${rangeLabel(thread.range)}` : `Decision ${thread.decision}`}
         </Link>
         <span className="flex items-center gap-2">
           {thread.outdated && <Badge variant="outline">Outdated</Badge>}
@@ -86,7 +86,11 @@ export function ReviewThreadCard({
       </LayerCard.Secondary>
       {open && (
         <LayerCard.Primary className="gap-0 p-0">
-          <pre className="m-0 overflow-x-auto border-b border-kumo-hairline bg-kumo-recessed px-4 py-3 font-mono text-xs">{thread.code}</pre>
+          {thread.range ? (
+            <pre className="m-0 overflow-x-auto border-b border-kumo-hairline bg-kumo-recessed px-4 py-3 font-mono text-xs">{thread.code}</pre>
+          ) : (
+            <p className="m-0 border-b border-kumo-hairline bg-kumo-recessed px-4 py-3 font-medium">{thread.code}</p>
+          )}
           {comments.map((comment) => (
             <div key={comment.id} className="border-b border-kumo-hairline px-4 py-3">
               <p className="m-0 mb-2 flex items-center gap-2 text-sm text-kumo-subtle">

@@ -103,7 +103,7 @@ export default function PierreFile({ file, revision, diffStyle, review }: { file
     setComposing(null);
   }, [threadCount]);
   const annotations: DiffLineAnnotation<Note>[] = [
-    ...threads.map((thread) => ({ side: thread.range.endSide, lineNumber: thread.range.end, metadata: { kind: "thread" as const, thread } })),
+    ...threads.flatMap((thread) => (thread.range ? [{ side: thread.range.endSide, lineNumber: thread.range.end, metadata: { kind: "thread" as const, thread } }] : [])),
     ...(composing ? [{ side: composing.endSide, lineNumber: composing.end, metadata: { kind: "composer" as const, range: composing } }] : []),
   ];
 

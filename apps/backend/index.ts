@@ -35,7 +35,7 @@ import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
 import * as tasks from "./tasks.ts";
-import { refProblem } from "@refs/protocol";
+import { parseDecisions, refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -794,13 +794,31 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       return ok({ thread: created.thread });
     },
 
+    async steer({ revision, decision, body, assign }) {
+      const text = body.trim();
+      const problem = !text ? "Write a comment first." : tasks.bodyError(text, "Comment");
+      if (problem) return invalid(problem, "body");
+      const task = await mentionTask(text);
+      if (task === false) return invalid(NEEDS_TASK, "body");
+      const changes = await pull.changes();
+      if (revision !== changes.head) return invalid("A newer revision was pushed while you were reading. Reload and try again.");
+      const record = changes.commits.flatMap((commit) => parseDecisions(commit.message ?? "").decisions).find((candidate) => candidate.decisionId === decision);
+      if (!record) return invalid(`${decision} is not a decision on ${row.head_ref}.`);
+      const created = await pulls.startThread(db, actor, row, { decision, revision, code: record.decision, body: text });
+      const thread = (await pulls.findThread(db, row.id, created.thread))!;
+      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
+      return ok({ thread: created.thread });
+    },
+
     async threads() {
       const [records, events] = await Promise.all([pulls.listThreads(db, row.id), readStream(db, pullStream(row.id))]);
       const changes = records.length ? await pull.changes().catch(() => null) : null;
       const outdated = (thread: pulls.ThreadRecord) => {
         if (!changes || thread.revision === changes.head) return false;
         const file = changes.files.find((candidate) => candidate.path === thread.path);
-        const rows = file?.kind === "text" ? rowsInRange(file.before ?? "", file.after ?? "", pulls.threadRange(thread)) : null;
+        const range = pulls.threadRange(thread);
+        if (!range) return false;
+        const rows = file?.kind === "text" ? rowsInRange(file.before ?? "", file.after ?? "", range) : null;
         return rows?.map((line) => line.text).join("\n") !== thread.code;
       };
       const threadOf = (event: (typeof events)[number]) => (event.data as { thread?: number }).thread;
@@ -812,6 +830,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
           id: thread.id,
           path: thread.path,
           range: pulls.threadRange(thread),
+          decision: thread.decision_id,
           revision: thread.revision,
           code: thread.code,
           status: thread.status,

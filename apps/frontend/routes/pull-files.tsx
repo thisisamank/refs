@@ -84,7 +84,7 @@ export default function PullFiles({ loaderData, actionData }: Route.ComponentPro
             <ReviewThreadCard
               thread={thread}
               comments={comments.filter((comment) => comment.data.thread === thread.id)}
-              filesLink={`${pullLink(pull.repo, pull.number)}/files`}
+              pullBase={pullLink(pull.repo, pull.number)}
               agents={agents}
               task={pull.task?.number ?? null}
               canResolve={canResolve}

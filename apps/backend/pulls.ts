@@ -133,11 +133,12 @@ export function mentionText(pull: Pick<PullRecord, "number" | "head_ref" | "base
 export interface ThreadRecord {
   id: number;
   pull_id: number;
-  path: string;
-  side: LineRange["side"];
-  start_line: number;
-  end_side: LineRange["endSide"];
-  end_line: number;
+  path: string | null;
+  side: LineRange["side"] | null;
+  start_line: number | null;
+  end_side: LineRange["endSide"] | null;
+  end_line: number | null;
+  decision_id: string | null;
   revision: string;
   code: string;
   status: "open" | "addressed" | "resolved";
@@ -146,8 +147,8 @@ export interface ThreadRecord {
   updated_at: number;
 }
 
-export function threadRange(thread: ThreadRecord): LineRange {
-  return { start: thread.start_line, side: thread.side, end: thread.end_line, endSide: thread.end_side };
+export function threadRange(thread: ThreadRecord): LineRange | null {
+  return thread.decision_id ? null : { start: thread.start_line!, side: thread.side!, end: thread.end_line!, endSide: thread.end_side! };
 }
 
 export function rangeLabel(range: LineRange): string {
@@ -169,23 +170,27 @@ export async function findThread(db: D1Database, pullId: number, id: number): Pr
   return db.prepare("SELECT * FROM review_threads WHERE pull_id = ? AND id = ?").bind(pullId, id).first<ThreadRecord>();
 }
 
-/** Starts a thread on `range` and posts its first comment; returns the thread and comment ids. */
+/**
+ * Starts a thread on `range` of `path`, or on a decision record, and posts its first comment; returns the thread
+ * and comment ids. `code` is what the thread is about as it read when the thread started.
+ */
 export async function startThread(
   db: D1Database,
   actor: Actor,
   pull: PullRecord,
-  input: { path: string; range: LineRange; revision: string; code: string; body: string },
+  input: ({ path: string; range: LineRange } | { decision: string }) & { revision: string; code: string; body: string },
 ): Promise<{ thread: number; comment: number }> {
   const at = now();
+  const lines = "path" in input ? input : null;
   const created = await db
-    .prepare("INSERT INTO review_threads (pull_id, path, side, start_line, end_side, end_line, revision, code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
-    .bind(pull.id, input.path, input.range.side, input.range.start, input.range.endSide, input.range.end, input.revision, input.code, at, at)
+    .prepare("INSERT INTO review_threads (pull_id, path, side, start_line, end_side, end_line, decision_id, revision, code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+    .bind(pull.id, lines?.path ?? null, lines?.range.side ?? null, lines?.range.start ?? null, lines?.range.endSide ?? null, lines?.range.end ?? null, "decision" in input ? input.decision : null, input.revision, input.code, at, at)
     .first<{ id: number }>();
   const comment = await commentOnPull(db, actor, pull, input.body, undefined, created!.id);
   return { thread: created!.id, comment };
 }
 
-export async function setThreadStatus(db: D1Database, actor: Actor, pull: PullRecord, thread: ThreadRecord, status: ThreadRecord["status"], commit: string | null = null): Promise<void> {
+export async function setThreadStatus(db: D1Database, actor: Actor, pull: Pick<PullRecord, "id">, thread: ThreadRecord, status: ThreadRecord["status"], commit: string | null = null): Promise<void> {
   const at = now();
   const kind = status === "addressed" ? "pull.thread_addressed" : status === "resolved" ? "pull.thread_resolved" : "pull.thread_reopened";
   await db.batch([
@@ -197,7 +202,14 @@ export async function setThreadStatus(db: D1Database, actor: Actor, pull: PullRe
   ]);
 }
 
-/** What an agent mentioned in a review thread receives: the comment, with the thread's file, lines and code. */
+/** What an agent mentioned in a review thread receives: the comment, with the thread's file, lines and code, or its decision. */
 export function threadMentionText(pull: Pick<PullRecord, "number" | "head_ref" | "base_ref" | "repo_name">, origin: string, thread: ThreadRecord, text: string): string {
-  return mentionText(pull, origin, `In review thread ${thread.id} on ${thread.path}:${rangeLabel(threadRange(thread))}\n\n${codeBlock(thread.code)}\n\n${text}`);
+  const range = threadRange(thread);
+  if (!range)
+    return mentionText(
+      pull,
+      origin,
+      `In review thread ${thread.id} on decision ${thread.decision_id}:\n\n> ${thread.code}\n\n${text}\n\nIf this changes your course, push a commit whose decision record lists ${thread.decision_id} in supersedes. The thread is marked addressed when it lands.`,
+    );
+  return mentionText(pull, origin, `In review thread ${thread.id} on ${thread.path}:${rangeLabel(range)}\n\n${codeBlock(thread.code)}\n\n${text}`);
 }

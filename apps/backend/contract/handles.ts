@@ -248,6 +248,13 @@ export interface ReviewCommentInput {
   readonly assign?: boolean;
 }
 
+export interface SteerInput {
+  readonly revision: string;
+  readonly decision: string;
+  readonly body: string;
+  readonly assign?: boolean;
+}
+
 export interface Pull {
   readonly detail: PullDetail;
   timeline(): Promise<TimelineItem[]>;
@@ -260,6 +267,8 @@ export interface Pull {
   comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
   /** Starts a review thread on a range of lines in one file of the diff at `revision`. Fails when `revision` is no longer the head. */
   reviewComment(input: ReviewCommentInput): Promise<Outcome<{ readonly thread: number }>>;
+  /** Starts a review thread on one of the decision records in the diff at `revision`. */
+  steer(input: SteerInput): Promise<Outcome<{ readonly thread: number }>>;
   threads(): Promise<ReviewThread[]>;
   /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
   replyToThread(thread: number, body: string, assign?: boolean): Promise<Outcome>;

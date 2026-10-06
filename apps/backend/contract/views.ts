@@ -258,15 +258,20 @@ export interface LineRange {
 }
 
 /**
- * A conversation on lines of a pull request's diff. Agents can only mark one `addressed`, naming the commit
- * they say fixes it; a human with write access resolves it.
+ * A conversation on lines of a pull request's diff, or on one of its decision records. Agents can only mark one
+ * `addressed`, naming the commit they say fixes it, and a decision's thread is addressed by the push that
+ * supersedes the decision; a human with write access resolves it.
  */
 export interface ReviewThread {
   readonly id: number;
-  readonly path: string;
-  readonly range: LineRange;
+  /** The file and lines the thread is on; null on a decision's thread. */
+  readonly path: string | null;
+  readonly range: LineRange | null;
+  /** The decision record the thread is on; null on a thread about lines. */
+  readonly decision: string | null;
   /** The head commit the thread was started on. */
   readonly revision: string;
+  /** The lines, or the decision sentence, as they read when the thread started. */
   readonly code: string;
   readonly status: "open" | "addressed" | "resolved";
   readonly addressed: { readonly commit: string; readonly by: Attribution; readonly at: Timestamp } | null;

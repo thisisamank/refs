@@ -32,10 +32,13 @@ function grantAllowsOrg(grant: Grant, level: "member" | "admin"): boolean {
 }
 
 export class Policy {
-  constructor(
-    readonly actor: Actor,
-    private readonly grants: readonly Grant[] = [],
-  ) {}
+  readonly actor: Actor;
+  private readonly grants: readonly Grant[];
+
+  constructor(actor: Actor, grants: readonly Grant[] = []) {
+    this.actor = actor;
+    this.grants = grants;
+  }
 
   narrowed(grant: Grant): Policy {
     return new Policy(this.actor, [...this.grants, grant]);

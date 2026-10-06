@@ -181,7 +181,7 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
                 <ReviewThreadCard
                   thread={threadById.get(event.data.thread)!}
                   comments={threadComments(threadById.get(event.data.thread)!)}
-                  filesLink={`${pullLink(pull.repo, pull.number)}/files`}
+                  pullBase={pullLink(pull.repo, pull.number)}
                   agents={agents}
                   task={pull.task?.number ?? null}
                   canResolve={canResolve}

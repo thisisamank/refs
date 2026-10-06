@@ -1,4 +1,5 @@
-import { reviewCommits, type ReviewedCommit } from "@refs/protocol";
+import { reviewCommits, type CommitReview, type ReviewedCommit } from "@refs/protocol";
+import { setThreadStatus, type ThreadRecord } from "./pulls.ts";
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import { recordEvent, repoStream } from "./events.ts";
@@ -43,4 +44,16 @@ export async function indexAgentPush(env: Env, actor: Extract<Actor, { kind: "ag
     ...review.problems.map((problem) => recordEvent(db, actor, repoStream(repo.id), "session.problem", problem, at)),
   ];
   if (statements.length) await db.batch(statements);
+  await addressSteers(db, actor, repo, review.records);
+}
+
+/** Marks open threads on the decisions these records supersede as addressed by the commit that carries each record. */
+export async function addressSteers(db: D1Database, actor: Actor, repo: RepoRecord, records: CommitReview["records"]): Promise<void> {
+  const superseding = new Map(records.flatMap(({ commit, record }) => record.supersedes.map((id) => [id, commit] as const)));
+  if (!superseding.size) return;
+  const { results } = await db
+    .prepare("SELECT t.* FROM review_threads t JOIN pulls p ON p.id = t.pull_id WHERE p.repo_id = ? AND t.status = 'open' AND t.decision_id IN (SELECT value FROM json_each(?))")
+    .bind(repo.id, JSON.stringify([...superseding.keys()]))
+    .all<ThreadRecord>();
+  for (const thread of results) await setThreadStatus(db, actor, { id: thread.pull_id }, thread, "addressed", superseding.get(thread.decision_id!)!);
 }
