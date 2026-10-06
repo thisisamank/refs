@@ -230,7 +230,7 @@ export async function ancestors(handle: ArtifactsRepo, start: string): Promise<M
 }
 
 function summary(commit: ArtifactsCommitMetadata): CommitSummary {
-  return { hash: commit.hash, title: commit.message.split("\n")[0], author: commit.author.name, committedAt: commit.committedAt };
+  return { hash: commit.hash, title: commit.message.split("\n")[0], message: commit.message, author: commit.author.name, committedAt: commit.committedAt };
 }
 
 /**

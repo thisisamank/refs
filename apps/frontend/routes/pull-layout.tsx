@@ -2,9 +2,10 @@ import { Badge } from "@cloudflare/kumo/components/badge";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
-import { ChatCircleIcon, GitDiffIcon, GitCommitIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, GitDiffIcon, GitCommitIcon, PathIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { MAX_TITLE_LENGTH, pullLink, refsErrorCode } from "@refs/backend/contract";
 import { formatAgo } from "@refs/design-system";
+import { parseDecisions } from "@refs/protocol";
 import { useEffect, useState } from "react";
 import { Outlet, data, useFetcher, useLocation, useNavigate } from "react-router";
 import type { Route } from "./+types/pull-layout";
@@ -71,16 +72,17 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
   );
 }
 
-type Tab = "conversation" | "commits" | "files";
+type Tab = "reasoning" | "conversation" | "commits" | "files";
 
 export default function PullLayout({ loaderData }: Route.ComponentProps) {
   const { pull, changes, now } = loaderData;
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const base = pullLink(pull.repo, pull.number);
-  const current: Tab = pathname.endsWith("/commits") ? "commits" : pathname.endsWith("/files") ? "files" : "conversation";
-  const hrefs: Record<Tab, string> = { conversation: base, commits: `${base}/commits`, files: `${base}/files` };
+  const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/commits") ? "commits" : pathname.endsWith("/files") ? "files" : "conversation";
+  const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, commits: `${base}/commits`, files: `${base}/files` };
   const commits = changes?.commits.length ?? 0;
+  const decisions = changes?.commits.reduce((total, commit) => total + parseDecisions(commit.message ?? "").decisions.length, 0) ?? 0;
   const branch = (name: string) => <code className="rounded bg-kumo-recessed px-1.5 py-0.5 text-sm text-kumo-link">{name}</code>;
   const tab = (icon: React.ReactNode, label: string, count: number) => (
     <span className="flex items-center gap-2">
@@ -108,6 +110,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
           listClassName="border-b-0 pb-0"
           value={current}
           tabs={[
+            { value: "reasoning", label: tab(<PathIcon size={16} />, "Reasoning", decisions) },
             { value: "conversation", label: tab(<ChatCircleIcon size={16} />, "Conversation", pull.comments) },
             { value: "commits", label: tab(<GitCommitIcon size={16} />, "Commits", commits) },
             { value: "files", label: tab(<GitDiffIcon size={16} />, "Files changed", changes?.files.length ?? 0) },

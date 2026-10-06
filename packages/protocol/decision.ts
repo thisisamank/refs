@@ -65,6 +65,11 @@ export function parseDecisions(message: string): { decisions: DecisionRecord[]; 
   return { decisions, problems };
 }
 
+/** The commit message's body: everything after the subject line, without its `decision` blocks. */
+export function narrative(message: string): string {
+  return message.replace(BLOCK, "").split(/\r?\n/).slice(1).join("\n").trim();
+}
+
 /**
  * Checks every decision in a push, in commit order, against the session's task and the decision ids
  * the origin already holds. A decision may supersede one made earlier in the same push.

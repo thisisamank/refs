@@ -30,6 +30,7 @@ export default [
     route("compare", "routes/repo-compare.tsx"),
     route("pulls/:number", "routes/pull-layout.tsx", [
       index("routes/pull.tsx"),
+      route("reasoning", "routes/pull-reasoning.tsx"),
       route("commits", "routes/pull-commits.tsx"),
       route("files", "routes/pull-files.tsx"),
     ]),

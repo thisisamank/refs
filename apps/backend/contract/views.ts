@@ -48,6 +48,8 @@ export interface CommitSummary {
   readonly title: string;
   readonly author: string;
   readonly committedAt: Timestamp;
+  /** The full commit message. Present on change sets, where the commits carry the branch's reasoning. */
+  readonly message?: string;
   /** Who pushed it through refs, when known. Absent for commits imported from elsewhere. */
   readonly pushedBy?: Attribution;
 }

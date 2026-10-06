@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkDecisions, parseDecisions, reviewCommits } from "../decision.ts";
+import { checkDecisions, narrative, parseDecisions, reviewCommits } from "../decision.ts";
 
 const A = "DEC-01JB7Q3M8Z4K2N6V9XWRT5HYCE";
 const B = "DEC-01JB6ZK2P0R8D4T1M7QWN3VXSA";
@@ -99,4 +99,9 @@ test("reviews pushed commits into records to index and problems to report", () =
     { commit: "c3", message: "decision block 1: task is required." },
     { commit: "c4", message: `${A} already exists.` },
   ]);
+});
+
+test("narrative keeps the body and drops the subject and decision blocks", () => {
+  assert.equal(narrative(message), "Session writes were racing under concurrent logins.");
+  assert.equal(narrative("Subject only"), "");
 });
