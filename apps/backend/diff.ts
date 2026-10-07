@@ -275,6 +275,7 @@ async function compareHistory(handle: ArtifactsRepo, baseTip: string, headTip: s
     for (const parent of parents) mark(parent, flag);
   }
   const onlyHead = [...flags]
+    .reverse()
     .filter(([hash, flag]) => flag === HEAD && commits.has(hash))
     .map(([hash]) => summary(commits.get(hash)!))
     .sort((a, b) => a.committedAt - b.committedAt);

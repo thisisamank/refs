@@ -55,7 +55,7 @@ interface Deps {
  * access before asking; the key is never reachable from outside the Worker.
  */
 async function cachedChanges(deps: Deps, repoId: string, handle: ArtifactsRepo, baseTip: string, headTip: string): Promise<ChangeSet> {
-  const key = new Request(`${deps.origin}/__refs-cache/changes/v3/${repoId}/${baseTip}/${headTip}`);
+  const key = new Request(`${deps.origin}/__refs-cache/changes/v4/${repoId}/${baseTip}/${headTip}`);
   const cache = await caches.open("refs-changes").catch(() => null);
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return hit.json();

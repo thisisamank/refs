@@ -95,7 +95,7 @@ export default function PullFiles({ loaderData, actionData }: Route.ComponentPro
         }}
       />
       {human && (
-        <LayerCard>
+        <LayerCard id="review" className="scroll-mt-32">
           <LayerCard.Secondary className="font-semibold">Submit review</LayerCard.Secondary>
           <LayerCard.Primary>
             <form method="post" className="flex flex-col gap-4">

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { branchChanges, commitDetail, compareCommits, diffRows, lineDiff, mergeBase, rememberReads, rowsInRange } from "../diff.ts";
 
-function fakeRepo() {
+function fakeRepo(sameSecond = false) {
   const commits: Record<string, { treeHash: string; parents: string[] }> = {
     a: { treeHash: "ta", parents: [] },
     b: { treeHash: "tb", parents: ["a"] },
@@ -27,7 +27,7 @@ function fakeRepo() {
   return {
     readCommit: async (hash: string) => {
       const commit = commits[hash];
-      return commit ? { hash, ...commit, message: `commit ${hash}`, author: { name: "A", email: "a@example.com" }, committer: { name: "A", email: "a@example.com" }, authoredAt: 1, committedAt: "abcdm".indexOf(hash) + 1 } : null;
+      return commit ? { hash, ...commit, message: `commit ${hash}`, author: { name: "A", email: "a@example.com" }, committer: { name: "A", email: "a@example.com" }, authoredAt: 1, committedAt: sameSecond ? 1 : "abcdm".indexOf(hash) + 1 } : null;
     },
     readTree: async (hash: string) => trees[hash] ?? null,
     readBlob: async (hash: string) => (hash in blobs ? new Blob([blobs[hash]]) : null),
@@ -80,6 +80,11 @@ test("a branch that merged its base lists only its own commits", async () => {
   assert.equal(changes.base, "c");
   assert.deepEqual(changes.commits.map((commit) => commit.hash).sort(), ["d", "m"]);
   assert.deepEqual(changes.files.map((file) => file.path), ["file.txt"]);
+});
+
+test("commits made in the same second still list oldest first", async () => {
+  const changes = await branchChanges(fakeRepo(true), "c", "m");
+  assert.deepEqual(changes.commits.map((commit) => commit.hash), ["d", "m"]);
 });
 
 test("each commit on a branch lists the paths it changed against its first parent", async () => {

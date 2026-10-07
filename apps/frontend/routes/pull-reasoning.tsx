@@ -4,7 +4,7 @@ import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Empty } from "@cloudflare/kumo/components/empty";
 import { Input, InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { ArrowBendDownRightIcon, CheckCircleIcon, CompassIcon, GitBranchIcon, GitDiffIcon, LightbulbIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
+import { ArrowBendDownRightIcon, CheckCircleIcon, CompassIcon, GitBranchIcon, GitDiffIcon, LightbulbIcon, QuestionIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, type CommitSummary, type OnlineAgent, type ReviewThread } from "@refs/backend/contract";
 import { formatAgo } from "@refs/design-system";
 import { narrative, parseDecisions, type DecisionRecord } from "@refs/protocol";
@@ -211,6 +211,36 @@ interface Step {
   readonly commit: CommitSummary;
   readonly story: string;
   readonly decisions: readonly DecisionRecord[];
+  readonly problems: readonly string[];
+}
+
+function unexplained(step: Step): boolean {
+  return (step.commit.files?.length ?? 0) > 0 && !step.story && step.decisions.length === 0;
+}
+
+function Summary({ steps, supersededIn }: { steps: readonly Step[]; supersededIn: ReadonlyMap<string, number> }) {
+  const first = (test: (step: Step) => boolean) => steps.findIndex(test) + 1;
+  const live = steps.flatMap((step) => step.decisions).filter((record) => !supersededIn.has(record.decisionId));
+  const assumptions = live.reduce((total, record) => total + record.assumptions.length, 0);
+  const items = [
+    { count: live.length, one: "decision", many: "decisions", icon: <CheckCircleIcon className="text-kumo-success" />, step: first((step) => step.decisions.length > 0) },
+    { count: assumptions, one: "assumption to check", many: "assumptions to check", icon: <WarningIcon className="text-kumo-warning" />, step: first((step) => step.decisions.some((record) => record.assumptions.length > 0 && !supersededIn.has(record.decisionId))) },
+    { count: steps.filter(unexplained).length, one: "unexplained change", many: "unexplained changes", icon: <QuestionIcon className="text-kumo-warning" />, step: first(unexplained) },
+    { count: steps.filter((step) => step.problems.length > 0).length, one: "unreadable record", many: "unreadable records", icon: <WarningIcon className="text-kumo-danger" />, step: first((step) => step.problems.length > 0) },
+  ].filter((item) => item.count > 0);
+  return (
+    <p className="m-0 mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-kumo-subtle">
+      <span>
+        {steps.length} {steps.length === 1 ? "step" : "steps"}, oldest first
+      </span>
+      {items.map((item) => (
+        <a key={item.one} href={`#step-${item.step}`} className="flex items-center gap-1.5 text-kumo-default hover:text-kumo-link">
+          {item.icon}
+          {item.count} {item.count === 1 ? item.one : item.many}
+        </a>
+      ))}
+    </p>
+  );
 }
 
 function Section({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
@@ -321,11 +351,10 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
       <Empty icon={<ArrowBendDownRightIcon size={40} className="text-kumo-subtle" />} title="No reasoning yet" description={changes ? `${pull.base} already contains every commit on ${pull.head}.` : `The ${pull.head} branch no longer exists.`} />
     );
 
-  const steps: Step[] = changes.commits.map((commit) => ({
-    commit,
-    story: narrative(commit.message ?? ""),
-    decisions: parseDecisions(commit.message ?? "").decisions,
-  }));
+  const steps: Step[] = changes.commits.map((commit) => {
+    const parsed = parseDecisions(commit.message ?? "");
+    return { commit, story: narrative(commit.message ?? ""), decisions: parsed.decisions, problems: parsed.problems.map((problem) => problem.message) };
+  });
   const supersededIn = new Map<string, number>();
   steps.forEach((step, index) => step.decisions.forEach((record) => record.supersedes.forEach((id) => supersededIn.set(id, index + 1))));
 
@@ -346,10 +375,11 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
           <Branches commit={changes.base} />
         </LayerCard>
       )}
+      <Summary steps={steps} supersededIn={supersededIn} />
       <ol className="relative m-0 flex list-none flex-col gap-6 p-0 before:absolute before:top-4 before:bottom-4 before:left-4 before:w-0.5 before:bg-kumo-line">
-        {steps.map(({ commit, story, decisions }, index) => {
+        {steps.map((step, index) => {
+          const { commit, story, decisions, problems } = step;
           const files = commit.files ?? [];
-          const unexplained = files.length > 0 && !story && decisions.length === 0;
           return (
             <li key={commit.hash} id={`step-${index + 1}`} className="relative flex gap-3">
               <span id={commit.hash} className="absolute -top-20" />
@@ -357,7 +387,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
               <LayerCard className="min-w-0 flex-1">
                 <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
                   <span className="min-w-0">
-                    {unexplained && (
+                    {unexplained(step) && (
                       <Badge variant="warning" className="mr-2">
                         Unexplained change
                       </Badge>
@@ -375,9 +405,15 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
                     </LinkButton>
                   </span>
                 </LayerCard.Secondary>
-                {(story || decisions.length > 0) && (
+                {(story || decisions.length > 0 || problems.length > 0) && (
                   <LayerCard.Primary className="flex flex-col gap-4 px-5 py-4">
                     {story && <p className="m-0 whitespace-pre-line text-kumo-default">{story}</p>}
+                    {problems.map((problem) => (
+                      <p key={problem} className="m-0 flex items-start gap-2 text-sm text-kumo-danger">
+                        <WarningIcon className="mt-0.5 shrink-0" />
+                        <span>A decision record in this commit could not be read, so it is not shown. {problem}</span>
+                      </p>
+                    ))}
                     {decisions.map((record) => (
                       <Decision key={record.decisionId} record={record} before={index === 0 ? changes.base : steps[index - 1].commit.hash} supersededIn={supersededIn.get(record.decisionId)} />
                     ))}
