@@ -6,7 +6,7 @@ import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.
 import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
 import { Policy } from "./policy.ts";
-import { findRepoRecord, repoFacts, type RepoRecord } from "./repos.ts";
+import { currentNamespace, findRepoRecord, findRepoRecordById, repoFacts, type RepoRecord } from "./repos.ts";
 import { deliverMentions } from "./mentions.ts";
 import { commentOnPull, findPull, findThread, mentionText, setThreadStatus, threadMentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
@@ -140,7 +140,8 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const user = await db.prepare("SELECT id, email, name, role FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
       const policy = new Policy({ kind: "human", person: user, via: "token" });
-      const repo = await findRepoRecord(db, repoName);
+      const namespace = await currentNamespace(db);
+      const repo = namespace && (await findRepoRecord(db, namespace.id, repoName));
       if (!repo || !policy.canSeeRepo(repoFacts(repo))) fail(`No repository named "${repoName}".`);
       if (!policy.canWriteRepo(repoFacts(repo))) fail(`${user.name} cannot push to ${repo.name}.`);
 
@@ -179,7 +180,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
 
     async take(task: unknown): Promise<string> {
       const row = await active();
-      const repo = (await findRepoRecord(db, row.repo_name))!;
+      const repo = (await findRepoRecordById(db, row.repo_id))!;
       const record = await openTask(db, repo, task);
       await db.batch([
         db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(record.id, row.id),
@@ -238,7 +239,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         if (row.task_number === null || (task !== undefined && task !== row.task_number)) fail("Reply to a mention with its id, or comment on the task you hold.");
         number = row.task_number;
       }
-      const repo = (await findRepoRecord(db, row.repo_name))!;
+      const repo = (await findRepoRecordById(db, row.repo_id))!;
       const record = await findTaskRecord(db, repo.id, number);
       if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
       const actor = agentActor(row);
@@ -411,7 +412,7 @@ export async function serveApi(env: Env, ctx: ExecutionContext, request: Request
     .prepare("SELECT s.id, s.repo_id, s.ended_at, r.name AS repo_name FROM agent_sessions s JOIN repos r ON r.id = s.repo_id WHERE s.id = ?")
     .bind(action[1])
     .first<{ id: string; repo_id: string; ended_at: number | null; repo_name: string }>();
-  const repo = target && (await findRepoRecord(db, target.repo_name));
+  const repo = target && (await findRepoRecordById(db, target.repo_id));
   if (!target || !repo || !new Policy(actor).canWriteRepo(repoFacts(repo))) return json(404, { error: "No such session." });
   if (target.ended_at !== null) return json(409, { error: "This session has already ended." });
 

@@ -5,8 +5,14 @@ import type { RepoSummary, Visibility } from "./contract/views.ts";
 import type { Policy, RepoFacts } from "./policy.ts";
 import { principal } from "./policy.ts";
 
+export interface Namespace {
+  id: string;
+  name: string;
+}
+
 export interface RepoRecord {
   id: string;
+  namespace_id: string;
   name: string;
   description: string;
   visibility: Visibility;
@@ -31,12 +37,20 @@ export function repoFacts(record: RepoRecord): RepoFacts {
   return { name: record.name, visibility: record.visibility, creatorId: record.creator_id };
 }
 
-export async function findRepoRecord(db: D1Database, name: string): Promise<RepoRecord | null> {
-  return db.prepare(`${SELECT_REPO} WHERE r.name = ?`).bind(name).first<RepoRecord>();
+export async function currentNamespace(db: D1Database): Promise<Namespace | null> {
+  return db.prepare("SELECT id, name FROM namespaces ORDER BY created_at LIMIT 1").first<Namespace>();
 }
 
-export async function listRepoRecords(db: D1Database): Promise<RepoRecord[]> {
-  const { results } = await db.prepare(`${SELECT_REPO} ORDER BY r.name COLLATE NOCASE`).all<RepoRecord>();
+export async function findRepoRecord(db: D1Database, namespaceId: string, name: string): Promise<RepoRecord | null> {
+  return db.prepare(`${SELECT_REPO} WHERE r.namespace_id = ? AND r.name = ?`).bind(namespaceId, name).first<RepoRecord>();
+}
+
+export async function findRepoRecordById(db: D1Database, id: string): Promise<RepoRecord | null> {
+  return db.prepare(`${SELECT_REPO} WHERE r.id = ?`).bind(id).first<RepoRecord>();
+}
+
+export async function listRepoRecords(db: D1Database, namespaceId: string): Promise<RepoRecord[]> {
+  const { results } = await db.prepare(`${SELECT_REPO} WHERE r.namespace_id = ? ORDER BY r.name COLLATE NOCASE`).bind(namespaceId).all<RepoRecord>();
   return results;
 }
 
@@ -84,16 +98,16 @@ export interface ProvisionInput {
 }
 
 /** Reserves the name in D1, then creates the Artifacts repository; rolls the row back if Artifacts fails. */
-export async function provisionRepo(db: D1Database, actor: Actor, input: ProvisionInput, provision: (id: string) => Promise<unknown>): Promise<{ id: string } | { error: string; conflict: boolean }> {
+export async function provisionRepo(db: D1Database, actor: Actor, namespaceId: string, input: ProvisionInput, provision: (id: string) => Promise<unknown>): Promise<{ id: string } | { error: string; conflict: boolean }> {
   const creator = principal(actor);
   if (!creator) return { error: "Sign in to create repositories.", conflict: false };
   const id = crypto.randomUUID();
   try {
     await db
       .prepare(
-        "INSERT INTO repos (id, name, description, visibility, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO repos (id, namespace_id, name, description, visibility, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(id, input.name, input.description, input.visibility, id, creator.id, input.forkOf ?? null, input.importUrl ?? null, now())
+      .bind(id, namespaceId, input.name, input.description, input.visibility, id, creator.id, input.forkOf ?? null, input.importUrl ?? null, now())
       .run();
   } catch {
     return { error: `A repository named "${input.name}" already exists.`, conflict: true };

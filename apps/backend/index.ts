@@ -30,7 +30,7 @@ import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, sco
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
-import { descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { currentNamespace, descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
@@ -64,17 +64,13 @@ function session(token: string): Session {
   return { token, maxAge: SESSION_TTL_SECONDS };
 }
 
-async function orgName(db: D1Database): Promise<string | null> {
-  return db.prepare("SELECT name FROM org WHERE id = 1").first<string>("name");
-}
-
 export function createBackend(env: Env, ctx: ExecutionContext): Backend {
   return {
     async refs(request) {
-      const org = await orgName(env.DB);
-      if (org === null) raise("setup_required", "The organization has not been set up.");
+      const namespace = await currentNamespace(env.DB);
+      if (namespace === null) raise("setup_required", "The organization has not been set up.");
       const { actor } = await resolveActor(env.DB, ctx, request);
-      return openRefs({ env, ctx, origin: new URL(request.url).origin }, new Policy(actor), org);
+      return openRefs({ env, ctx, origin: new URL(request.url).origin }, new Policy(actor), namespace);
     },
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
@@ -87,8 +83,8 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
   const db = env.DB;
   return {
     async status() {
-      const name = await orgName(db);
-      return { org: name === null ? null : { name } };
+      const namespace = await currentNamespace(db);
+      return { org: namespace === null ? null : { name: namespace.name } };
     },
 
     async setup(input) {
@@ -98,11 +94,13 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const accountProblem = accountError(input.name, input.password);
       if (accountProblem) return invalid(accountProblem);
 
+      if (await currentNamespace(db)) return problem("conflict", "This organization is already set up. Sign in instead.");
       const id = crypto.randomUUID();
       const at = now();
+      const slug = input.org.trim().toLowerCase().replace(/\s+/g, "-");
       try {
         await db.batch([
-          db.prepare("INSERT INTO org (id, name, created_at) VALUES (1, ?, ?)").bind(input.org, at),
+          db.prepare("INSERT INTO namespaces (id, slug, name, created_at) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), slug, input.org, at),
           db.prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)").bind(id, email, input.name, await hashPassword(input.password), at),
         ]);
       } catch {
@@ -125,9 +123,9 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
     },
 
     async invitation(token) {
-      const [org, invite] = await Promise.all([orgName(db), pendingInvite(db, token)]);
-      if (!org || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
-      return openInvitation(db, ctx, token, org, invite);
+      const [namespace, invite] = await Promise.all([currentNamespace(db), pendingInvite(db, token)]);
+      if (!namespace || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
+      return openInvitation(db, ctx, token, namespace.name, invite);
     },
   };
 }
@@ -172,8 +170,9 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   if (badCredentials) return unauthorized();
 
   const policy = new Policy(actor);
-  const record = await findRepoRecord(env.DB, route.repo);
-  const facts = record && repoFacts(record);
+  const namespace = await currentNamespace(env.DB);
+  const record = namespace && (await findRepoRecord(env.DB, namespace.id, route.repo));
+  const facts = record ? repoFacts(record) : null;
   const allowed = facts !== null && policy.canSeeRepo(facts) && (scopeFor(route.service) === "read" || policy.canWriteRepo(facts));
   if (!allowed) return policy.signedIn ? new Response("Repository not found\n", { status: 404 }) : unauthorized();
 
@@ -233,7 +232,7 @@ async function detectMerges(env: Env, actor: Actor, record: RepoRecord, updates:
   if (merged.length) await env.DB.batch(merged);
 }
 
-function openRefs(deps: Deps, policy: Policy, org: string): Refs {
+function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
   const { env } = deps;
   const db = env.DB;
   const actor = policy.actor;
@@ -241,7 +240,7 @@ function openRefs(deps: Deps, policy: Policy, org: string): Refs {
   const signedIn = (): Person => policy.person ?? raise("sign_in_required", "Sign in to continue.");
 
   async function visibleRepo(name: string): Promise<RepoRecord> {
-    const record = await findRepoRecord(db, name);
+    const record = await findRepoRecord(db, namespace.id, name);
     if (!record || !policy.canSeeRepo(repoFacts(record))) raise("not_found", `No repository named "${name}".`);
     return record;
   }
@@ -251,22 +250,22 @@ function openRefs(deps: Deps, policy: Policy, org: string): Refs {
     const nameProblem = repoNameError(input.name) ?? descriptionError(input.description);
     if (nameProblem) return invalid(nameProblem, repoNameError(input.name) ? "name" : "description");
 
-    const created = await provisionRepo(db, actor, input, create);
+    const created = await provisionRepo(db, actor, namespace.id, input, create);
     if ("error" in created) return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
     await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
-    return ok(repoSummary((await findRepoRecord(db, input.name))!, policy, deps.origin));
+    return ok(repoSummary((await findRepoRecord(db, namespace.id, input.name))!, policy, deps.origin));
   }
 
   const refs: Refs = {
     viewer: {
-      org: { name: org },
+      org: { name: namespace.name },
       person: policy.person,
       agent: actor.kind === "agent" ? actor.agent : null,
       can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels() },
     },
 
     async repos() {
-      return (await listRepoRecords(db)).filter((record) => policy.canSeeRepo(repoFacts(record))).map((record) => repoSummary(record, policy, deps.origin));
+      return (await listRepoRecords(db, namespace.id)).filter((record) => policy.canSeeRepo(repoFacts(record))).map((record) => repoSummary(record, policy, deps.origin));
     },
 
     async repo(name) {
@@ -313,7 +312,7 @@ function openRefs(deps: Deps, policy: Policy, org: string): Refs {
       const textProblem = tasks.titleError(title) ?? tasks.bodyError(body);
       if (textProblem) return invalid(textProblem, tasks.titleError(title) ? "title" : "body");
 
-      const repo = await findRepoRecord(db, input.repo);
+      const repo = await findRepoRecord(db, namespace.id, input.repo);
       if (!repo || !policy.canSeeRepo(repoFacts(repo))) return invalid("Choose a repository.", "repo");
       if (input.assignee && !(await tasks.personExists(db, input.assignee))) return invalid("Choose a member to assign.", "assignee");
 
@@ -348,7 +347,7 @@ function openRefs(deps: Deps, policy: Policy, org: string): Refs {
     },
 
     attenuate(grant: Grant) {
-      return openRefs(deps, policy.narrowed(grant), org);
+      return openRefs(deps, policy.narrowed(grant), namespace);
     },
   };
   return refs;

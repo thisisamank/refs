@@ -77,7 +77,8 @@ test("a pushed decision that supersedes a steered one marks its open threads add
 test("a branched pull request knows where it started, and its source lists it", async () => {
   const sqlite = migrated();
   sqlite.exec("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES ('u1', 'a@example.com', 'Aman', 'x', 'owner', 0)");
-  sqlite.exec("INSERT INTO repos (id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'source', 'private', 'source', 'u1', 0)");
+  sqlite.exec("INSERT INTO namespaces (id, slug, name, created_at) VALUES ('ns', 'refs', 'refs', 0)");
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'source', 'private', 'source', 'u1', 0)");
   const db = d1(sqlite);
   const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
   const pull = { repoId: "repo", title: "Sessions in DOs", body: "", authorId: "u1", taskId: null, base: "main" };
