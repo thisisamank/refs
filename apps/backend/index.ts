@@ -277,15 +277,19 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
     return record;
   }
 
-  async function provision(input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.created" | "repo.forked" | "repo.imported", data: Record<string, string>): Promise<Outcome<RepoSummary>> {
-    if (!home || !policy.canCreateRepos()) raise("sign_in_required", "Sign in to create repositories.");
+  async function provision(input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.created" | "repo.forked" | "repo.imported", data: Record<string, string>, owner?: string): Promise<Outcome<RepoSummary>> {
+    signedIn();
+    const target = owner ? mine.find((namespace) => namespace.slug === owner.toLowerCase()) : event === "repo.forked" ? mine[0] : home;
+    if (!target) return invalid("Choose a namespace you belong to.", "owner");
+    const targetPolicy = target.id === home?.id ? policy : await namespacePolicy(db, policy, target.id);
+    if (!targetPolicy.canCreateRepos()) return invalid(`You can't create repositories in ${target.slug}.`, "owner");
     const nameProblem = repoNameError(input.name) ?? descriptionError(input.description);
     if (nameProblem) return invalid(nameProblem, repoNameError(input.name) ? "name" : "description");
 
-    const created = await provisionRepo(db, actor, home.id, input, create);
+    const created = await provisionRepo(db, actor, target.id, input, create);
     if ("error" in created) return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
     await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
-    return ok(repoSummary((await findRepoRecordById(db, created.id))!, policy, deps.origin));
+    return ok(repoSummary((await findRepoRecordById(db, created.id))!, targetPolicy, deps.origin));
   }
 
   const refs: Refs = {
@@ -311,12 +315,34 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
       const description = input.description.trim();
       const values = { name: input.name.trim(), description, visibility: input.visibility };
       if (!input.importFrom) {
-        return provision(values, (id) => env.ARTIFACTS.create(id, { description: description || undefined, setDefaultBranch: "main" }), "repo.created", { visibility: input.visibility });
+        return provision(values, (id) => env.ARTIFACTS.create(id, { description: description || undefined, setDefaultBranch: "main" }), "repo.created", { visibility: input.visibility }, input.owner);
       }
       const url = input.importFrom.trim();
       const urlProblem = importUrlError(url);
       if (urlProblem) return invalid(urlProblem, "importFrom");
-      return provision({ ...values, importUrl: url }, (id) => env.ARTIFACTS.import({ source: { url }, target: { name: id, opts: { description: description || undefined } } }), "repo.imported", { url });
+      return provision({ ...values, importUrl: url }, (id) => env.ARTIFACTS.import({ source: { url }, target: { name: id, opts: { description: description || undefined } } }), "repo.imported", { url }, input.owner);
+    },
+
+    async createOrganization(input) {
+      const person = signedIn();
+      if (actor.kind !== "human") raise("not_found", "Only people create organizations.");
+      const slug = input.slug.trim().toLowerCase();
+      const name = input.name.trim() || slug;
+      const slugProblem = slugError(slug);
+      if (slugProblem) return invalid(slugProblem, "slug");
+      if (name.length > 64) return invalid("Display names are at most 64 characters.", "name");
+      if (await handleTaken(db, slug)) return problem("conflict", `"${slug}" is taken.`, "slug");
+      const id = crypto.randomUUID();
+      const at = now();
+      try {
+        await db.batch([
+          db.prepare("INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES (?, ?, ?, 'org', ?)").bind(id, slug, name, at),
+          db.prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)").bind(id, person.id, at),
+        ]);
+      } catch {
+        return problem("conflict", `"${slug}" was just taken.`, "slug");
+      }
+      return ok({ slug, name, kind: "org" });
     },
 
     async tasks(query: TaskQuery) {
@@ -397,7 +423,7 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
   return refs;
 }
 
-type Provision = (input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.forked", data: Record<string, string>) => Promise<Outcome<RepoSummary>>;
+type Provision = (input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.forked", data: Record<string, string>, owner?: string) => Promise<Outcome<RepoSummary>>;
 
 function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Provision): Repo {
   const { env, ctx } = deps;
@@ -566,6 +592,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
         },
         "repo.forked",
         { from: record.full_name },
+        input.owner,
       );
     },
 

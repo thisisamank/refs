@@ -13,6 +13,7 @@ export type {
   Members,
   Waitlist,
   NewRepo,
+  NewOrganization,
   NewPull,
   NewTask,
   PendingInvitation,

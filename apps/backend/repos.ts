@@ -31,7 +31,7 @@ export interface RepoRecord {
 
 const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
-const RESERVED_SLUGS = new Set(["new", "setup", "login", "logout", "signup", "waitlist", "invite", "settings", "tasks", "assets", "api", "mcp", "oauth", "install", "cli", "admin"]);
+const RESERVED_SLUGS = new Set(["organizations", "switch", "new", "setup", "login", "logout", "signup", "waitlist", "invite", "settings", "tasks", "assets", "api", "mcp", "oauth", "install", "cli", "admin"]);
 
 const SELECT_REPO =
   "SELECT r.*, n.slug || '/' || r.name AS full_name, fn.slug || '/' || f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM pulls p WHERE p.repo_id = r.id AND p.status = 'open') AS open_pulls, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r JOIN namespaces n ON n.id = r.namespace_id LEFT JOIN repos f ON f.id = r.forked_from_repo_id LEFT JOIN namespaces fn ON fn.id = f.namespace_id";

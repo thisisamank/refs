@@ -39,6 +39,7 @@ import type {
   Viewer,
   Visibility,
   WaitlistEntry,
+  NamespaceRef,
 } from "./views.ts";
 
 /**
@@ -116,6 +117,13 @@ export interface NewRepo {
   readonly visibility: Visibility;
   /** Copy an existing public HTTPS Git repository instead of starting empty. */
   readonly importFrom?: string;
+  /** The slug of a namespace the viewer belongs to. Defaults to the handle's namespace for new repositories, and to the viewer's own account for forks. */
+  readonly owner?: string;
+}
+
+export interface NewOrganization {
+  readonly slug: string;
+  readonly name: string;
 }
 
 export interface TaskQuery {
@@ -144,6 +152,8 @@ export interface Refs {
   /** Throws `not_found` when the repository is missing or the actor may not see it. */
   repo(name: string): Promise<Repo>;
   createRepo(input: NewRepo): Promise<Outcome<RepoSummary>>;
+  /** Creates an organization owned by the signed-in person. Its slug shares one space with usernames. */
+  createOrganization(input: NewOrganization): Promise<Outcome<NamespaceRef>>;
   tasks(query: TaskQuery): Promise<{ readonly page: Page<TaskSummary>; readonly counts: TaskCounts }>;
   /**
    * Throws `not_found` when the task is missing or outside the actor's grant. A task that was

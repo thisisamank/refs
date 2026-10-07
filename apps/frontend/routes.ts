@@ -12,6 +12,7 @@ export default [
   route("switch", "routes/switch.ts"),
   route("invite/:token", "routes/invite.tsx"),
   route("new", "routes/new.tsx"),
+  route("organizations/new", "routes/organization-new.tsx"),
   route("tasks", "routes/tasks.tsx"),
   route("tasks/new", "routes/task-new.tsx"),
   route("tasks/labels", "routes/labels.tsx"),

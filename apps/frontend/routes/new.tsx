@@ -7,8 +7,9 @@ import { failed, formText, signedIn } from "../lib/session";
 export const meta: Route.MetaFunction = () => [{ title: "New repository · refs" }];
 
 export function loader({ context }: Route.LoaderArgs) {
-  signedIn(context);
-  return null;
+  const { viewer } = signedIn(context);
+  const current = viewer.namespaces.find((namespace) => namespace.slug === viewer.namespace?.slug);
+  return { owners: viewer.namespaces, owner: current?.slug ?? viewer.namespaces[0]?.slug };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -20,11 +21,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   throw redirect(`/${outcome.value.name}`);
 }
 
-export default function NewRepository({ actionData }: Route.ComponentProps) {
+export default function NewRepository({ loaderData, actionData }: Route.ComponentProps) {
   return (
     <AppShell>
       <PageHeader title="New repository" description="Start an empty repository, or import one from a public Git URL." />
-      <RepoForm submit="Create repository" error={actionData?.error} values={actionData?.values} allowImport />
+      <RepoForm submit="Create repository" error={actionData?.error} values={actionData?.values ?? { owner: loaderData.owner }} owners={loaderData.owners} allowImport />
     </AppShell>
   );
 }

@@ -2,7 +2,7 @@ import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { CaretDownIcon, CheckSquareIcon, GitBranchIcon, PlusIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretDownIcon, CheckSquareIcon, GitBranchIcon, PlusIcon } from "@phosphor-icons/react";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { Link } from "../provider";
 import { Avatar, Wordmark } from "./brand";
@@ -81,6 +81,9 @@ function CreateMenu() {
         </DropdownMenu.LinkItem>
         <DropdownMenu.LinkItem href="/tasks/new" icon={<CheckSquareIcon />}>
           New task
+        </DropdownMenu.LinkItem>
+        <DropdownMenu.LinkItem href="/organizations/new" icon={<BuildingsIcon />}>
+          New organization
         </DropdownMenu.LinkItem>
       </DropdownMenu.Content>
     </DropdownMenu>

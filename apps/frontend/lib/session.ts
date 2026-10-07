@@ -1,6 +1,6 @@
 import { data, redirect } from "react-router";
 import type { RouterContextProvider } from "react-router";
-import { SESSION_COOKIE, refsErrorCode, type Gate, type Problem, type Refs, type Session } from "@refs/backend/contract";
+import { NAMESPACE_COOKIE, SESSION_COOKIE, refsErrorCode, type Gate, type Problem, type Refs, type Session } from "@refs/backend/contract";
 import { refsContext, requestContext } from "../context";
 
 type Context = Readonly<RouterContextProvider>;
@@ -21,6 +21,10 @@ export function sessionToken(request: Request): string | null {
 
 export function sessionCookie(session: Session): string {
   return `${SESSION_COOKIE}=${session.token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${session.maxAge}`;
+}
+
+export function namespaceCookie(slug: string): string {
+  return `${NAMESPACE_COOKIE}=${slug}; Path=/; Secure; SameSite=Lax; Max-Age=31536000`;
 }
 
 export function clearedSessionCookie(): string {

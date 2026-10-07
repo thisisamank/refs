@@ -6,8 +6,10 @@ import { failed, found, signedIn, fullName } from "../lib/session";
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `Fork ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const { summary } = await found(signedIn(context).repo(fullName(params)));
-  return { source: summary.name, values: { name: `${summary.name}-fork`, description: summary.description, visibility: summary.visibility } };
+  const refs = signedIn(context);
+  const { summary } = await found(refs.repo(fullName(params)));
+  const owners = refs.viewer.namespaces;
+  return { source: summary.name, owners, values: { owner: owners[0]?.slug, name: summary.name.slice(summary.name.indexOf("/") + 1), description: summary.description, visibility: summary.visibility } };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -23,9 +25,9 @@ export default function RepoFork({ loaderData, actionData }: Route.ComponentProp
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-xl font-semibold">Fork {loaderData.source}</h2>
-        <p className="m-0 text-kumo-subtle">A fork copies every branch and tag into a new repository in your namespace.</p>
+        <p className="m-0 text-kumo-subtle">A fork copies every branch and tag into a new repository in a namespace you choose.</p>
       </div>
-      <RepoForm submit="Create fork" error={actionData?.error} values={actionData?.values ?? loaderData.values} />
+      <RepoForm submit="Create fork" error={actionData?.error} values={actionData?.values ?? loaderData.values} owners={loaderData.owners} />
     </div>
   );
 }

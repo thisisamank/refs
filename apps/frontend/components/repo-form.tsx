@@ -3,19 +3,21 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Radio } from "@cloudflare/kumo/components/radio";
+import { Select } from "@cloudflare/kumo/components/select";
 import { Form, useNavigation } from "react-router";
-import type { Visibility } from "@refs/backend/contract";
+import type { NamespaceRef, Visibility } from "@refs/backend/contract";
 
 export interface RepoFormValues {
+  owner?: string;
   name?: string;
   description?: string;
   visibility?: Visibility;
   importUrl?: string;
 }
 
-export function readRepoForm(form: FormData): { name: string; description: string; visibility: Visibility } {
+export function readRepoForm(form: FormData): { owner: string; name: string; description: string; visibility: Visibility } {
   const text = (name: string) => String(form.get(name) ?? "").trim();
-  return { name: text("name"), description: text("description"), visibility: text("visibility") === "public" ? "public" : "private" };
+  return { owner: text("owner"), name: text("name"), description: text("description"), visibility: text("visibility") === "public" ? "public" : "private" };
 }
 
 export function VisibilityField({ defaultValue }: { defaultValue: Visibility }) {
@@ -27,12 +29,13 @@ export function VisibilityField({ defaultValue }: { defaultValue: Visibility }) 
   );
 }
 
-export function RepoForm({ submit, error, values, allowImport }: { submit: string; error?: string; values?: RepoFormValues; allowImport?: boolean }) {
+export function RepoForm({ submit, error, values, owners, allowImport }: { submit: string; error?: string; values?: RepoFormValues; owners: readonly NamespaceRef[]; allowImport?: boolean }) {
   const submitting = useNavigation().state === "submitting";
   return (
     <Form key={JSON.stringify({ error, values })} method="post" className="flex max-w-2xl flex-col gap-6">
       {error && <Banner variant="error" description={error} />}
       <LayerCard className="flex flex-col gap-5 p-6">
+        <Select label="Owner" name="owner" defaultValue={values?.owner ?? owners[0]?.slug} items={Object.fromEntries(owners.map((owner) => [owner.slug, owner.slug]))} />
         <Input
           label="Repository name"
           name="name"
