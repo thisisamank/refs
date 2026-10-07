@@ -24,6 +24,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
 import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
+import * as mail from "./mail.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
@@ -120,7 +121,11 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       } catch {
         return problem("conflict", "That email or handle was just taken. Try again.");
       }
-      if (!adminEmails(env).has(email)) return ok({ session: null });
+      if (!adminEmails(env).has(email)) {
+        mail.send(env, ctx, mail.waitlisted(env.PUBLIC_ORIGIN, email, handle));
+        for (const admin of adminEmails(env)) mail.send(env, ctx, mail.newSignup(env.PUBLIC_ORIGIN, admin, { name: input.name, email, handle }));
+        return ok({ session: null });
+      }
       await db.batch(activateUser(db, id, at));
       return ok({ session: session(await createSession(db, id)) });
     },
@@ -434,7 +439,7 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
     async waitlist() {
       const person = signedIn();
       if (actor.kind !== "human" || !adminEmails(env).has(person.email.toLowerCase())) raise("not_found", "The waitlist is for admins.");
-      return openWaitlist(db);
+      return openWaitlist(env, deps.ctx);
     },
 
     attenuate(grant: Grant) {
@@ -1103,7 +1108,8 @@ function openMe(env: Env, person: Person): Me {
   };
 }
 
-function openWaitlist(db: D1Database): Waitlist {
+function openWaitlist(env: Env, ctx: ExecutionContext): Waitlist {
+  const db = env.DB;
   return {
     async list() {
       const { results } = await db
@@ -1119,6 +1125,8 @@ function openWaitlist(db: D1Database): Waitlist {
       } catch {
         return problem("conflict", "Someone already has this person's handle. Ask them to sign up again with another one.");
       }
+      const person = await db.prepare("SELECT email, handle FROM users WHERE id = ?").bind(id).first<{ email: string; handle: string }>();
+      if (person) mail.send(env, ctx, mail.approved(env.PUBLIC_ORIGIN, person.email, person.handle));
       return ok();
     },
   };
@@ -1175,7 +1183,9 @@ function openMembers(deps: Deps, policy: Policy, namespace: Namespace): Members 
         recordEvent(db, policy.actor, "org", "member.invited", { email, role: input.role }, at),
       ]);
       const invitation: Invitation = { id, email, role: input.role, invitedBy: { id: inviter.id, name: inviter.name }, expiresAt: at + INVITE_TTL_SECONDS, expired: false };
-      return ok({ invitation, link: `${deps.origin}/invite/${token}` });
+      const link = `${deps.origin}/invite/${token}`;
+      mail.send(deps.env, deps.ctx, mail.invited(email, namespace.name, inviter.name, link));
+      return ok({ invitation, link });
     },
 
     async revokeInvitation(id) {
