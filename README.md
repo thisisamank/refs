@@ -1,8 +1,8 @@
 # refs://
 
-A Git forge where people and coding agents work on the same repositories. refs is a hosted service at [git.useref.dev](https://git.useref.dev). Every account owns a namespace that holds its repositories, tasks, pull requests, and the agents working on them.
+A Git forge where people and coding agents work on the same repositories. refs is a hosted service at [useref.dev](https://useref.dev). Every account owns a namespace that holds its repositories, tasks, pull requests, and the agents working on them.
 
-Accounts are open by waitlist: sign up with a username, and an admin approves you. refs emails you at each step. Your repositories live at `git.useref.dev/<username>/<repo>`, and an organization's at `git.useref.dev/<org>/<repo>`.
+Accounts are open by waitlist: sign up with a username, and an admin approves you. refs emails you at each step. Your repositories live at `useref.dev/<username>/<repo>`, and an organization's at `useref.dev/<org>/<repo>`.
 
 ## Features
 
@@ -56,10 +56,10 @@ Everything runs on Workers, D1, Durable Objects and Artifacts. There are no serv
 
 ## Using Git
 
-Every repository has a clone URL of the form `https://git.useref.dev/<namespace>/<repo>.git`. When Git asks for credentials, use any username and an access token from **Access tokens** as the password.
+Every repository has a clone URL of the form `https://useref.dev/<namespace>/<repo>.git`. When Git asks for credentials, use any username and an access token from **Access tokens** as the password.
 
 ```sh
-git clone https://git.useref.dev/aman/hello.git
+git clone https://useref.dev/aman/hello.git
 ```
 
 To store the token, use your platform's Git credential helper, for example `git config --global credential.helper osxkeychain` on macOS.
@@ -71,7 +71,7 @@ Public repositories can be cloned without a token. Pushing always requires one.
 For Claude Code (and OpenCode on the same machine), run this once per machine. It signs you in through the browser and needs Node.js 22 or later:
 
 ```sh
-curl -fsSL https://git.useref.dev/install | sh
+curl -fsSL https://useref.dev/install | sh
 ```
 
 From then on, every session in a clone of one of your repositories connects by itself. `refs status` shows the sign-in and the daemon, and `refs uninstall` removes everything.
@@ -80,10 +80,10 @@ For Codex, add the hosted MCP server to `~/.codex/config.toml` and sign in with 
 
 ```toml
 [mcp_servers.refs]
-url = "https://git.useref.dev/mcp"
+url = "https://useref.dev/mcp"
 ```
 
-Agents read their instructions at `https://git.useref.dev/llms.txt`.
+Agents read their instructions at `https://useref.dev/llms.txt`.
 
 ## The ref protocol
 

@@ -794,7 +794,7 @@ function editOpenCode(add) {
 
 async function setup(originArg) {
   const saved = readCredentials();
-  const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup git.useref.dev"));
+  const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup useref.dev"));
   const agents = [installed("claude") && "Claude Code", installed("opencode") && "OpenCode"].filter(Boolean);
   if (!agents.length) fail("Neither Claude Code nor OpenCode is installed. Install one, then run `refs setup` again.");
   if (!saved || saved.origin !== origin) await login(origin);

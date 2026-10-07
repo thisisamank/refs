@@ -4,7 +4,7 @@ Status: accepted, 2026-10-07. Supersedes the 2026-10-07 decision "one organizati
 
 ## Decision
 
-refs is one hosted service at git.useref.dev, not software each team deploys. Every person has a username, which is their personal namespace, and people create organizations, like GitHub. Usernames and organization names share one space.
+refs is one hosted service at useref.dev, not software each team deploys. Every person has a username, which is their personal namespace, and people create organizations, like GitHub. Usernames and organization names share one space.
 
 All namespaces live in one D1 database. Tenant data carries a `namespace_id` (repositories, labels, invitations, memberships), and everything else hangs off a repository. All Git data lives in one Artifacts namespace, and each repository's storage has an opaque name.
 
