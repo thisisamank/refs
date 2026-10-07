@@ -59,6 +59,7 @@ export function toDetail(row: TaskRecord, labels: Label[], comments: number): Ta
 }
 
 export interface TaskFilter {
+  namespaceId: string;
   status: TaskStatus;
   repoId?: string;
   label?: string;
@@ -68,8 +69,8 @@ export interface TaskFilter {
 }
 
 export async function listTasks(db: D1Database, filter: TaskFilter): Promise<{ page: Page<TaskSummary>; counts: TaskCounts }> {
-  const conditions: string[] = [];
-  const bindings: (string | number)[] = [];
+  const conditions: string[] = ["t.repo_id IN (SELECT id FROM repos WHERE namespace_id = ?)"];
+  const bindings: (string | number)[] = [filter.namespaceId];
   if (filter.repoId) {
     conditions.push("t.repo_id = ?");
     bindings.push(filter.repoId);
@@ -142,7 +143,9 @@ export async function createTaskRecord(
   const created = row!;
   await db.batch([
     recordEvent(db, actor, taskStream(created.id), "task.opened", { title: input.title }, at),
-    ...input.labelIds.map((labelId) => db.prepare("INSERT OR IGNORE INTO task_labels (task_id, label_id) SELECT ?, id FROM labels WHERE id = ?").bind(created.id, labelId)),
+    ...input.labelIds.map((labelId) => db
+        .prepare("INSERT OR IGNORE INTO task_labels (task_id, label_id) SELECT ?, l.id FROM labels l JOIN repos r ON r.namespace_id = l.namespace_id WHERE l.id = ? AND r.id = ?")
+        .bind(created.id, labelId, input.repoId)),
   ]);
   return created;
 }
@@ -209,7 +212,12 @@ export async function transfer(db: D1Database, actor: Actor, task: TaskRecord, t
 
 export async function setLabels(db: D1Database, actor: Actor, task: TaskRecord, labelIds: readonly string[]): Promise<void> {
   const { labels: current } = await taskExtras(db, task.id);
-  const known = new Map((await db.prepare("SELECT id, name, color FROM labels").all<{ id: string; name: string; color: LabelColor }>()).results.map((label) => [label.id, label]));
+  const known = new Map((
+      await db
+        .prepare("SELECT l.id, l.name, l.color FROM labels l JOIN repos r ON r.namespace_id = l.namespace_id WHERE r.id = ?")
+        .bind(task.repo_id)
+        .all<{ id: string; name: string; color: LabelColor }>()
+    ).results.map((label) => [label.id, label]));
   const wanted = new Set(labelIds.filter((id) => known.has(id)));
   const added = [...wanted].filter((id) => !current.some((label) => label.id === id));
   const removed = current.filter((label) => !wanted.has(label.id));
@@ -241,11 +249,12 @@ export async function deleteComment(db: D1Database, task: TaskRecord, commentId:
   return result.meta.changes > 0;
 }
 
-export async function listLabels(db: D1Database): Promise<LabelWithUsage[]> {
+export async function listLabels(db: D1Database, namespaceId: string): Promise<LabelWithUsage[]> {
   const { results } = await db
     .prepare(
-      "SELECT l.id, l.name, l.color, l.description, (SELECT count(*) FROM task_labels tl JOIN tasks t ON t.id = tl.task_id WHERE tl.label_id = l.id AND t.status = 'open') AS openTasks FROM labels l ORDER BY l.name COLLATE NOCASE",
+      "SELECT l.id, l.name, l.color, l.description, (SELECT count(*) FROM task_labels tl JOIN tasks t ON t.id = tl.task_id WHERE tl.label_id = l.id AND t.status = 'open') AS openTasks FROM labels l WHERE l.namespace_id = ? ORDER BY l.name COLLATE NOCASE",
     )
+    .bind(namespaceId)
     .all<LabelWithUsage>();
   return results;
 }

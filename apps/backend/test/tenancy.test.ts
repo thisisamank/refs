@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { Actor } from "../contract/actor.ts";
 import { findRepoRecord, namespacePolicy, repoFacts } from "../repos.ts";
+import { listLabels, listTasks } from "../tasks.ts";
 
 const migrations = new URL("../../../migrations/", import.meta.url);
 
@@ -11,12 +12,13 @@ function d1(sqlite: DatabaseSync): D1Database {
   const prepare = (sql: string, params: unknown[] = []): D1PreparedStatement =>
     ({
       bind: (...values: unknown[]) => prepare(sql, values),
+      all: async () => ({ results: sqlite.prepare(sql).all(...(params as never[])) }),
       first: async (column?: string) => {
         const row = (sqlite.prepare(sql).get(...(params as never[])) ?? null) as Record<string, unknown> | null;
         return column ? (row?.[column] ?? null) : row;
       },
     }) as unknown as D1PreparedStatement;
-  return { prepare } as unknown as D1Database;
+  return { prepare, batch: async (statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all())) } as unknown as D1Database;
 }
 
 function seeded(): D1Database {
@@ -30,6 +32,8 @@ function seeded(): D1Database {
       ('a-secret', 'ns-a', 'app', 'private', 'a-secret', 'alice', 0),
       ('a-open', 'ns-a', 'site', 'public', 'a-open', 'alice', 0),
       ('b-app', 'ns-b', 'app', 'private', 'b-app', 'bob', 0);
+    INSERT INTO tasks (repo_id, number, title, author_id, created_at, updated_at) VALUES ('a-secret', 1, 'alice task', 'alice', 0, 0), ('b-app', 1, 'bob task', 'bob', 0, 0);
+    INSERT INTO labels (id, namespace_id, name, color, created_at) VALUES ('la', 'ns-a', 'bug', 'red', 0), ('lb', 'ns-b', 'bug', 'blue', 0);
   `);
   return d1(sqlite);
 }
@@ -65,4 +69,11 @@ test("each namespace has its own repository names", async () => {
   assert.equal((await findRepoRecord(db, "ns-a", "app"))?.id, "a-secret");
   assert.equal((await findRepoRecord(db, "ns-b", "app"))?.id, "b-app");
   assert.equal(await findRepoRecord(db, "ns-b", "site"), null);
+});
+
+test("task lists and labels stay inside their namespace", async () => {
+  const db = seeded();
+  const { page } = await listTasks(db, { namespaceId: "ns-b", status: "open" });
+  assert.deepEqual(page.items.map((task) => task.title), ["bob task"]);
+  assert.deepEqual((await listLabels(db, "ns-a")).map((label) => label.id), ["la"]);
 });

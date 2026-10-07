@@ -243,6 +243,11 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
   const actor = policy.actor;
 
   const signedIn = (): Person => policy.person ?? raise("sign_in_required", "Sign in to continue.");
+  const member = (): Person => {
+    const person = signedIn();
+    if (!policy.member) raise("not_found", "Only members of this namespace can do that.");
+    return person;
+  };
 
   async function visibleRepo(name: string): Promise<RepoRecord> {
     const record = await findRepoRecord(db, namespace.id, name);
@@ -290,9 +295,10 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     },
 
     async tasks(query: TaskQuery) {
-      const person = signedIn();
+      const person = member();
       const repo = query.repo ? await visibleRepo(query.repo) : null;
       return tasks.listTasks(db, {
+        namespaceId: namespace.id,
         status: query.status,
         repoId: repo?.id,
         label: query.label,
@@ -311,7 +317,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     },
 
     async createTask(input: NewTask) {
-      const author = signedIn();
+      const author = member();
       const title = input.title.trim();
       const body = input.body.trim();
       const textProblem = tasks.titleError(title) ?? tasks.bodyError(body);
@@ -328,18 +334,19 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     },
 
     async taskChoices() {
-      signedIn();
+      member();
       const [repos, people, labels] = await Promise.all([
         refs.repos(),
         db.prepare("SELECT u.id, u.name FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.namespace_id = ? ORDER BY u.name COLLATE NOCASE").bind(namespace.id).all<{ id: string; name: string }>(),
-        db.prepare("SELECT id, name, color, description FROM labels ORDER BY name COLLATE NOCASE").all<Label>(),
+        db.prepare("SELECT id, name, color, description FROM labels WHERE namespace_id = ? ORDER BY name COLLATE NOCASE").bind(namespace.id).all<Label>(),
       ]);
       return { repos: repos.map((repo) => ({ id: repo.name, name: repo.name })), people: people.results, labels: labels.results };
     },
 
     async labels() {
       signedIn();
-      return openLabels(db, policy);
+      member();
+      return openLabels(db, policy, namespace.id);
     },
 
     async me() {
@@ -933,15 +940,15 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
   return pull;
 }
 
-function openLabels(db: D1Database, policy: Policy): Labels {
+function openLabels(db: D1Database, policy: Policy, namespaceId: string): Labels {
   const manage = () => {
     if (!policy.canManageLabels()) raise("not_found", "You can't manage labels.");
   };
   const values = (input: LabelInput) => ({ name: input.name.trim(), color: input.color, description: input.description.trim() });
-  const byId = (id: string) => db.prepare("SELECT id, name, color, description FROM labels WHERE id = ?").bind(id).first<Label>();
+  const byId = (id: string) => db.prepare("SELECT id, name, color, description FROM labels WHERE id = ? AND namespace_id = ?").bind(id, namespaceId).first<Label>();
 
   return {
-    list: () => tasks.listLabels(db),
+    list: () => tasks.listLabels(db, namespaceId),
 
     async create(input) {
       manage();
@@ -950,7 +957,7 @@ function openLabels(db: D1Database, policy: Policy): Labels {
       if (labelProblem) return invalid(labelProblem);
       const id = crypto.randomUUID();
       try {
-        await db.prepare("INSERT INTO labels (id, name, color, description, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, label.name, label.color, label.description, now()).run();
+        await db.prepare("INSERT INTO labels (id, namespace_id, name, color, description, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, namespaceId, label.name, label.color, label.description, now()).run();
       } catch {
         return problem("conflict", `A label named "${label.name}" already exists.`, "name");
       }
@@ -963,7 +970,7 @@ function openLabels(db: D1Database, policy: Policy): Labels {
       const labelProblem = tasks.labelError(label);
       if (labelProblem) return invalid(labelProblem);
       try {
-        const result = await db.prepare("UPDATE labels SET name = ?, color = ?, description = ? WHERE id = ?").bind(label.name, label.color, label.description, id).run();
+        const result = await db.prepare("UPDATE labels SET name = ?, color = ?, description = ? WHERE id = ? AND namespace_id = ?").bind(label.name, label.color, label.description, id, namespaceId).run();
         if (!result.meta.changes) raise("not_found", "No such label.");
       } catch (error) {
         if (error instanceof Error && error.message.startsWith("refs:")) throw error;
@@ -974,7 +981,7 @@ function openLabels(db: D1Database, policy: Policy): Labels {
 
     async delete(id) {
       manage();
-      await db.prepare("DELETE FROM labels WHERE id = ?").bind(id).run();
+      await db.prepare("DELETE FROM labels WHERE id = ? AND namespace_id = ?").bind(id, namespaceId).run();
       return ok();
     },
   };
