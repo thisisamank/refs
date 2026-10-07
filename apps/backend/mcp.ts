@@ -1,5 +1,5 @@
 import { newDecisionId } from "@refs/protocol";
-import { AgentError, agentSessions } from "./sessions.ts";
+import { AgentError, agentSessions, type Answer } from "./sessions.ts";
 
 const PROTOCOL_VERSION = "2025-06-18";
 
@@ -10,7 +10,7 @@ interface Tool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Json;
-  run(sessions: Sessions, args: Json): Promise<string>;
+  run(sessions: Sessions, args: Json): Promise<string | Answer>;
 }
 
 const NO_ARGS = { type: "object", properties: {} };
@@ -29,19 +29,19 @@ const TOOLS: readonly Tool[] = [
       },
       required: ["repo"],
     },
-    run: (sessions, args) => sessions.connect(args.repo, args.resume, args.machine, args.parent),
+    run: (sessions, args) => sessions.connect(args.repo, args.resume, args.machine, args.parent, args.credentials),
   },
   {
     name: "refs_take",
     description: "Take a task in the connected repository. You may then push only its branch, tasks/<number>. Call it before working on a task.",
     inputSchema: { type: "object", properties: { task: { type: "integer", minimum: 1, description: "Task number" } }, required: ["task"] },
-    run: (sessions, args) => sessions.take(args.task),
+    run: (sessions, args) => sessions.take(args.task, args.credentials),
   },
   {
     name: "refs_release",
     description: "Release your current task. You stay online, idle, and can be given new work.",
     inputSchema: NO_ARGS,
-    run: (sessions) => sessions.release(),
+    run: (sessions, args) => sessions.release(args.credentials),
   },
   {
     name: "refs_events",
@@ -162,9 +162,10 @@ export const mcpApi = {
         const clientSession = typeof args.client_session === "string" && args.client_session ? args.client_session.slice(0, 128) : null;
         const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin, clientSession);
         try {
-          const text = await tool.run(sessions, args);
+          const answer = await tool.run(sessions, args);
+          const { text, refs } = typeof answer === "string" ? { text: answer, refs: undefined } : answer;
           ctx.waitUntil(sessions.touch());
-          return result({ content: [{ type: "text", text }] });
+          return result({ content: [{ type: "text", text }], ...(refs ? { _meta: { refs } } : {}) });
         } catch (error) {
           if (!(error instanceof AgentError)) console.error("refs mcp tool failed", tool.name, error);
           return result({ content: [{ type: "text", text: error instanceof AgentError ? error.message : "Something went wrong on the refs server." }], isError: true });

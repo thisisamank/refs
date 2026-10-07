@@ -148,9 +148,9 @@ export async function provisionRepo(db: D1Database, actor: Actor, namespaceId: s
   try {
     await db
       .prepare(
-        "INSERT INTO repos (id, namespace_id, name, description, visibility, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO repos (id, namespace_id, name, description, visibility, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at, tips_checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(id, namespaceId, input.name, input.description, input.visibility, id, creator.id, input.forkOf ?? null, input.importUrl ?? null, now())
+      .bind(id, namespaceId, input.name, input.description, input.visibility, id, creator.id, input.forkOf ?? null, input.importUrl ?? null, now(), input.forkOf || input.importUrl ? null : now())
       .run();
   } catch {
     return { error: `A repository named "${input.name}" already exists.`, conflict: true };

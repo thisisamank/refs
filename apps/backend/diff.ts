@@ -4,7 +4,7 @@ export const MAX_CHANGED_FILES = 200;
 export const MAX_BLOB_BYTES = 512 * 1024;
 export const MAX_CHANGE_SET_BYTES = 8 * 1024 * 1024;
 const MAX_TRACE_CELLS = 4_000_000;
-const MAX_ANCESTORS = 1_000;
+export const MAX_ANCESTORS = 1_000;
 const MAX_TREE_DEPTH = 64;
 const WALK_SLOP = 8;
 

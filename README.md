@@ -50,6 +50,7 @@ Accounts are open by waitlist: sign up with a username, and an admin approves yo
 - The first breadcrumb switches between your account and your organizations. A new repository or a fork goes into the owner you choose.
 - A private repository is visible only to the members of its namespace. A public repository is readable by everyone, and only members push to it.
 - Personal access tokens for Git, and a list of connected agent clients you can revoke
+- One hosted service with users and organizations in one database: see [Tenancy](docs/tenancy.md)
 
 Everything runs on Workers, D1, Durable Objects and Artifacts. There are no servers or external services.
 

@@ -1,6 +1,7 @@
 export { cliApi } from "./cli.ts";
-export { UserHub } from "./hub.ts";
+export { RepoHub, UserHub, withHints } from "./hub.ts";
 export { mcpApi } from "./mcp.ts";
+export { consumePushes, processPush, reconcilePushes, type PushMessage } from "./pushes.ts";
 import {
   EMAIL_PATTERN,
   SESSION_TTL_SECONDS,
@@ -16,18 +17,18 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "./browse.ts";
-import { ancestors, branchChanges, commitDetail, mergeBase, readCommit, readTree, rememberReads, rowsInRange } from "./diff.ts";
+import { branchChanges, commitDetail, mergeBase, readCommit, readTree, rememberReads, rowsInRange } from "./diff.ts";
 import { commitBody, gitObject, mergeTrees, pushRef, treeBody } from "./gitwrite.ts";
-import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
+import type { Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
 import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
-import { indexAgentPush } from "./decisions.ts";
 import * as mail from "./mail.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
+import { ANONYMOUS } from "./hub.ts";
 import { readCookie, resolveActor } from "./identity.ts";
 import { NAMESPACE_COOKIE } from "./contract/limits.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
@@ -36,6 +37,7 @@ import { activateUser, descriptionError, findRepoRecord, findRepoRecordById, mem
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
+import { pusher, type PushMessage } from "./pushes.ts";
 import * as tasks from "./tasks.ts";
 import { parseDecisions, refProblem } from "@refs/protocol";
 
@@ -89,6 +91,7 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
     api: (request) => serveApi(env, ctx, request),
+    live: (request) => serveLive(env, ctx, request),
     agentConsent: (request) => openAgentConsent(env, ctx, request),
   };
 }
@@ -232,36 +235,32 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
     ctx.waitUntil(
       commands
         .then(async ({ updates }) => {
-          if (!updates.length) return;
-          await recordEvent(env.DB, actor, repoStream(record!.id), "repo.pushed", { updates }, now()).run();
-          await detectMerges(env, actor, record!, updates);
-          if (actor.kind === "agent") await indexAgentPush(env, actor, record!, updates);
+          if (updates.length) await env.PUSHES.send({ repoId: record!.id, actor: pusher(actor), updates, at: now() } satisfies PushMessage);
         })
-        .catch((error) => console.error("push event failed", error)),
+        .catch((error) => console.error(`push not queued for repo ${record!.id}`, error)),
     );
   }
   return response;
 }
 
-/** A push that brings an open pull request's head into its base merges it, however the merge was made. */
-async function detectMerges(env: Env, actor: Actor, record: RepoRecord, updates: readonly { ref: string; from: string | null; to: string | null }[]): Promise<void> {
-  const moved = new Map(updates.flatMap((update) => (update.to && update.ref.startsWith("refs/heads/") ? [[update.ref.slice("refs/heads/".length), { from: update.from, to: update.to }] as const] : [])));
-  if (!moved.size) return;
-  const candidates = (await pulls.openPulls(env.DB, record.id)).filter((pull) => moved.has(pull.base_ref));
-  if (!candidates.length) return;
-  const handle = await env.ARTIFACTS.get(record.artifacts_name);
-  const tips = (await readRefs(handle)).branches;
-  const reachable = new Map<string, Promise<Map<string, number>>>();
-  const at = now();
-  const merged: D1PreparedStatement[] = [];
-  for (const pull of candidates) {
-    const head = tips.get(pull.head_ref);
-    const base = moved.get(pull.base_ref)!;
-    if (!head) continue;
-    if (!reachable.has(base.to)) reachable.set(base.to, ancestors(handle, base.to));
-    if ((await reachable.get(base.to)!).has(head)) merged.push(...pulls.markMerged(env.DB, actor, pull, { base: base.from ?? base.to, head }, at));
-  }
-  if (merged.length) await env.DB.batch(merged);
+/** Hands a page's live socket to its repository's hub, once the viewer is known to see the repository and the task it watches. */
+async function serveLive(env: Env, ctx: ExecutionContext, request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  const match = url.pathname.match(/^\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/live$/);
+  if (!match || request.method !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket") return null;
+  const origin = request.headers.get("origin");
+  if (origin && origin !== url.origin) return new Response("Cross-origin socket blocked\n", { status: 403 });
+
+  const { actor } = await resolveActor(env.DB, ctx, request);
+  const record = await findRepoRecord(env.DB, match[1]);
+  const policy = record ? await namespacePolicy(env.DB, new Policy(actor, null), record.namespace_id) : new Policy(actor, null);
+  if (!record || !policy.canSeeRepo(repoFacts(record))) return new Response("Repository not found\n", { status: 404 });
+  const task = Number(url.searchParams.get("task")) || null;
+  const taskId = task && policy.canOpenTask(record.full_name, task) ? await env.DB.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number = ?").bind(record.id, task).first<number>("id") : null;
+
+  const headers = new Headers(request.headers);
+  headers.set("x-refs-watch", [repoStream(record.id), ...(taskId ? [taskStream(taskId)] : []), policy.person ? `user:${policy.person.id}` : ANONYMOUS].join(" "));
+  return env.REPO_HUB.get(env.REPO_HUB.idFromName(record.id)).fetch(new Request(request, { headers }));
 }
 
 function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: readonly Namespace[]): Refs {
@@ -485,6 +484,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
 
     async decidePermission(session, requestId, behavior) {
       if (!(await decidePermission(db, policy.actor, record.id, session, requestId, behavior))) return invalid("Only the agent's own human can answer this, and only while it is waiting.");
+      await env.REPO_HUB.get(env.REPO_HUB.idFromName(record.id)).decide(session, requestId, behavior).catch(() => undefined);
       return ok();
     },
 
@@ -648,6 +648,7 @@ function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSet
         db.prepare("UPDATE repos SET description = ?, visibility = ? WHERE id = ?").bind(description, visibility, record.id),
         recordEvent(db, policy.actor, repoStream(record.id), "repo.updated", changed, at),
       ]);
+      if (visibility === "private" && record.visibility !== "private") await env.REPO_HUB.get(env.REPO_HUB.idFromName(record.id)).disconnect(ANONYMOUS).catch(() => undefined);
       return ok();
     },
 

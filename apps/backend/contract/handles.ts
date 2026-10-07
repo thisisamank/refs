@@ -58,6 +58,8 @@ export interface Backend {
   git(request: Request): Promise<Response | null>;
   /** Serves a ref protocol request under `/api/`, or returns null for any other URL. */
   api(request: Request): Promise<Response | null>;
+  /** Upgrades `/<repo>/live` to a socket on the repository's hub, or returns null for any other request. */
+  live(request: Request): Promise<Response | null>;
   /** The OAuth consent step for an agent client, such as Claude Code or Codex, asking to act for the signed-in human. */
   agentConsent(request: Request): AgentConsent;
 }

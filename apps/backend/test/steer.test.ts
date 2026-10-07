@@ -1,32 +1,11 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { DecisionRecord } from "@refs/protocol";
 import type { Actor } from "../contract/actor.ts";
 import { addressSteers } from "../decisions.ts";
 import { createPull, findPull, listBranches, toPullDetail } from "../pulls.ts";
 import type { RepoRecord } from "../repos.ts";
-
-const migrations = new URL("../../../migrations/", import.meta.url);
-
-function d1(sqlite: DatabaseSync): D1Database {
-  const prepare = (sql: string, params: unknown[] = []): D1PreparedStatement =>
-    ({
-      bind: (...values: unknown[]) => prepare(sql, values),
-      all: async () => ({ results: sqlite.prepare(sql).all(...(params as never[])) }),
-      first: async () => sqlite.prepare(sql).get(...(params as never[])) ?? null,
-      run: async () => ({ meta: { last_row_id: Number(sqlite.prepare(sql).run(...(params as never[])).lastInsertRowid) } }),
-    }) as unknown as D1PreparedStatement;
-  return { prepare, batch: async (statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.run())) } as unknown as D1Database;
-}
-
-function migrated(): DatabaseSync {
-  const sqlite = new DatabaseSync(":memory:");
-  for (const file of readdirSync(migrations).sort()) sqlite.exec(readFileSync(new URL(file, migrations), "utf8"));
-  sqlite.exec("PRAGMA foreign_keys = OFF");
-  return sqlite;
-}
+import { d1, migrated } from "./d1.ts";
 
 const agent: Actor = {
   kind: "agent",

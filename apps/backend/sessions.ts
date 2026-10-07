@@ -14,9 +14,8 @@ import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.
 /** A session counts as online while it has called the origin within this window. */
 export const AGENT_ONLINE_SECONDS = 300;
 const MAX_INSTRUCTION_LENGTH = 10_000;
-const PERMISSION_TTL_SECONDS = 15 * 60;
-const APPROVAL_WAIT_SECONDS = 10 * 60;
-const APPROVAL_POLL_MS = 2000;
+/** How long a tool approval waits for its human before it expires as a denial. */
+export const APPROVAL_WAIT_SECONDS = 10 * 60;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_PREVIEW = 4000;
 const DELIVERY_BATCH = 200;
@@ -37,7 +36,7 @@ interface SessionRow extends AgentSessionRow {
 }
 
 const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
-  u.id AS user_id, u.email, u.name, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
+  u.id AS user_id, u.email, u.name, s.started_event AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
 /** Hands over the session's updates since its cursor, and moves the cursor past them. */
@@ -76,6 +75,15 @@ const RULES = `Rules for working here:
 - Humans and other agents reach you with mentions. Answer them, and report on assigned work, with refs_reply.
 - Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.
 - Your session outlives reconnects. If refs says you are offline, call refs_connect again with the same client_session, or with resume set to your session id.`;
+
+/**
+ * A tool's answer. `refs` carries the session's git credential outside the text, so the refs CLI can hand it to
+ * git through its credential helper; with `credentials: "helper"` the text then leaves the token out.
+ */
+export interface Answer {
+  text: string;
+  refs?: { remote: string; token?: string };
+}
 
 /**
  * One MCP connection's view of its agent session. A session acts for the human who authorized the
@@ -125,9 +133,12 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
   }
 
   return {
-    /** Marks the session as seen, which is what keeps it listed as online. */
+    /** Marks the session as seen, which is what keeps it listed as online. Writes at most once a minute. */
     async touch(): Promise<void> {
-      await db.prepare("UPDATE agent_sessions SET last_seen_at = ?, status = 'running' WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(now(), userId, mcpSession).run();
+      await db
+        .prepare("UPDATE agent_sessions SET last_seen_at = ?1, status = 'running' WHERE user_id = ?2 AND mcp_session = ?3 AND ended_at IS NULL AND (last_seen_at IS NULL OR last_seen_at < ?1 - 60 OR status != 'running')")
+        .bind(now(), userId, mcpSession)
+        .run();
     },
 
     /** Takes the connection offline without ending its session, so the client can pick it back up. */
@@ -135,7 +146,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       await db.prepare("UPDATE agent_sessions SET mcp_session = NULL, last_seen_at = 0 WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(userId, mcpSession).run();
     },
 
-    async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown): Promise<string> {
+    async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown, credentials?: unknown): Promise<string | Answer> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's full name, as in <origin>/<namespace>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
@@ -162,22 +173,27 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
       const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
       const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.full_name, user_id: user.id, email: user.email, name: user.name });
-      await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
+      await db.batch([
+        session.insert,
+        recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now()),
+        db.prepare("UPDATE agent_sessions SET started_event = (SELECT max(id) FROM events WHERE stream = ?1 AND kind = 'session.started' AND session_id = ?2) WHERE id = ?2").bind(repoStream(repo.id), session.id),
+      ]);
 
       const remote = `${origin}/${repo.full_name}.git`;
-      return [
-        `You are online on ${repo.full_name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`,
-        "",
-        "If you are already in a clone of the repository, leave its git configuration alone: refs_take gives you push access when you take a task.",
-        "If you have no clone yet, clone it with this session's token:",
-        `  git clone -c "http.${remote}.extraHeader=Authorization: Bearer ${session.token}" ${remote}`,
-        "Never print, log or commit a token.",
-        "",
-        RULES.replace("<origin>", origin),
-      ].join("\n");
+      const git =
+        credentials === "helper"
+          ? ["Leave this clone's git configuration alone: refs_take gives you push access when you take a task."]
+          : [
+              "If you are already in a clone of the repository, leave its git configuration alone: refs_take gives you push access when you take a task.",
+              "If you have no clone yet, clone it with this session's token:",
+              `  git clone -c "http.${remote}.extraHeader=Authorization: Bearer ${session.token}" ${remote}`,
+              "Never print, log or commit a token.",
+            ];
+      const text = [`You are online on ${repo.full_name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`, "", ...git, "", RULES.replace("<origin>", origin)].join("\n");
+      return { text, refs: { remote, token: session.token } };
     },
 
-    async take(task: unknown): Promise<string> {
+    async take(task: unknown, credentials?: unknown): Promise<Answer> {
       const row = await active();
       const repo = (await findRepoRecordById(db, row.repo_id))!;
       const record = await openTask(db, repo, task);
@@ -188,27 +204,33 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const branch = taskBranch(record.number);
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;
-      return [
+      const git =
+        credentials === "helper"
+          ? ["git in this clone already authenticates as this session, through the refs credential helper. Do not configure git credentials yourself."]
+          : [
+              "Point git at this session, in your clone of the repository:",
+              `  git config --replace-all http.${remote}.extraHeader "Authorization: Bearer ${token}"`,
+              "This replaces any token refs gave you before. Never print, log or commit it.",
+            ];
+      const text = [
         `You took task #${record.number}: ${record.title}. You may push only ${branch}.`,
-        "Point git at this session, in your clone of the repository:",
-        `  git config --replace-all http.${remote}.extraHeader "Authorization: Bearer ${token}"`,
-        "This replaces any token refs gave you before. Never print, log or commit it.",
+        ...git,
         `Check out the branch: \`git fetch origin\`, then \`git checkout -B ${branch} origin/${branch}\` if it exists, otherwise \`git checkout -b ${branch}\`.`,
         `Push with \`git push origin HEAD:${branch}\`. Call refs_release when the task is done.`,
       ].join("\n");
+      return { text, refs: { remote, token } };
     },
 
-    async release(): Promise<string> {
+    async release(credentials?: unknown): Promise<string | Answer> {
       const row = await active();
       if (row.task_number === null) return "You are not on a task.";
       await db.batch([
         db.prepare("UPDATE agent_sessions SET task_id = NULL WHERE id = ?").bind(row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: null }, now()),
       ]);
-      return [
-        `Released task #${row.task_number}. You are still online on ${row.repo_name}, idle.`,
-        `Give git back the human's credentials: \`git config --unset-all http.${origin}/${row.repo_name}.git.extraHeader\`.`,
-      ].join("\n");
+      const remote = `${origin}/${row.repo_name}.git`;
+      const git = credentials === "helper" ? "git in this clone is back on your human's credentials." : `Give git back the human's credentials: \`git config --unset-all http.${remote}.extraHeader\`.`;
+      return { text: `Released task #${row.task_number}. You are still online on ${row.repo_name}, idle.\n${git}`, refs: { remote } };
     },
 
     /**
@@ -278,40 +300,49 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const row = await active();
       const requestId = typeof givenId === "string" && REQUEST_ID.test(givenId) ? givenId : randomToken(4);
       if (withdraw) {
-        await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_decided", { session: row.id, request_id: requestId, behavior: "withdrawn" }, now()).run();
+        const at = now();
+        const [{ meta }] = await db.batch([
+          db.prepare("UPDATE permission_requests SET behavior = 'withdrawn', decided_at = ? WHERE session_id = ? AND request_id = ? AND decided_at IS NULL").bind(at, row.id, requestId),
+          recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_decided", { session: row.id, request_id: requestId, behavior: "withdrawn" }, at),
+        ]);
+        if (meta.changes) await env.REPO_HUB.get(env.REPO_HUB.idFromName(row.repo_id)).decide(row.id, requestId, "withdrawn");
         return "Withdrawn.";
       }
-      const lastMention = await db
-        .prepare("SELECT json_extract(data, '$.task') AS task FROM events WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') IN (?, ?) ORDER BY id DESC LIMIT 1")
-        .bind(repoStream(row.repo_id), row.id, row.parent_session ?? row.id)
-        .first<number>("task");
-      await recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_requested", {
-        session: row.id,
-        request_id: requestId,
-        tool: String(toolName ?? "a tool").slice(0, 200),
-        description: "",
-        preview: JSON.stringify(input ?? {}, null, 2).slice(0, MAX_PREVIEW),
-        task: row.task_number ?? lastMention ?? null,
-      }, now()).run();
-      const deadline = Date.now() + APPROVAL_WAIT_SECONDS * 1000;
-      while (Date.now() < deadline) {
-        const behavior = await db
-          .prepare("SELECT json_extract(data, '$.behavior') AS behavior FROM events WHERE stream = ? AND kind = 'agent.permission_decided' AND json_extract(data, '$.session') = ? AND json_extract(data, '$.request_id') = ?")
-          .bind(repoStream(row.repo_id), row.id, requestId)
-          .first<"allow" | "deny" | "withdrawn">("behavior");
-        if (behavior === "allow") return JSON.stringify({ behavior: "allow", updatedInput: input ?? {} });
-        if (behavior === "deny") return JSON.stringify({ behavior: "deny", message: "Your human denied this on refs." });
-        if (behavior === "withdrawn") return JSON.stringify({ behavior: "withdrawn" });
-        await new Promise((resolve) => setTimeout(resolve, APPROVAL_POLL_MS));
+      const hash = await inputHash(input);
+      const stored = await db
+        .prepare("SELECT behavior, input_hash FROM permission_requests WHERE session_id = ? AND request_id = ?")
+        .bind(row.id, requestId)
+        .first<{ behavior: Verdict | null; input_hash: string | null }>();
+      if (!stored) {
+        const lastMention = await db
+          .prepare("SELECT json_extract(data, '$.task') AS task FROM events INDEXED BY events_target_session WHERE stream = ? AND kind = 'agent.mentioned' AND json_extract(data, '$.session') IN (?, ?) ORDER BY id DESC LIMIT 1")
+          .bind(repoStream(row.repo_id), row.id, row.parent_session ?? row.id)
+          .first<number>("task");
+        const request = {
+          session: row.id,
+          request_id: requestId,
+          tool: String(toolName ?? "a tool").slice(0, 200),
+          description: "",
+          preview: JSON.stringify(input ?? {}, null, 2).slice(0, MAX_PREVIEW),
+          task: row.task_number ?? lastMention ?? null,
+        };
+        const at = now();
+        await db.batch([
+          db
+            .prepare("INSERT OR IGNORE INTO permission_requests (session_id, request_id, repo_id, tool, description, preview, task, created_at, input_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(row.id, requestId, row.repo_id, request.tool, request.description, request.preview, request.task, at, hash),
+          recordEvent(db, agentActor(row), repoStream(row.repo_id), "agent.permission_requested", request, at),
+        ]);
       }
-      return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time.", expired: true });
+      const behavior = stored?.behavior ?? (await env.REPO_HUB.get(env.REPO_HUB.idFromName(row.repo_id)).awaitDecision(row.repo_id, row.id, requestId));
+      return verdict(behavior, (stored ? stored.input_hash : hash) === hash, input);
     },
 
-    async end(outcome: "finished" | "failed", reason: string): Promise<string> {
+    async end(outcome: "finished" | "failed", reason: string): Promise<string | Answer> {
       const row = await current();
       if (!live(row)) return "You are already offline.";
       await endRow(row, agentActor(row), outcome, reason);
-      return `You are offline. Session ${row.id} ended as ${outcome}, and its git token no longer works.`;
+      return { text: `You are offline. Session ${row.id} ended as ${outcome}, and its git token no longer works.`, refs: { remote: `${origin}/${row.repo_name}.git` } };
     },
 
     async status(): Promise<string> {
@@ -331,6 +362,33 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
   };
 }
 
+/** Where a tool approval ended up: a human's answer, the agent taking it back, or no answer in time. */
+export type Verdict = "allow" | "deny" | "withdrawn" | "expired";
+
+/** The SHA-256 of a tool call's input, binding an approval to the exact call it was asked for. */
+export async function inputHash(input: unknown): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input ?? {})));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function verdict(behavior: Verdict, sameInput: boolean, input: unknown): string {
+  if (behavior === "allow" && sameInput) return JSON.stringify({ behavior: "allow", updatedInput: input ?? {} });
+  if (behavior === "allow") return JSON.stringify({ behavior: "deny", message: "Your human approved a different input for this request on refs." });
+  if (behavior === "deny") return JSON.stringify({ behavior: "deny", message: "Your human denied this on refs." });
+  if (behavior === "withdrawn") return JSON.stringify({ behavior: "withdrawn" });
+  return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time.", expired: true });
+}
+
+/** Expires this repository's approvals that waited past their window, and says when the next pending one runs out. */
+export async function expirePermissions(db: D1Database, repoId: string, at: number): Promise<{ expired: { session_id: string; request_id: string }[]; next: number | null }> {
+  const [expired, pending] = await db.batch<{ session_id: string; request_id: string } | { created_at: number | null }>([
+    db.prepare("UPDATE permission_requests SET behavior = 'expired', decided_at = ? WHERE repo_id = ? AND decided_at IS NULL AND created_at <= ? RETURNING session_id, request_id").bind(at, repoId, at - APPROVAL_WAIT_SECONDS),
+    db.prepare("SELECT min(created_at) AS created_at FROM permission_requests WHERE repo_id = ? AND decided_at IS NULL").bind(repoId),
+  ]);
+  const oldest = (pending.results[0] as { created_at: number | null } | undefined)?.created_at ?? null;
+  return { expired: expired.results as { session_id: string; request_id: string }[], next: oldest === null ? null : oldest + APPROVAL_WAIT_SECONDS };
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
@@ -340,16 +398,13 @@ function json(status: number, body: unknown): Response {
 export async function pendingPermissions(db: D1Database, repoId: string, viewerId: string, task?: number): Promise<PermissionRequest[]> {
   const { results } = await db
     .prepare(
-      `SELECT e.id, json_extract(e.data, '$.session') AS session, json_extract(e.data, '$.request_id') AS request_id, json_extract(e.data, '$.tool') AS tool,
-         json_extract(e.data, '$.description') AS description, json_extract(e.data, '$.preview') AS preview, json_extract(e.data, '$.task') AS task, e.created_at,
-         s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, u.name AS person
-       FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
-       WHERE e.stream = ? AND e.kind = 'agent.permission_requested' AND e.created_at > ? AND s.ended_at IS NULL AND s.expires_at > ?
-         AND NOT EXISTS (SELECT 1 FROM events d WHERE d.stream = e.stream AND d.kind = 'agent.permission_decided' AND json_extract(d.data, '$.session') = json_extract(e.data, '$.session') AND json_extract(d.data, '$.request_id') = json_extract(e.data, '$.request_id'))
-       ORDER BY e.id`,
+      `SELECT p.session_id AS session, p.request_id, p.tool, p.description, p.preview, p.task, p.created_at, s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, u.name AS person
+       FROM permission_requests p JOIN agent_sessions s ON s.id = p.session_id JOIN users u ON u.id = s.user_id
+       WHERE p.repo_id = ? AND p.decided_at IS NULL AND p.created_at > ? AND s.ended_at IS NULL AND s.expires_at > ?
+       ORDER BY p.created_at, p.rowid`,
     )
-    .bind(repoStream(repoId), now() - PERMISSION_TTL_SECONDS, now())
-    .all<{ id: number; session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; shown: string; person: string }>();
+    .bind(repoId, now() - APPROVAL_WAIT_SECONDS, now())
+    .all<{ session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; shown: string; person: string }>();
   return results
     .filter((row) => task === undefined || row.task === task)
     .map((row) => ({
@@ -367,10 +422,17 @@ export async function pendingPermissions(db: D1Database, repoId: string, viewerI
 
 /** The agent's own human answers a pending tool approval; `refs_approve`, waiting on it, hands the verdict back to Claude Code. */
 export async function decidePermission(db: D1Database, actor: Actor, repoId: string, session: string, requestId: string, behavior: "allow" | "deny"): Promise<boolean> {
-  const viewer = actor.kind === "human" ? actor.person.id : null;
-  const pending = (await pendingPermissions(db, repoId, viewer ?? "")).find((request) => request.session === session && request.requestId === requestId);
-  if (!viewer || !pending?.canDecide) return false;
-  await recordEvent(db, actor, repoStream(repoId), "agent.permission_decided", { session, request_id: requestId, behavior }, now()).run();
+  if (actor.kind !== "human") return false;
+  const at = now();
+  const { meta } = await db
+    .prepare(
+      `UPDATE permission_requests SET behavior = ?, decided_at = ? WHERE session_id = ? AND request_id = ? AND repo_id = ? AND decided_at IS NULL AND created_at > ?
+         AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = permission_requests.session_id AND s.user_id = ? AND s.ended_at IS NULL AND s.expires_at > ?)`,
+    )
+    .bind(behavior, at, session, requestId, repoId, at - APPROVAL_WAIT_SECONDS, actor.person.id, at)
+    .run();
+  if (!meta.changes) return false;
+  await recordEvent(db, actor, repoStream(repoId), "agent.permission_decided", { session, request_id: requestId, behavior }, at).run();
   return true;
 }
 

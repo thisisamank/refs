@@ -1,7 +1,7 @@
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { LineRange, PullCounts, PullDetail, PullStatus, PullSummary } from "./contract/views.ts";
-import { pullStream, recordEvent } from "./events.ts";
+import { pullStream, recordEvent, type Recorder } from "./events.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 export interface PullRecord {
@@ -135,7 +135,7 @@ export async function renamePull(db: D1Database, actor: Actor, pull: PullRecord,
   ]);
 }
 
-export function markMerged(db: D1Database, actor: Actor, pull: PullRecord, tips: { base: string; head: string }, at: number): D1PreparedStatement[] {
+export function markMerged(db: D1Database, actor: Recorder, pull: PullRecord, tips: { base: string; head: string }, at: number): D1PreparedStatement[] {
   return [
     db.prepare("UPDATE pulls SET status = 'merged', closed_at = ?, base_sha = ?, head_sha = ?, updated_at = ? WHERE id = ? AND status = 'open'").bind(at, tips.base, tips.head, at, pull.id),
     recordEvent(db, actor, pullStream(pull.id), "pull.merged", { head: tips.head }, at),
@@ -207,7 +207,7 @@ export async function startThread(
   return { thread: created!.id, comment };
 }
 
-export async function setThreadStatus(db: D1Database, actor: Actor, pull: Pick<PullRecord, "id">, thread: ThreadRecord, status: ThreadRecord["status"], commit: string | null = null): Promise<void> {
+export async function setThreadStatus(db: D1Database, actor: Recorder, pull: Pick<PullRecord, "id">, thread: ThreadRecord, status: ThreadRecord["status"], commit: string | null = null): Promise<void> {
   const at = now();
   const kind = status === "addressed" ? "pull.thread_addressed" : status === "resolved" ? "pull.thread_resolved" : "pull.thread_reopened";
   await db.batch([

@@ -11,6 +11,7 @@ import readline from "node:readline";
 const VERSION = "0.1.0";
 const HOME = process.env.REFS_HOME || path.join(os.homedir(), ".refs");
 const CREDENTIALS = path.join(HOME, "credentials.json");
+const GIT_TOKENS = path.join(HOME, "git-tokens.json");
 const SOCKET = path.join(HOME, "daemon.sock");
 const LOG = path.join(HOME, "daemon.log");
 const SCRIPT = path.join(HOME, "bin", "refs.mjs");
@@ -42,6 +43,86 @@ function readCredentials() {
 function writeCredentials(credentials) {
   fs.mkdirSync(HOME, { recursive: true });
   fs.writeFileSync(CREDENTIALS, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+}
+
+function readGitTokens() {
+  try {
+    return JSON.parse(fs.readFileSync(GIT_TOKENS, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveGitToken(remote, value) {
+  const tokens = readGitTokens();
+  if (value) tokens[remote] = value;
+  else delete tokens[remote];
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.writeFileSync(GIT_TOKENS, JSON.stringify(tokens, null, 2), { mode: 0o600 });
+}
+
+function gitRemote(url) {
+  return url.replace(/(\.git)?\/?$/, ".git");
+}
+
+/** git's credential helper: answers `get` for a refs remote with the session token the MCP proxy holds for it. */
+function credentialHelper(action) {
+  const fields = Object.fromEntries(
+    fs
+      .readFileSync(0, "utf8")
+      .split("\n")
+      .filter((line) => line.includes("="))
+      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  );
+  if (!fields.path) return;
+  const remote = gitRemote(`${fields.protocol}://${fields.host}/${fields.path}`);
+  const saved = readGitTokens()[remote];
+  if (action === "get" && saved) process.stdout.write(`username=x-token\npassword=${saved}\n`);
+  if (action === "erase" && saved && fields.password === saved) saveGitToken(remote, null);
+}
+
+function cloneUrl(cwd) {
+  try {
+    return execFileSync("git", ["-C", cwd, "config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function gitConfig(cwd, ...args) {
+  try {
+    execFileSync("git", ["-C", cwd, "config", ...args], { stdio: "ignore" });
+  } catch {}
+}
+
+/** Points the clone at `cwd` to the refs credential helper for `remote`, and drops any session token an older CLI put in its config. */
+function useCredentialHelper(cwd, remote) {
+  const url = cloneUrl(cwd);
+  if (!url || gitRemote(url) !== remote) return;
+  for (const header of new Set([`http.${remote}.extraHeader`, `http.${url}.extraHeader`])) gitConfig(cwd, "--unset-all", header, "refs_agent_");
+  gitConfig(cwd, "--replace-all", `credential.${url}.helper`, "");
+  gitConfig(cwd, "--add", `credential.${url}.helper`, `!"${BIN}" credential`);
+  gitConfig(cwd, `credential.${url}.useHttpPath`, "true");
+}
+
+function dropCredentialHelper(cwd, remote) {
+  saveGitToken(remote, null);
+  const url = cloneUrl(cwd);
+  if (!url || gitRemote(url) !== remote) return;
+  gitConfig(cwd, "--unset-all", `credential.${url}.helper`);
+  gitConfig(cwd, "--unset-all", `credential.${url}.useHttpPath`);
+}
+
+/** Takes the session credential out of a refs tool result before the model sees it, and hands it to git. */
+function holdCredential(name, helper, result, cwd) {
+  const refs = result?._meta?.refs;
+  if (!refs) return;
+  delete result._meta.refs;
+  if (result.isError) return;
+  if (!refs.token) return dropCredentialHelper(cwd, refs.remote);
+  if (!helper) return;
+  saveGitToken(refs.remote, refs.token);
+  if (name === "refs_take") useCredentialHelper(cwd, refs.remote);
 }
 
 function credentials() {
@@ -343,7 +424,7 @@ function readRuns() {
 
 function subAgentPrompt(run) {
   const job = run.assigned
-    ? `This mention assigned you the task. Call refs_take with task ${run.task}, run the git config command it returns in this directory, and do the whole task: implement it, commit with decision records, and push tasks/${run.task}. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
+    ? `This mention assigned you the task. Call refs_take with task ${run.task}, check out the branch it names in this directory, and do the whole task: implement it, commit with decision records, and push tasks/${run.task}. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
     : `Answer with refs_reply (mention ${run.mention}). The repository is checked out in the current directory if you need it.`;
   return [
     `Your human mentioned their agent on refs while away from it, and you are answering for that agent. Mention ${run.mention} on task #${run.task} "${run.title}":`,
@@ -370,20 +451,18 @@ async function runSubAgent(run, log) {
   const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code" }, capabilities: {} } });
   const connection = init.headers.get("mcp-session-id");
   const connected = await (
-    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo: run.repo, client_session: conversation, machine: MACHINE, parent: run.parent } } }, connection)
+    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo: run.repo, client_session: conversation, machine: MACHINE, parent: run.parent, credentials: "helper" } } }, connection)
   ).json();
   const rules = connected.result?.content?.[0]?.text ?? "";
   const child = rules.match(/session ([0-9a-f-]{36})/)?.[1];
   if (connected.result?.isError || !child) throw new CliError(rules || "refs did not start a sub-agent session");
 
-  const clone = rules.match(/git clone -c "(http\.\S+\.extraHeader)=([^"]+)" (\S+)/);
-  if (!clone) throw new CliError("refs gave no clone command for the sub-agent");
-  const [, header, credential, remote] = clone;
+  const { remote, token: sessionToken } = connected.result._meta?.refs ?? {};
+  if (!sessionToken) throw new CliError("refs gave no git credential for the sub-agent");
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(path.dirname(dir), { recursive: true });
-    execFileSync("git", ["-c", `${header}=${credential}`, "clone", "-q", remote, dir], { stdio: "ignore" });
+    execFileSync("git", ["-c", `http.${remote}.extraHeader=Authorization: Bearer ${sessionToken}`, "clone", "-q", remote, dir], { stdio: "ignore" });
   }
-  execFileSync("git", ["-C", dir, "config", "--replace-all", header, credential], { stdio: "ignore" });
   runs[run.parent] = { conversation, dir, child, started: known?.started === true };
   fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
 
@@ -405,7 +484,7 @@ async function runSubAgent(run, log) {
     "Glob",
     "Grep",
     "--append-system-prompt",
-    rules.replace(/Bearer refs_agent_[0-9a-f]+/g, "Bearer <token>"),
+    rules,
     "--output-format",
     "json",
     ...(process.env.REFS_SUBAGENT_MODEL ? ["--model", process.env.REFS_SUBAGENT_MODEL] : []),
@@ -458,7 +537,8 @@ async function mcpRequest(body, session, signal) {
 }
 
 async function mcp() {
-  credentials();
+  const cwd = process.cwd();
+  const clone = repoOf(cwd, credentials().origin);
   ensureDaemon().catch(() => {});
   let session = null;
   const write = (message) => process.stdout.write(JSON.stringify(message) + "\n");
@@ -472,11 +552,17 @@ async function mcp() {
     }
     if (message.method === "tools/call" && message.params?.name === "refs_connect") message.params.arguments = { ...message.params.arguments, machine: MACHINE };
     if (message.method === "tools/call" && process.env.REFS_CLIENT_SESSION) message.params.arguments = { client_session: process.env.REFS_CLIENT_SESSION, ...message.params.arguments };
+    const name = message.method === "tools/call" ? message.params?.name : null;
+    const helper = Boolean(clone) && (name === "refs_take" || name === "refs_release" || (name === "refs_connect" && message.params.arguments?.repo === clone));
+    if (helper) message.params.arguments = { ...message.params.arguments, credentials: "helper" };
     try {
       const response = await mcpRequest(message, session);
       session ??= response.headers.get("mcp-session-id");
-      if (response.status === 200) write(await response.json());
-      else if (message.id !== undefined && response.status !== 202 && response.status !== 204)
+      if (response.status === 200) {
+        const answer = await response.json();
+        if (name) holdCredential(name, helper, answer.result, cwd);
+        write(answer);
+      } else if (message.id !== undefined && response.status !== 202 && response.status !== 204)
         write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: `refs answered HTTP ${response.status}. Run \`refs status\`.` } });
     } catch (error) {
       if (message.id !== undefined) write({ jsonrpc: "2.0", id: message.id, error: { code: -32000, message: error.message } });
@@ -508,7 +594,7 @@ async function connectSession(runtime, clientSession, cwd) {
   const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: runtime }, capabilities: {} } });
   const connection = init.headers.get("mcp-session-id");
   const connected = await (
-    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: clientSession, machine: MACHINE } } }, connection)
+    await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: clientSession, machine: MACHINE, credentials: "helper" } } }, connection)
   ).json();
   const text = connected.result?.content?.[0]?.text ?? "";
   const id = text.match(/session ([0-9a-f-]{36})/)?.[1];
@@ -758,6 +844,7 @@ const commands = {
   status,
   daemon,
   mcp,
+  credential: () => credentialHelper(args[0]),
   hook: () => {
     const hook = { "session-start": sessionStart, "opencode-prompt": openCodePrompt, "refresh-opencode": () => editOpenCode(true) }[args[0]];
     return hook ? hook() : fail(`Unknown hook ${args[0]}.`);

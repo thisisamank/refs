@@ -34,19 +34,92 @@ export function repoStream(repoId: string): Stream {
   return `repo:${repoId}`;
 }
 
-/** Builds the statement that records one attributed event, to run in the same batch as the change it describes. */
-export function recordEvent<K extends EventKind>(db: D1Database, actor: Actor, stream: Stream, kind: K, data: StoredData<K>, at: number, parent: number | null = null): D1PreparedStatement {
+/** Whoever an event is recorded for: an actor, or refs itself for work no one asked for, such as recording a push it found by reconciling. */
+export type Recorder = Actor | { readonly kind: "system" };
+
+export const SYSTEM_ACTOR_ID = "refs";
+
+function actorColumns(actor: Recorder): [kind: "human" | "agent", id: string, onBehalfOf: string | null, session: string | null] {
+  if (actor.kind === "system") return ["agent", SYSTEM_ACTOR_ID, null, null];
   const person = principal(actor);
   if (!person) throw new Error("refs:sign_in_required Only signed-in actors can make changes.");
-  const agent = actor.kind === "agent" ? actor : null;
-  return db
-    .prepare("INSERT INTO events (stream, kind, data, actor_kind, actor_id, on_behalf_of, session_id, parent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(stream, kind, JSON.stringify(data), agent ? "agent" : "human", agent ? agent.agent.id : person.id, agent ? person.id : null, agent ? agent.sessionId : null, parent, at);
+  return actor.kind === "agent" ? ["agent", actor.agent.id, person.id, actor.sessionId] : ["human", person.id, null, null];
+}
+
+/** A recorded event's id, stream and owning repository, telling the repository's hub that the stream moved. */
+export interface Hint {
+  readonly latestId: number;
+  readonly stream: Stream;
+  readonly repoId: string;
+}
+
+interface Recorded {
+  id: number;
+  stream: Stream;
+  repo_id: string | null;
+}
+
+const HINTS = Symbol("hints");
+const recorded = new WeakSet<D1PreparedStatement>();
+
+/**
+ * Builds the statement that records one attributed event, to run in the same batch as the change it describes.
+ * An event with a `dedupe` key is recorded at most once per stream and kind, so redelivered work can record it again safely.
+ */
+export function recordEvent<K extends EventKind>(db: D1Database, actor: Recorder, stream: Stream, kind: K, data: StoredData<K>, at: number, parent: number | null = null, dedupe: string | null = null): D1PreparedStatement {
+  const statement = db
+    .prepare(
+      `INSERT${dedupe === null ? "" : " OR IGNORE"} INTO events (stream, kind, data, actor_kind, actor_id, on_behalf_of, session_id, parent, created_at, dedupe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, stream, CASE substr(stream, 1, 5) WHEN 'repo:' THEN substr(stream, 6) WHEN 'task:' THEN (SELECT repo_id FROM tasks WHERE id = CAST(substr(stream, 6) AS INTEGER)) WHEN 'pull:' THEN (SELECT repo_id FROM pulls WHERE id = CAST(substr(stream, 6) AS INTEGER)) END AS repo_id`,
+    )
+    .bind(stream, kind, JSON.stringify(data), ...actorColumns(actor), parent, at, dedupe);
+  const hint = (db as D1Database & { [HINTS]?: (results: D1Result[]) => void })[HINTS];
+  if (!hint) return statement;
+  recorded.add(statement);
+  const run = statement.run.bind(statement);
+  statement.run = async <T>() => {
+    const result = await run<T>();
+    hint([result]);
+    return result;
+  };
+  return statement;
+}
+
+function hintsIn(results: readonly D1Result[]): Hint[] {
+  const latest = new Map<Stream, Hint>();
+  for (const row of results.flatMap((result) => result.results as Recorded[])) {
+    if (row.repo_id) latest.set(row.stream, { latestId: row.id, stream: row.stream, repoId: row.repo_id });
+  }
+  return [...latest.values()];
+}
+
+/**
+ * Wraps a database so that every event `recordEvent` builds on it is handed to `notify` once its statement or
+ * batch commits, one hint per stream. Nothing is sent when the write fails.
+ */
+export function hinting(db: D1Database, notify: (hint: Hint) => void): D1Database {
+  const send = (results: D1Result[]) => hintsIn(results).forEach(notify);
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === HINTS) return send;
+      if (key === "batch")
+        return async <T>(statements: D1PreparedStatement[]) => {
+          const results = await target.batch<T>(statements);
+          send(results.filter((_, index) => recorded.has(statements[index])));
+          return results;
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
 
 function attribution(row: EventRow): Attribution {
   const actor: Attribution["actor"] =
-    row.actor_kind === "agent" ? { kind: "agent", id: row.actor_id, name: row.agent_runtime ?? "agent", runtime: row.agent_runtime ?? "unknown" } : { kind: "human", id: row.actor_id, name: row.actor_name ?? "Former member" };
+    row.actor_kind === "human"
+      ? { kind: "human", id: row.actor_id, name: row.actor_name ?? "Former member" }
+      : row.actor_id === SYSTEM_ACTOR_ID
+        ? { kind: "agent", id: SYSTEM_ACTOR_ID, name: "refs", runtime: "refs:system" }
+        : { kind: "agent", id: row.actor_id, name: row.agent_runtime ?? "agent", runtime: row.agent_runtime ?? "unknown" };
   return {
     actor,
     ...(row.on_behalf_of ? { onBehalfOf: { id: row.on_behalf_of, name: row.behalf_name ?? "Former member" } } : {}),

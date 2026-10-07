@@ -1,8 +1,7 @@
 import { reviewCommits, type CommitReview, type ReviewedCommit } from "@refs/protocol";
 import { setThreadStatus, type ThreadRecord } from "./pulls.ts";
 import { now } from "./auth.ts";
-import type { Actor } from "./contract/actor.ts";
-import { recordEvent, repoStream } from "./events.ts";
+import { recordEvent, repoStream, type Recorder } from "./events.ts";
 import type { RefUpdate } from "./git.ts";
 import type { RepoRecord } from "./repos.ts";
 
@@ -20,35 +19,41 @@ async function addedCommits(repo: ArtifactsRepo, update: RefUpdate, defaultBranc
   return added.reverse();
 }
 
-/** Indexes the decision records in an agent's push and reports every invalid one to the session as a `session.problem` event. */
-export async function indexAgentPush(env: Env, actor: Extract<Actor, { kind: "agent" }>, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
+/**
+ * Indexes the decision records a push added under `task` and reports every invalid one as a `session.problem` event.
+ * Records belong to the pushing agent's session, or to no session when refs found the push itself.
+ * Safe to repeat for the same push: a record is not a duplicate of itself from the same commit.
+ */
+export async function indexPush(env: Env, actor: Recorder, task: number, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
   const db = env.DB;
-  const task = actor.grant.tasks === "all" ? null : actor.grant.tasks[0];
-  const taskId = await db.prepare("SELECT task_id FROM agent_sessions WHERE id = ?").bind(actor.sessionId).first<number | null>("task_id");
-  if (!task || taskId === null) return;
+  const taskId = await db.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number = ?").bind(repo.id, task).first<number>("id");
+  if (taskId === null) return;
 
   using artifacts = await env.ARTIFACTS.get(repo.artifacts_name);
   const commits = (await Promise.all(updates.map((update) => addedCommits(artifacts, update, repo.default_branch)))).flat();
   if (!commits.length) return;
 
   const referenced = commits.flatMap((commit) => [...commit.message.matchAll(/DEC-[0-9A-HJKMNP-TV-Z]{26}/g)].map((match) => match[0]));
-  const { results } = await db.prepare("SELECT id FROM decisions WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(referenced)).all<{ id: string }>();
-  const review = reviewCommits(commits, { task: task.number, known: new Set(results.map((row) => row.id)) });
+  const { results } = await db
+    .prepare("SELECT id FROM decisions WHERE id IN (SELECT value FROM json_each(?)) AND commit_sha NOT IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(referenced), JSON.stringify(commits.map((commit) => commit.hash)))
+    .all<{ id: string }>();
+  const review = reviewCommits(commits, { task, known: new Set(results.map((row) => row.id)) });
 
   const at = now();
   const statements = [
     ...review.records.flatMap(({ commit, record }) => [
-      db.prepare("INSERT OR IGNORE INTO decisions (id, task_id, session_id, commit_sha, data, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(record.decisionId, taskId, actor.sessionId, commit, JSON.stringify(record), at),
+      db.prepare("INSERT OR IGNORE INTO decisions (id, task_id, session_id, commit_sha, data, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(record.decisionId, taskId, actor.kind === "agent" ? actor.sessionId : null, commit, JSON.stringify(record), at),
       db.prepare("UPDATE decisions SET superseded_by = ? WHERE id IN (SELECT value FROM json_each(?)) AND superseded_by IS NULL").bind(record.decisionId, JSON.stringify(record.supersedes)),
     ]),
-    ...review.problems.map((problem) => recordEvent(db, actor, repoStream(repo.id), "session.problem", problem, at)),
+    ...review.problems.map((problem) => recordEvent(db, actor, repoStream(repo.id), "session.problem", problem, at, null, `${problem.commit}:${problem.message}`)),
   ];
   if (statements.length) await db.batch(statements);
   await addressSteers(db, actor, repo, review.records);
 }
 
 /** Marks open threads on the decisions these records supersede as addressed by the commit that carries each record. */
-export async function addressSteers(db: D1Database, actor: Actor, repo: RepoRecord, records: CommitReview["records"]): Promise<void> {
+export async function addressSteers(db: D1Database, actor: Recorder, repo: RepoRecord, records: CommitReview["records"]): Promise<void> {
   const superseding = new Map(records.flatMap(({ commit, record }) => record.supersedes.map((id) => [id, commit] as const)));
   if (!superseding.size) return;
   const { results } = await db

@@ -1,8 +1,8 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { cliApi, createBackend, mcpApi } from "@refs/backend";
+import { cliApi, consumePushes, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage } from "@refs/backend";
 
-export { UserHub } from "@refs/backend";
+export { RepoHub, UserHub } from "@refs/backend";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);
@@ -33,6 +33,8 @@ const app = {
     if (git) return git;
     const api = await backend.api(request);
     if (api) return api;
+    const live = await backend.live(request);
+    if (live) return live;
 
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -73,5 +75,7 @@ function provider(origin: string): OAuthProvider<Env> {
 }
 
 export default {
-  fetch: (request, env, ctx) => provider(new URL(request.url).origin).fetch(request, env, ctx),
-} satisfies ExportedHandler<Env>;
+  fetch: (request, env, ctx) => provider(new URL(request.url).origin).fetch(request, withHints(env, ctx), ctx),
+  queue: (batch, env, ctx) => consumePushes(batch, withHints(env, ctx)),
+  scheduled: (_controller, env, ctx) => reconcilePushes(withHints(env, ctx)),
+} satisfies ExportedHandler<Env, PushMessage>;

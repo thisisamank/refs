@@ -54,7 +54,7 @@ export async function resolveActor(db: D1Database, ctx: ExecutionContext, reques
   if (secret) {
     const user = await accessTokenUser(db, secret);
     if (!user) return { actor: { kind: "anonymous" }, badCredentials: true };
-    ctx.waitUntil(db.prepare("UPDATE access_tokens SET last_used_at = ? WHERE id = ?").bind(now(), user.token_id).run());
+    ctx.waitUntil(db.prepare("UPDATE access_tokens SET last_used_at = ?1 WHERE id = ?2 AND (last_used_at IS NULL OR last_used_at < ?1 - 60)").bind(now(), user.token_id).run());
     return { actor: { kind: "human", person: toPerson(user), via: "token" }, badCredentials: false };
   }
   const session = readCookie(request, SESSION_COOKIE);

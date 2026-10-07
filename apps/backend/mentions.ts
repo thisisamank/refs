@@ -29,21 +29,23 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
   if (!fresh.length) return;
   const { results } = await db
     .prepare(
-      `SELECT s.id, s.user_id, s.machine, s.runtime, s.client_session, (s.parent_session IS NULL AND m.connected = 1) AS runnable
-       FROM agent_sessions s LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
+      `SELECT s.id, s.user_id, s.machine, s.runtime, s.client_session, s.parent_session IS NULL AS top
+       FROM agent_sessions s
        WHERE s.id IN (SELECT value FROM json_each(?)) AND s.repo_id = ? AND s.ended_at IS NULL AND s.expires_at > ?`,
     )
     .bind(JSON.stringify(fresh), task.repo_id, now())
-    .all<{ id: string; user_id: string; machine: string | null; runtime: string; client_session: string | null; runnable: number | null }>();
+    .all<{ id: string; user_id: string; machine: string | null; runtime: string; client_session: string | null; top: number }>();
   const at = now();
   const stream = repoStream(task.repo_id);
   const assign = Boolean(options.assign) && task.status === "open";
   const owner = actor.kind === "human" ? actor.person.id : null;
+  const ours = (session: (typeof results)[number]) => session.user_id === owner && Boolean(session.top) && session.machine !== null;
+  const online = owner && results.some(ours) ? new Set(await env.USER_HUB.get(env.USER_HUB.idFromName(owner)).connected()) : new Set<string>();
   const statements: D1PreparedStatement[] = [];
   const runs: { userId: string; machine: string; index: number; session: string }[] = [];
   const wakes: { userId: string; machine: string; index: number; clientSession: string }[] = [];
   for (const session of results) {
-    const reachable = session.user_id === owner && Boolean(session.runnable) && session.machine !== null;
+    const reachable = ours(session) && online.has(session.machine!);
     const run = reachable && session.runtime === "claude-code";
     if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task.number }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
@@ -118,9 +120,8 @@ export async function mentionStates(db: D1Database, task: TaskRecord): Promise<M
          (coalesce(json_extract(e.data, '$.run'), 0) OR coalesce(json_extract(e.data, '$.wake'), 0)) AS run,
          (SELECT json_extract(f.data, '$.ok') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS finished,
          (SELECT json_extract(f.data, '$.summary') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS summary,
-         EXISTS (SELECT 1 FROM events p JOIN agent_sessions c ON c.id = json_extract(p.data, '$.session')
-                 WHERE p.stream = e.stream AND p.kind = 'agent.permission_requested' AND p.id > e.id AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM events d WHERE d.stream = p.stream AND d.kind = 'agent.permission_decided' AND json_extract(d.data, '$.session') = c.id AND json_extract(d.data, '$.request_id') = json_extract(p.data, '$.request_id'))) AS asking
+         EXISTS (SELECT 1 FROM permission_requests p JOIN agent_sessions c ON c.id = p.session_id
+                 WHERE p.repo_id = s.repo_id AND p.decided_at IS NULL AND p.created_at >= e.created_at AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
        WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.task') = ? ORDER BY e.id`,
     )

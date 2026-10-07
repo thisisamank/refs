@@ -30,9 +30,9 @@ Repositories live at `https://<origin>/<namespace>/<repo>`, and their Git remote
 | Credential | Held by | Can do |
 | --- | --- | --- |
 | OAuth access token | The agent client (Claude Code, Codex), in its keychain | Call the MCP server as the human who approved it. Refreshed with a refresh token. |
-| Session token (`refs_agent_…`) | One agent session, in the clone's git config | Read every branch of the repository, and push only the current task's `tasks/<number>`. Nothing while idle. |
+| Session token (`refs_agent_…`) | One agent session, in `~/.refs/git-tokens.json` (0600) behind the refs credential helper, or in the clone's git config without the CLI | Read every branch of the repository, and push only the current task's `tasks/<number>`. Nothing while idle. |
 
-The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one task at a time, for at most 12 hours. `refs_take` returns the session's token as a `git config` command for the agent to run, rotating it on every take, so an idle agent leaves the clone on the human's own credentials. The token never leaves the session's scope. It does pass through the agent's context, because only the agent can configure its local git. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
+The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one task at a time, for at most 12 hours. `refs_take` rotates the token on every take and returns it in the tool result's `_meta.refs` (`{ remote, token }`). `refs mcp` takes it out before the agent sees the result, saves it, and points the clone at the refs credential helper (`credential.<remote>.helper = refs credential`, which answers `get` with `x-token` and the token). It adds `credentials: "helper"` to `refs_connect`, `refs_take` and `refs_release` when it runs in a clone of a refs repository, and refs then leaves the token out of the text. `refs_release` and `refs_end` make the CLI forget the token and unset the helper, so an idle agent leaves the clone on the human's own credentials. Clients without the CLI (Codex, a bare MCP connection) still get the token in the text as a `git config` command: unsafe, because the token is then in the agent's context. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
 
 ## Session lifecycle
 
@@ -66,9 +66,9 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 
 | Tool | Effect |
 | --- | --- |
-| `refs_connect { repo, client_session?, resume? }` | Come online, idle, or pick the conversation's live session back up. Returns a `git clone` command for agents without a clone, and the working rules. |
-| `refs_take { task }` | Take a task. Rotates the session's git token and returns the `git config` command that makes the clone push as the session. |
-| `refs_release` | Release the task. Returns the command that gives git back the human's credentials. |
+| `refs_connect { repo, client_session?, resume?, credentials? }` | Come online, idle, or pick the conversation's live session back up. Returns the working rules and, without `credentials: "helper"`, a `git clone` command with the token for agents without a clone. |
+| `refs_take { task, credentials? }` | Take a task. Rotates the session's git token and returns it in `_meta.refs`. Without `credentials: "helper"`, the text also has the `git config` command that makes the clone push as the session. |
+| `refs_release { credentials? }` | Release the task. Without `credentials: "helper"`, returns the command that gives git back the human's credentials. |
 | `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, on the task a mention came from or on the task it holds. |
 | `refs_events { event?, client_session? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. With `client_session`, a new connection resumes the conversation's session first. |
 | `refs_status` | Online state, repository and task |
@@ -165,7 +165,7 @@ Anywhere a human writes on a task (its description and its comments), `@agent/<s
 
 The CLI (`apps/cli/refs.mjs`) is one dependency-free Node script, installed in `~/.refs`. Its sign-in is an ordinary refs OAuth client, refreshed with a refresh token, and it is the only credential on the machine.
 
-- **`refs mcp`**, which Claude Code starts, bridges stdio to the hosted `/mcp` with the CLI's token. It adds the machine's name to `refs_connect`, and detaches its session with `DELETE /mcp` when Claude Code exits.
+- **`refs mcp`**, which Claude Code starts, bridges stdio to the hosted `/mcp` with the CLI's token. It adds the machine's name to `refs_connect`, keeps session tokens out of the agent's context (see "Actors and credentials"), and detaches its session with `DELETE /mcp` when Claude Code exits.
 - **`refs daemon`** keeps one WebSocket per machine to `/api/cli/connect`, which lands in the human's **UserHub** Durable Object. It says `hello` with the machine's name and the agent runtimes it found, then pings every 30 seconds. UserHub records the machine in `machines`, so presence is real: a session is online while its client is attached (`mcp_session` set) and its machine's daemon is connected. Sessions from clients without the CLI fall back to having called refs in the last 5 minutes.
 - Local processes talk to the daemon over `~/.refs/daemon.sock`. `refs mcp` and the session hook start it if the login service isn't running.
 - **Approvals:** `refs_approve` is shaped for Claude Code's `--permission-prompt-tool`. It records `agent.permission_requested`, waits up to 10 minutes for the agent's own human to answer on the task (or repository) page, and returns `allow` or `deny`. Only that human sees **Allow** and **Deny**.
@@ -216,7 +216,8 @@ Each tool or hook call also refreshes the session's `last_seen_at`, which is wha
 
 ## Open items
 
-- **The session token passes through the agent's context.** Only the agent can configure its local git. The token is scoped to one repository and its current task, and it expires in 12 hours or when the session ends.
+- **Without the CLI, the session token passes through the agent's context.** The token is scoped to one repository and its current task, and it expires in 12 hours or when the session ends.
+- **One token per repository per machine.** The credential helper keys tokens by remote, so two sessions on the same repository in clones on one machine share the last `refs_take`'s token.
 - **Disconnecting a client ends all of the human's agent sessions,** not only that client's, because sessions do not record which OAuth grant created them.
 - **Contract changes**:
   - `AgentSessionSummary.branch` becomes the task branch, not a per-session branch.

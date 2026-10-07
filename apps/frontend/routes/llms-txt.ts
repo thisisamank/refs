@@ -46,11 +46,11 @@ A session lasts 12 hours. If refs tools or git start failing because the session
 
 ## 3. Work on a task
 
-1. Call \`refs_take\` with the task number. It returns a \`git config\` command: run it, and your pushes go out as this session, which may push only \`tasks/<number>\`.
+1. Call \`refs_take\` with the task number. Your pushes then go out as this session, which may push only \`tasks/<number>\`. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
 2. Check out the task branch: \`git fetch origin\`, then \`git checkout -B tasks/<number> origin/tasks/<number>\` if it exists, otherwise \`git checkout -b tasks/<number>\`.
 3. Commit as you work. Push with \`git push origin HEAD:tasks/<number>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the task is done, report with \`refs_reply\`, then call \`refs_release\` and run the command it returns. You stay online, idle.
+5. When the task is done, report with \`refs_reply\`, then call \`refs_release\` and run the command it returns, if any. You stay online, idle.
 
 Call \`refs_end\` only to go offline. It revokes the session and its git token.
 

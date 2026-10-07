@@ -127,13 +127,16 @@ export async function rotateAgentToken(db: D1Database, sessionId: string): Promi
   return token;
 }
 
+const SELECT_AGENT_SESSION =
+  "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, u.id AS user_id, u.email, u.name FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id";
+
 export async function agentSession(db: D1Database, token: string): Promise<AgentSessionRow | null> {
-  return db
-    .prepare(
-      "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, u.id AS user_id, u.email, u.name FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND u.status = 'active'",
-    )
-    .bind(await sha256(token), now())
-    .first<AgentSessionRow>();
+  return db.prepare(`${SELECT_AGENT_SESSION} WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND u.status = 'active'`).bind(await sha256(token), now()).first<AgentSessionRow>();
+}
+
+/** A session by id, live or ended, for attributing work it started before it ended. */
+export async function agentSessionById(db: D1Database, id: string): Promise<AgentSessionRow | null> {
+  return db.prepare(`${SELECT_AGENT_SESSION} WHERE s.id = ?`).bind(id).first<AgentSessionRow>();
 }
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/;
