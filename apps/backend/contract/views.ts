@@ -57,7 +57,7 @@ export interface CommitSummary {
   readonly title: string;
   readonly author: string;
   readonly committedAt: Timestamp;
-  /** The full commit message. Present on change sets, where the commits carry the branch's reasoning. */
+  /** The full commit message. Present on commit history and change sets, where commits carry reasoning. */
   readonly message?: string;
   /** Paths the commit changed against its first parent. Present on a branch's change set. */
   readonly files?: readonly string[];

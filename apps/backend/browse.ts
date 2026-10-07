@@ -125,7 +125,7 @@ export async function loadFile(handle: ArtifactsRepo, repo: string, ref: string,
 
 export async function loadCommits(handle: ArtifactsRepo, ref: string, page: number): Promise<{ commits: CommitSummary[]; hasOlder: boolean }> {
   const commits = await handle.log({ ref, limit: COMMITS_PER_PAGE + 1, offset: (page - 1) * COMMITS_PER_PAGE });
-  return { commits: commits.slice(0, COMMITS_PER_PAGE).map(summarize), hasOlder: commits.length > COMMITS_PER_PAGE };
+  return { commits: commits.slice(0, COMMITS_PER_PAGE).map((commit) => ({ ...summarize(commit), message: commit.message })), hasOlder: commits.length > COMMITS_PER_PAGE };
 }
 
 const HISTORY_WINDOW = 40;

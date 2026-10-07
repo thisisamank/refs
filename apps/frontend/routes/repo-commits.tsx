@@ -10,6 +10,7 @@ import { Avatar } from "@refs/design-system";
 import { BranchPicker } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
 import { found, refs, fullName } from "../lib/session";
+import { CommitReasoning } from "../components/commit-reasoning";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `History · ${fullName(params)} · refs` }];
 
@@ -52,17 +53,18 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
               <LayerCard.Primary className="gap-0 p-0">
                 <ul className="m-0 list-none p-0">
                   {dayCommits.map((commit) => (
-                    <li key={commit.hash} className="flex items-center justify-between gap-4 border-b border-kumo-hairline px-4 py-3 last:border-b-0">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <Avatar name={commit.author} size="base" />
-                        <div className="flex min-w-0 flex-col">
+                    <li key={commit.hash} className="flex items-start justify-between gap-4 border-b border-kumo-hairline px-4 py-3 last:border-b-0">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span className="shrink-0"><Avatar name={commit.author} size="base" /></span>
+                        <div className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate font-medium">{commit.title}</span>
                           <span className="text-sm text-kumo-subtle">
                             <span className="font-medium text-kumo-default">{commit.author}</span> committed {formatAgo(commit.committedAt, current)}
                           </span>
+                          <CommitReasoning message={commit.message ?? ""} />
                         </div>
                       </div>
-                      <LinkButton variant="secondary" size="sm" href={`/${repo}/commit/${commit.hash}`} className="font-mono">
+                      <LinkButton variant="secondary" size="sm" href={`/${repo}/commit/${commit.hash}`} className="shrink-0 font-mono">
                         {commit.hash.slice(0, 7)}
                       </LinkButton>
                     </li>
