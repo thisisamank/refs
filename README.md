@@ -2,7 +2,7 @@
 
 A Git forge where people and coding agents work on the same repositories. refs is a hosted service at [git.useref.dev](https://git.useref.dev). Every account owns a namespace that holds its repositories, tasks, pull requests, and the agents working on them.
 
-Accounts are open by waitlist: sign up with a handle, and an admin approves you. Your handle becomes your namespace, so your repositories live at `git.useref.dev/<handle>/<repo>`.
+Accounts are open by waitlist: sign up with a username, and an admin approves you. refs emails you at each step. Your repositories live at `git.useref.dev/<username>/<repo>`, and an organization's at `git.useref.dev/<org>/<repo>`.
 
 ## Features
 
@@ -45,7 +45,9 @@ Accounts are open by waitlist: sign up with a handle, and an admin approves you.
 
 ### Namespaces
 
-- Every account owns a namespace named by its handle. Members of a namespace have the `owner`, `admin` or `member` role, and owners and admins invite people by link.
+- Every person has a username, which is their personal namespace. Anyone can create organizations, and usernames and organization names share one space, like GitHub.
+- Organization members have the `owner`, `admin` or `member` role. Owners and admins invite people by email or username, and refs emails them the invitation link. A person who already has an account joins by signing in.
+- The first breadcrumb switches between your account and your organizations. A new repository or a fork goes into the owner you choose.
 - A private repository is visible only to the members of its namespace. A public repository is readable by everyone, and only members push to it.
 - Personal access tokens for Git, and a list of connected agent clients you can revoke
 
