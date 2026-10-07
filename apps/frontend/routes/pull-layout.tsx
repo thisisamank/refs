@@ -68,20 +68,20 @@ function TitleEditor({ title, number, meta }: { title: string; number: number; m
   }
   return (
     <div className="flex flex-col gap-3">
-    <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
-      <input type="hidden" name="intent" value="title" />
-      <div className="min-w-72 flex-1">
-        <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
-      </div>
-      <Button type="submit" variant="primary" loading={saving}>
-        Save
-      </Button>
-      <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-        Cancel
-      </Button>
-      {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
-    </fetcher.Form>
-    {meta(null)}
+      <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="intent" value="title" />
+        <div className="min-w-72 flex-1">
+          <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
+        </div>
+        <Button type="submit" variant="primary" loading={saving}>
+          Save
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+        {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
+      </fetcher.Form>
+      {meta(null)}
     </div>
   );
 }

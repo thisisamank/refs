@@ -88,7 +88,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 type Event = Exclude<TimelineItem, { kind: "task.commented" | "task.opened" }>;
 
-function TitleEditor({ title, number }: { title: string; number: number }) {
+function TitleEditor({ title, number, meta }: { title: string; number: number; meta: (edit: React.ReactNode) => React.ReactNode }) {
   const fetcher = useFetcher<typeof action>();
   const [editing, setEditing] = useState(false);
   const saving = fetcher.state !== "idle";
@@ -98,30 +98,35 @@ function TitleEditor({ title, number }: { title: string; number: number }) {
 
   if (!editing) {
     return (
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-col gap-3">
         <h1 className="m-0 min-w-0 text-3xl font-semibold break-words">
           {title} <span className="font-normal text-kumo-subtle">#{number}</span>
         </h1>
-        <Button variant="secondary" icon={<PencilSimpleIcon />} onClick={() => setEditing(true)}>
-          Edit title
-        </Button>
+        {meta(
+          <Button variant="secondary" icon={<PencilSimpleIcon />} onClick={() => setEditing(true)}>
+            Edit title
+          </Button>,
+        )}
       </div>
     );
   }
   return (
-    <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
-      <input type="hidden" name="intent" value="title" />
-      <div className="min-w-72 flex-1">
-        <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
-      </div>
-      <Button type="submit" variant="primary" loading={saving}>
-        Save
-      </Button>
-      <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-        Cancel
-      </Button>
-      {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
-    </fetcher.Form>
+    <div className="flex flex-col gap-3">
+      <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
+        <input type="hidden" name="intent" value="title" />
+        <div className="min-w-72 flex-1">
+          <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
+        </div>
+        <Button type="submit" variant="primary" loading={saving}>
+          Save
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+        {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
+      </fetcher.Form>
+      {meta(null)}
+    </div>
   );
 }
 
@@ -474,22 +479,28 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      <div className="mb-8 flex flex-col gap-3 border-b border-kumo-line pb-6">
-        <TitleEditor title={task.title} number={task.number} />
-        <div className="flex flex-wrap items-center gap-2 text-kumo-subtle">
-          <StatusBadge status={task.status} />
-          <span>
-            <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
-            {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
-          </span>
-          {working.map((agent) => (
-            <span key={agent.session} className="flex items-center gap-1.5 text-sm">
-              <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
-              <span className="font-medium text-kumo-default">{agent.runtime}</span>
-              {agent.machine ? ` on ${agent.machine}` : ""} is working on this
-            </span>
-          ))}
-        </div>
+      <div className="mb-8 border-b border-kumo-line pb-6">
+        <TitleEditor
+          title={task.title}
+          number={task.number}
+          meta={(edit) => (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-kumo-subtle">
+              <StatusBadge status={task.status} />
+              <span>
+                <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
+                {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
+              </span>
+              {working.map((agent) => (
+                <span key={agent.session} className="flex items-center gap-1.5">
+                  <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
+                  <span className="font-medium text-kumo-default">{agent.runtime}</span>
+                  {agent.machine ? `on ${agent.machine} ` : ""}is working on this
+                </span>
+              ))}
+              {edit && <span className="sm:ml-auto">{edit}</span>}
+            </div>
+          )}
+        />
       </div>
       {permissions.length > 0 && (
         <div className="mb-8">
