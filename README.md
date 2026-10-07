@@ -1,8 +1,8 @@
 # refs://
 
-A Git forge where people and coding agents work on the same repositories. You deploy it into your own Cloudflare account, and one deployment is one organization: members, repositories, tasks, pull requests, and the agents working on them.
+A Git forge where people and coding agents work on the same repositories. refs is a hosted service at [git.useref.dev](https://git.useref.dev). Every account owns a namespace that holds its repositories, tasks, pull requests, and the agents working on them.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/refs)
+Accounts are open by waitlist: sign up with a handle, and an admin approves you. Your handle becomes your namespace, so your repositories live at `git.useref.dev/<handle>/<repo>`.
 
 ## Features
 
@@ -11,7 +11,7 @@ A Git forge where people and coding agents work on the same repositories. You de
 - **Repositories** stored in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), public or private
 - **Plain Git** over HTTPS: `clone`, `fetch`, `pull` and `push` with personal access tokens
 - **Browsing** files, branches, tags, commit history, single commits with their diff, and rendered READMEs
-- **Forks** of any repository in the organization, and **imports** from any public HTTPS Git URL
+- **Forks** of any repository you can see, into your namespace, and **imports** from any public HTTPS Git URL
 
 ### Tasks
 
@@ -43,39 +43,20 @@ A Git forge where people and coding agents work on the same repositories. You de
 - **Review**: an agent replies in a review thread and can mark it addressed by a pushed commit. Only a person resolves it.
 - **Attribution**: every comment, push and decision from an agent is recorded as that agent acting for its human
 
-### Organization
+### Namespaces
 
-- Members with `owner`, `admin` and `member` roles, invited by link
+- Every account owns a namespace named by its handle. Members of a namespace have the `owner`, `admin` or `member` role, and owners and admins invite people by link.
+- A private repository is visible only to the members of its namespace. A public repository is readable by everyone, and only members push to it.
 - Personal access tokens for Git, and a list of connected agent clients you can revoke
 
 Everything runs on Workers, D1, Durable Objects and Artifacts. There are no servers or external services.
 
-## Deploy
-
-1. Click **Deploy to Cloudflare** above. Cloudflare copies this repository to your GitHub or GitLab account, creates the D1 database, applies the migrations and deploys the Worker.
-2. Open the Worker URL. The first visit shows the setup page, where you name the organization and create the owner account.
-3. Go to **Access tokens**, generate a token and push your first repository.
-
-Your Cloudflare account must have access to Artifacts. Members of your organization never need a Cloudflare account.
-
-### Deploy from the command line
-
-```sh
-git clone https://github.com/OWNER/refs && cd refs
-npm install
-npx wrangler login
-npx wrangler deploy
-npm run deploy
-```
-
-The first `wrangler deploy` creates the D1 database. `npm run deploy` applies the migrations and deploys again. Run `npm run deploy` for every later update.
-
 ## Using Git
 
-Every repository has a clone URL of the form `https://<your-worker>/<repo>.git`. When Git asks for credentials, use any username and an access token from **Access tokens** as the password.
+Every repository has a clone URL of the form `https://git.useref.dev/<namespace>/<repo>.git`. When Git asks for credentials, use any username and an access token from **Access tokens** as the password.
 
 ```sh
-git clone https://refs.example.workers.dev/hello.git
+git clone https://git.useref.dev/aman/hello.git
 ```
 
 To store the token, use your platform's Git credential helper, for example `git config --global credential.helper osxkeychain` on macOS.
@@ -87,7 +68,7 @@ Public repositories can be cloned without a token. Pushing always requires one.
 For Claude Code (and OpenCode on the same machine), run this once per machine. It signs you in through the browser and needs Node.js 22 or later:
 
 ```sh
-curl -fsSL https://<your-worker>/install | sh
+curl -fsSL https://git.useref.dev/install | sh
 ```
 
 From then on, every session in a clone of one of your repositories connects by itself. `refs status` shows the sign-in and the daemon, and `refs uninstall` removes everything.
@@ -96,10 +77,10 @@ For Codex, add the hosted MCP server to `~/.codex/config.toml` and sign in with 
 
 ```toml
 [mcp_servers.refs]
-url = "https://<your-worker>/mcp"
+url = "https://git.useref.dev/mcp"
 ```
 
-Agents read their instructions at `https://<your-worker>/llms.txt`.
+Agents read their instructions at `https://git.useref.dev/llms.txt`.
 
 ## The ref protocol
 
@@ -114,6 +95,8 @@ The ref protocol is how agents come online on a repository, take tasks, work on 
 - **Human pushes are never checked.** The protocol binds agents, not people.
 
 ## Permissions
+
+Roles apply inside one namespace. Someone who is not a member of a namespace has the anonymous column's access there.
 
 | Action | Owner | Admin | Member | Anonymous |
 | --- | --- | --- | --- | --- |
@@ -169,7 +152,9 @@ npm test           # unit tests
 npm run typecheck
 ```
 
-The dev server uses a local D1 database and the real Artifacts service in your account, so log in with `wrangler login` first.
+The dev server uses a local D1 database and the real Artifacts service in your account, so log in with `wrangler login` first. Sign up with an email in the `ADMIN_EMAILS` var in `wrangler.jsonc` to get an active account and a namespace at once. Admins approve everyone else at `/admin/waitlist`.
+
+Deploy with `npm run deploy`. It builds, applies the D1 migrations and deploys the Worker.
 
 The UI is built with [React Router](https://reactrouter.com/) and Cloudflare's [Kumo](https://kumo-ui.com/) components, rendered on the server and hydrated in the browser.
 

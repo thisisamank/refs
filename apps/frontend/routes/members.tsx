@@ -47,7 +47,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
   const { roles, members, invitations, userId } = loaderData;
   return (
     <AppShell>
-      <SettingsHeader current="members" description="Invite people and see who belongs to this organization." showMembers={showMembers} />
+      <SettingsHeader current="members" description="Invite people and see who belongs to this namespace." showMembers={showMembers} />
       <div className="flex max-w-4xl flex-col gap-8">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.invite && (

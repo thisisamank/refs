@@ -1,6 +1,6 @@
 {
   "name": "refs",
-  "description": "A minimal, self-hosted Git forge that runs entirely on Cloudflare.",
+  "description": "A Git forge where people and coding agents work on the same repositories, hosted on Cloudflare.",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -15,19 +15,6 @@
     "types": "wrangler types",
     "typecheck": "wrangler types && react-router typegen && tsc -b",
     "test": "node --test 'apps/*/test/**/*.test.ts' 'packages/*/test/**/*.test.ts'"
-  },
-  "cloudflare": {
-    "bindings": {
-      "DB": {
-        "description": "D1 database for the organization, members, invitations, repository metadata and tasks. Migrations run automatically on every deploy."
-      },
-      "ARTIFACTS": {
-        "description": "[Artifacts](https://developers.cloudflare.com/artifacts/) namespace that stores every Git repository. It is created automatically on first use."
-      },
-      "LOGIN_LIMITER": {
-        "description": "Rate limit for sign-in attempts: 10 per minute per IP address."
-      }
-    }
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.62.5",

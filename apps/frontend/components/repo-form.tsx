@@ -21,7 +21,7 @@ export function readRepoForm(form: FormData): { name: string; description: strin
 export function VisibilityField({ defaultValue }: { defaultValue: Visibility }) {
   return (
     <Radio.Group legend="Visibility" name="visibility" defaultValue={defaultValue} appearance="card">
-      <Radio.Item value="private" label="Private" description="Only members of this organization can see and clone it." />
+      <Radio.Item value="private" label="Private" description="Only members of this namespace can see and clone it." />
       <Radio.Item value="public" label="Public" description="Anyone with the link can see and clone it. Only members can push." />
     </Radio.Group>
   );
