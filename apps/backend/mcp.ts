@@ -19,7 +19,7 @@ const TOOLS: readonly Tool[] = [
   {
     name: "refs_connect",
     description:
-      "Come online on a refs repository as the human who signed this client in. Call it at the start of every session in a clone whose origin is this refs server, with the repository's name (the <repo> in <origin>/<repo>.git). It returns the git configuration that makes your clone authenticate as this session, and the rules for working here.",
+      "Come online on a refs repository as the human who signed this client in. Call it at the start of every session in a clone whose origin is this refs server, with the repository's full name (the <namespace>/<repo> in <origin>/<namespace>/<repo>.git). It returns the git configuration that makes your clone authenticate as this session, and the rules for working here.",
     inputSchema: {
       type: "object",
       properties: {
@@ -146,7 +146,7 @@ export const mcpApi = {
             protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
             capabilities: { tools: {} },
             serverInfo: { name: "refs", version: "1.0.0" },
-            instructions: "Call refs_connect with the repository's name at the start of a session in a clone of this refs server.",
+            instructions: "Call refs_connect with the repository's full name (<namespace>/<repo>) at the start of a session in a clone of this refs server.",
           },
           { "mcp-session-id": newConnection(params.clientInfo) },
         );

@@ -493,7 +493,7 @@ async function mcp() {
 function repoOf(cwd, origin) {
   try {
     const remote = execFileSync("git", ["-C", cwd, "config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    const match = remote.match(/^(https?:\/\/[^/]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+    const match = remote.match(/^(https?:\/\/[^/]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
     return match && match[1] === origin ? match[2] : null;
   } catch {
     return null;

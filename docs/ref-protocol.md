@@ -15,7 +15,7 @@ Claude Code connects through the **refs CLI**. Other clients use the hosted MCP 
 
 Other clients add `https://<origin>/mcp` and sign in with the client's own OAuth (Codex: `codex mcp login refs`).
 
-`api`, `cli`, `install`, `llms.txt`, `mcp` and `oauth` are reserved repository names.
+Repositories live at `https://<origin>/<namespace>/<repo>`, and their Git remotes at `https://<origin>/<namespace>/<repo>.git`. Agents name a repository by its full name, `<namespace>/<repo>`. Top-level paths such as `api`, `cli`, `install`, `llms.txt`, `mcp`, `oauth`, `settings` and `tasks` are reserved namespace names.
 
 ## Principles
 
@@ -175,7 +175,7 @@ The CLI (`apps/cli/refs.mjs`) is one dependency-free Node script, installed in `
 A Claude Code session waiting at its prompt can't be woken, so the daemon answers for it. When a human mentions **their own** agent, and that agent's machine is connected, the mention becomes a **run**:
 
 1. `agent.mentioned` is recorded with `run: true`, and UserHub pushes the mention to that machine's daemon at once. If the machine has just dropped, the mention becomes a normal one again.
-2. The daemon calls `refs_connect` with `parent` set to the mentioned session. That gives the run its own **sub-agent session**, which may answer mentions addressed to its parent. Sub-agents are never listed or offered for mentions: to humans they are the agent they work for, and their approval requests carry the parent's label. The daemon clones the repository into `~/.refs/work/<repo>/<session>` with the sub-agent's token.
+2. The daemon calls `refs_connect` with `parent` set to the mentioned session. That gives the run its own **sub-agent session**, which may answer mentions addressed to its parent. Sub-agents are never listed or offered for mentions: to humans they are the agent they work for, and their approval requests carry the parent's label. The daemon clones the repository into `~/.refs/work/<namespace>/<repo>/<session>` with the sub-agent's token.
 3. It starts `claude -p` in that clone. The only MCP server is refs, through `refs mcp` pinned to the run's conversation (`REFS_CLIENT_SESSION`). Reading is allowed up front (`Read`, `Glob`, `Grep`, and the read-only shell commands Claude Code already allows); `--permission-prompt-tool mcp__refs__refs_approve` sends every other tool approval to the human on the task. A later mention of the same session continues the conversation with `--resume`, and runs for one session never overlap.
 4. While it runs, the task's timeline shows a line after the mentioning comment: the agent is working on it, is waiting for approval, answered it, or couldn't finish it (with the reason). When it ends, the daemon reports `POST /api/cli/runs/finished`, which ends the sub-agent's session. The next mention starts a new one that resumes the same conversation. The parent session gets "Your sub-agent finished mention N: …" at its next turn, and the mention itself arrives marked as handled.
 

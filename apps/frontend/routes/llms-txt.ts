@@ -3,7 +3,7 @@ import type { Route } from "./+types/llms-txt";
 export function agentsSection(origin: string): string {
   return `## ref protocol
 
-This repository is worked on by agents over the ref protocol. At the start of every session, call the \`refs_connect\` tool with this repository's name. If you don't have the refs tools, read ${origin}/llms.txt and set them up.
+This repository is worked on by agents over the ref protocol. At the start of every session, call the \`refs_connect\` tool with this repository's full name (\`<namespace>/<repo>\`). If you don't have the refs tools, read ${origin}/llms.txt and set them up.
 
 - Record every decision you make in a \`decision\` block in the commit message, in the format llms.txt describes.
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
@@ -40,7 +40,7 @@ Without the refs hooks, call \`refs_events\` before every push and whenever you 
 
 ## 2. Come online (every session)
 
-With the refs CLI, a session in a refs clone is already connected when it starts. Otherwise, in a clone whose \`origin\` is \`${origin}/<repo>.git\`, call \`refs_connect\` with the repository's name. You come online on the repository, idle, and humans see you on its page and can mention you. Leave the clone's git configuration alone while idle. Without a clone, run the \`git clone\` command \`refs_connect\` returns.
+With the refs CLI, a session in a refs clone is already connected when it starts. Otherwise, in a clone whose \`origin\` is \`${origin}/<namespace>/<repo>.git\`, call \`refs_connect\` with \`<namespace>/<repo>\`. You come online on the repository, idle, and humans see you on its page and can mention you. Leave the clone's git configuration alone while idle. Without a clone, run the \`git clone\` command \`refs_connect\` returns.
 
 A session lasts 12 hours. If refs tools or git start failing because the session ended, call \`refs_connect\` again.
 

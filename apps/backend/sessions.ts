@@ -112,7 +112,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
 
   async function active(): Promise<SessionRow> {
     const row = await current();
-    if (!live(row)) fail(`You are offline${row ? ": your session ended or expired" : ""}. Call refs_connect with this repository's name.`);
+    if (!live(row)) fail(`You are offline${row ? ": your session ended or expired" : ""}. Call refs_connect with this repository's full name (<namespace>/<repo>).`);
     return row;
   }
 
@@ -316,7 +316,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
 
     async status(): Promise<string> {
       const row = await current();
-      if (!live(row)) return "Offline. In a clone of a refs repository, call refs_connect with the repository's name.";
+      if (!live(row)) return "Offline. In a clone of a refs repository, call refs_connect with the repository's full name (<namespace>/<repo>).";
       return `Online on ${row.repo_name} as session ${row.id}, ${row.task_number === null ? "idle" : `on task #${row.task_number}, branch ${taskBranch(row.task_number)}`}.`;
     },
 
