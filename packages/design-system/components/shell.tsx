@@ -3,11 +3,11 @@ import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { CaretDownIcon, CheckSquareIcon, GitBranchIcon, PlusIcon } from "@phosphor-icons/react";
-import type { Person } from "@refs/backend/contract";
+import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { Link } from "../provider";
 import { Avatar, Wordmark } from "./brand";
 
-function UserMenu({ user, showMembers, onSignOut }: { user: Person; showMembers: boolean; onSignOut: () => void }) {
+function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person; showMembers: boolean; showWaitlist: boolean; onSignOut: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger
@@ -25,10 +25,36 @@ function UserMenu({ user, showMembers, onSignOut }: { user: Person; showMembers:
         <DropdownMenu.Separator />
         <DropdownMenu.LinkItem href="/settings/tokens">Access tokens</DropdownMenu.LinkItem>
         {showMembers && <DropdownMenu.LinkItem href="/settings/members">Members</DropdownMenu.LinkItem>}
+        {showWaitlist && <DropdownMenu.LinkItem href="/admin/waitlist">Waitlist</DropdownMenu.LinkItem>}
         <DropdownMenu.Separator />
         <DropdownMenu.Item variant="danger" onClick={onSignOut}>
           Sign out
         </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu>
+  );
+}
+
+function NamespaceSwitcher({ current, label, namespaces, onSwitch }: { current: string | null; label: string; namespaces: readonly NamespaceRef[]; onSwitch: (slug: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger
+        render={
+          <button type="button" aria-label="Switch account or organization" className="flex min-w-0 cursor-pointer items-center gap-1 rounded-md text-kumo-subtle hover:text-kumo-link focus-visible:ring-2 focus-visible:ring-kumo-brand focus-visible:outline-none">
+            <span className="truncate">{label}</span>
+            <CaretDownIcon size={12} />
+          </button>
+        }
+      />
+      <DropdownMenu.Content align="start" className="min-w-56">
+        {namespaces.map((namespace) => (
+          <DropdownMenu.Item key={namespace.slug} onClick={() => onSwitch(namespace.slug)}>
+            <span className="flex w-full items-center justify-between gap-3">
+              <span className={namespace.slug === current ? "font-semibold" : ""}>{namespace.name}</span>
+              <span className="text-sm text-kumo-subtle">{namespace.kind === "user" ? "Personal" : "Organization"}</span>
+            </span>
+          </DropdownMenu.Item>
+        ))}
       </DropdownMenu.Content>
     </DropdownMenu>
   );
@@ -80,11 +106,14 @@ export type Section = "repositories" | "tasks";
 export interface ShellState {
   org: string;
   namespace: string | null;
+  namespaces: readonly NamespaceRef[];
   user: Person | null;
   showMembers: boolean;
+  showWaitlist: boolean;
   section: Section | null;
   busy: boolean;
   onSignOut: () => void;
+  onSwitchNamespace: (slug: string) => void;
 }
 
 export function AppShell({ state, crumbs = [], subnav, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: React.ReactNode; children: React.ReactNode }) {
@@ -101,9 +130,13 @@ export function AppShell({ state, crumbs = [], subnav, children }: { state: Shel
             {trail.map((crumb, i) => (
               <span key={crumb.href} className="flex min-w-0 items-center gap-1.5">
                 {i > 0 && <span className="text-kumo-inactive">/</span>}
-                <Link href={crumb.href} className={`truncate hover:text-kumo-link ${i === trail.length - 1 ? "font-semibold" : "text-kumo-subtle"}`}>
-                  {crumb.label}
-                </Link>
+                {i === 0 && state.namespaces.length > 1 ? (
+                  <NamespaceSwitcher current={state.namespace} label={crumb.label} namespaces={state.namespaces} onSwitch={state.onSwitchNamespace} />
+                ) : (
+                  <Link href={crumb.href} className={`truncate hover:text-kumo-link ${i === trail.length - 1 ? "font-semibold" : "text-kumo-subtle"}`}>
+                    {crumb.label}
+                  </Link>
+                )}
               </span>
             ))}
           </nav>
@@ -121,7 +154,7 @@ export function AppShell({ state, crumbs = [], subnav, children }: { state: Shel
             {user ? (
               <>
                 <CreateMenu />
-                <UserMenu user={user} showMembers={state.showMembers} onSignOut={state.onSignOut} />
+                <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
               </>
             ) : (
               <LinkButton variant="secondary" href="/login">

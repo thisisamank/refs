@@ -9,6 +9,7 @@ export default [
   route("signup", "routes/signup.tsx"),
   route("login", "routes/login.tsx"),
   route("logout", "routes/logout.tsx"),
+  route("switch", "routes/switch.ts"),
   route("invite/:token", "routes/invite.tsx"),
   route("new", "routes/new.tsx"),
   route("tasks", "routes/tasks.tsx"),

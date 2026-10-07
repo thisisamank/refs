@@ -106,7 +106,8 @@ export interface PendingInvitation {
   readonly org: Org;
   readonly email: string;
   readonly role: Role;
-  accept(input: { readonly name: string; readonly password: string }): Promise<Outcome<Session>>;
+  /** Creates the account with its username and personal namespace, then joins the inviting namespace. */
+  accept(input: { readonly name: string; readonly handle: string; readonly password: string }): Promise<Outcome<Session>>;
 }
 
 export interface NewRepo {

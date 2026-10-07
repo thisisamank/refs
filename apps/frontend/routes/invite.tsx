@@ -25,12 +25,13 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const invite = await pending(context, params.token);
-  if (!invite) return data({ error: "This invitation is no longer valid.", name: "" }, { status: 404 });
+  if (!invite) return data({ error: "This invitation is no longer valid.", name: "", handle: "" }, { status: 404 });
 
   const form = await request.formData();
   const name = formText(form, "name");
-  const outcome = await invite.accept({ name, password: String(form.get("password") ?? "") });
-  if (!outcome.ok) return failed(outcome.problem, { name });
+  const handle = formText(form, "handle").toLowerCase();
+  const outcome = await invite.accept({ name, handle, password: String(form.get("password") ?? "") });
+  if (!outcome.ok) return failed(outcome.problem, { name, handle });
   throw redirect("/", { headers: { "Set-Cookie": sessionCookie(outcome.value) } });
 }
 
@@ -50,6 +51,16 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
       <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-5">
         <Input label="Email" name="email" type="email" value={loaderData.email} readOnly disabled />
         <Input label="Your name" name="name" defaultValue={actionData?.name} maxLength={64} required autoFocus />
+        <Input
+          label="Username"
+          name="handle"
+          defaultValue={actionData?.handle}
+          maxLength={39}
+          pattern="[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?"
+          autoComplete="username"
+          description="Your personal namespace: your own repositories live at /username/repo."
+          required
+        />
         <Input
           label="Password"
           name="password"

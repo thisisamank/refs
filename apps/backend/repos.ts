@@ -8,6 +8,7 @@ export interface Namespace {
   id: string;
   slug: string;
   name: string;
+  kind: "user" | "org";
 }
 
 export interface RepoRecord {
@@ -40,23 +41,26 @@ export function repoFacts(record: RepoRecord): RepoFacts {
 }
 
 export async function namespaceBySlug(db: D1Database, slug: string): Promise<Namespace | null> {
-  return db.prepare("SELECT id, slug, name FROM namespaces WHERE slug = ?").bind(slug).first<Namespace>();
+  return db.prepare("SELECT id, slug, name, kind FROM namespaces WHERE slug = ?").bind(slug).first<Namespace>();
 }
 
-/** The first namespace the actor's human belongs to, where pages without a namespace in their URL work. */
-export async function homeNamespace(db: D1Database, actor: Actor): Promise<Namespace | null> {
+/** Every namespace the actor's human belongs to: their own account first, then organizations by name. */
+export async function memberNamespaces(db: D1Database, actor: Actor): Promise<Namespace[]> {
   const person = principal(actor);
-  if (!person) return null;
-  return db
-    .prepare("SELECT n.id, n.slug, n.name FROM memberships m JOIN namespaces n ON n.id = m.namespace_id WHERE m.user_id = ? ORDER BY m.created_at, n.slug LIMIT 1")
+  if (!person) return [];
+  const { results } = await db
+    .prepare("SELECT n.id, n.slug, n.name, n.kind FROM memberships m JOIN namespaces n ON n.id = m.namespace_id WHERE m.user_id = ? ORDER BY n.kind = 'user' DESC, n.slug")
     .bind(person.id)
-    .first<Namespace>();
+    .all<Namespace>();
+  return results;
 }
 
 export async function namespacePolicy(db: D1Database, base: Policy, namespaceId: string): Promise<Policy> {
-  const person = base.person;
-  const role = person && (await db.prepare("SELECT role FROM memberships WHERE namespace_id = ? AND user_id = ?").bind(namespaceId, person.id).first<Role>("role"));
-  return base.withRole(role ?? null);
+  const found = await db
+    .prepare("SELECT n.kind, m.role FROM namespaces n LEFT JOIN memberships m ON m.namespace_id = n.id AND m.user_id = ? WHERE n.id = ?")
+    .bind(base.person?.id ?? null, namespaceId)
+    .first<{ kind: Namespace["kind"]; role: Role | null }>();
+  return base.withRole(found?.role ?? null, found?.kind === "user");
 }
 
 export function splitFullName(fullName: string): { slug: string; name: string } | null {
@@ -109,7 +113,7 @@ export function slugError(slug: string): string | undefined {
 export function activateUser(db: D1Database, userId: string, at: number): D1PreparedStatement[] {
   const namespaceId = crypto.randomUUID();
   return [
-    db.prepare("INSERT INTO namespaces (id, slug, name, created_at) SELECT ?, handle, handle, ? FROM users WHERE id = ? AND status = 'waitlisted' AND handle IS NOT NULL").bind(namespaceId, at, userId),
+    db.prepare("INSERT INTO namespaces (id, slug, name, kind, created_at) SELECT ?, handle, handle, 'user', ? FROM users WHERE id = ? AND status = 'waitlisted' AND handle IS NOT NULL").bind(namespaceId, at, userId),
     db.prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) SELECT ?, id, 'owner', ? FROM users WHERE id = ? AND status = 'waitlisted'").bind(namespaceId, at, userId),
     db.prepare("UPDATE users SET status = 'active' WHERE id = ? AND status = 'waitlisted'").bind(userId),
   ];

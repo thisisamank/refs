@@ -27,10 +27,11 @@ import { indexAgentPush } from "./decisions.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
-import { resolveActor } from "./identity.ts";
+import { readCookie, resolveActor } from "./identity.ts";
+import { NAMESPACE_COOKIE } from "./contract/limits.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
-import { activateUser, descriptionError, findRepoRecord, findRepoRecordById, homeNamespace, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { activateUser, descriptionError, findRepoRecord, findRepoRecordById, memberNamespaces, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
@@ -60,6 +61,11 @@ async function cachedChanges(deps: Deps, repoId: string, handle: ArtifactsRepo, 
   return changes;
 }
 
+async function handleTaken(db: D1Database, handle: string): Promise<boolean> {
+  const found = await db.prepare("SELECT EXISTS (SELECT 1 FROM namespaces WHERE slug = ?1) OR EXISTS (SELECT 1 FROM users WHERE handle = ?1) AS taken").bind(handle).first<number>("taken");
+  return Boolean(found);
+}
+
 function adminEmails(env: Env): Set<string> {
   return new Set(env.ADMIN_EMAILS.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
 }
@@ -73,9 +79,11 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
     async refs(request, namespace) {
       const { actor } = await resolveActor(env.DB, ctx, request);
       const base = new Policy(actor, null);
-      const home = namespace ? await namespaceBySlug(env.DB, namespace) : await homeNamespace(env.DB, actor);
+      const mine = await memberNamespaces(env.DB, actor);
+      const preferred = readCookie(request, NAMESPACE_COOKIE);
+      const home = namespace ? await namespaceBySlug(env.DB, namespace) : (mine.find((candidate) => candidate.slug === preferred) ?? mine[0] ?? null);
       const policy = home ? await namespacePolicy(env.DB, base, home.id) : base;
-      return openRefs({ env, ctx, origin: new URL(request.url).origin }, policy, home);
+      return openRefs({ env, ctx, origin: new URL(request.url).origin }, policy, home, mine);
     },
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
@@ -98,12 +106,9 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const accountProblem = accountError(input.name, input.password);
       if (accountProblem) return invalid(accountProblem);
 
-      const taken = await db
-        .prepare("SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1) AS email, EXISTS (SELECT 1 FROM namespaces WHERE slug = ?2) OR EXISTS (SELECT 1 FROM users WHERE handle = ?2) AS handle")
-        .bind(email, handle)
-        .first<{ email: number; handle: number }>();
-      if (taken?.email) return problem("conflict", "An account with this email already exists. Sign in instead.", "email");
-      if (taken?.handle) return problem("conflict", `"${handle}" is taken.`, "handle");
+      const emailTaken = await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first();
+      if (emailTaken) return problem("conflict", "An account with this email already exists. Sign in instead.", "email");
+      if (await handleTaken(db, handle)) return problem("conflict", `"${handle}" is taken.`, "handle");
 
       const id = crypto.randomUUID();
       const at = now();
@@ -148,9 +153,13 @@ function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, or
     org: { name: org },
     email: invite.email,
     role: invite.role,
-    async accept({ name, password }) {
+    async accept({ name, handle: requested, password }) {
+      const handle = requested.trim().toLowerCase();
+      const handleProblem = slugError(handle);
+      if (handleProblem) return invalid(handleProblem, "handle");
       const accountProblem = accountError(name, password);
       if (accountProblem) return invalid(accountProblem);
+      if (await handleTaken(db, handle)) return problem("conflict", `"${handle}" is taken.`, "handle");
 
       const id = crypto.randomUUID();
       const tokenHash = await sha256(token);
@@ -158,16 +167,17 @@ function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, or
       try {
         const [inserted] = await db.batch([
           db
-            .prepare("INSERT INTO users (id, email, name, password_hash, created_at) SELECT ?, lower(email), ?, ?, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
-            .bind(id, name, await hashPassword(password), at, tokenHash, at),
+            .prepare("INSERT INTO users (id, email, name, password_hash, handle, status, created_at) SELECT ?, lower(email), ?, ?, ?, 'waitlisted', ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+            .bind(id, name, await hashPassword(password), handle, at, tokenHash, at),
           db
             .prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) SELECT namespace_id, ?, role, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
             .bind(id, at, tokenHash, at),
           db.prepare("UPDATE invitations SET status = 'accepted' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash),
+          ...activateUser(db, id, at),
         ]);
         if (!inserted.meta.changes) return problem("conflict", "This invitation is no longer valid.");
       } catch {
-        return problem("conflict", "An account with this email already exists. Sign in instead.");
+        return problem("conflict", "An account with this email already exists, or someone just took that username.");
       }
 
       const person: Person = { id, name, email: invite.email };
@@ -247,7 +257,7 @@ async function detectMerges(env: Env, actor: Actor, record: RepoRecord, updates:
   if (merged.length) await env.DB.batch(merged);
 }
 
-function openRefs(deps: Deps, policy: Policy, home: Namespace | null): Refs {
+function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: readonly Namespace[]): Refs {
   const { env } = deps;
   const db = env.DB;
   const actor = policy.actor;
@@ -280,10 +290,11 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null): Refs {
 
   const refs: Refs = {
     viewer: {
-      namespace: home && { slug: home.slug, name: home.name },
+      namespace: home && { slug: home.slug, name: home.name, kind: home.kind },
+      namespaces: mine.map(({ slug, name, kind }) => ({ slug, name, kind })),
       person: policy.person,
       agent: actor.kind === "agent" ? actor.agent : null,
-      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks() },
+      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks(), reviewWaitlist: actor.kind === "human" && adminEmails(env).has(actor.person.email.toLowerCase()) },
     },
 
     async repos() {
@@ -380,7 +391,7 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null): Refs {
     },
 
     attenuate(grant: Grant) {
-      return openRefs(deps, policy.narrowed(grant), home);
+      return openRefs(deps, policy.narrowed(grant), home, mine);
     },
   };
   return refs;

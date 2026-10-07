@@ -39,13 +39,13 @@ export default function Signup({ actionData }: Route.ComponentProps) {
       <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-5">
         <Input label="Your name" name="name" defaultValue={values?.name} maxLength={64} autoComplete="name" required autoFocus />
         <Input
-          label="Handle"
+          label="Username"
           name="handle"
           defaultValue={values?.handle}
           maxLength={39}
           pattern="[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?"
           autoComplete="username"
-          description="Your namespace: your repositories live at /handle/repo."
+          description="Your personal namespace: your repositories live at /username/repo."
           required
         />
         <Input label="Email" name="email" type="email" defaultValue={values?.email} autoComplete="email" required />

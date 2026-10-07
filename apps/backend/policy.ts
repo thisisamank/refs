@@ -35,20 +35,23 @@ export class Policy {
   readonly actor: Actor;
   /** The principal's role in the namespace this policy guards; null when they are not a member. */
   readonly role: Role | null;
+  /** True when that namespace is a user's own account, which has no members to manage. */
+  readonly personal: boolean;
   private readonly grants: readonly Grant[];
 
-  constructor(actor: Actor, role: Role | null, grants: readonly Grant[] = []) {
+  constructor(actor: Actor, role: Role | null, grants: readonly Grant[] = [], personal = false) {
     this.actor = actor;
     this.role = principal(actor) ? role : null;
     this.grants = grants;
+    this.personal = personal;
   }
 
   narrowed(grant: Grant): Policy {
-    return new Policy(this.actor, this.role, [...this.grants, grant]);
+    return new Policy(this.actor, this.role, [...this.grants, grant], this.personal);
   }
 
-  withRole(role: Role | null): Policy {
-    return new Policy(this.actor, role, this.grants);
+  withRole(role: Role | null, personal = false): Policy {
+    return new Policy(this.actor, role, this.grants, personal);
   }
 
   get person(): Person | null {
@@ -112,7 +115,7 @@ export class Policy {
   }
 
   canManageMembers(): boolean {
-    return this.member && this.role !== "member" && this.orgGranted("admin");
+    return this.member && !this.personal && this.role !== "member" && this.orgGranted("admin");
   }
 
   invitableRoles(): Role[] {

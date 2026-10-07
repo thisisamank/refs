@@ -126,5 +126,14 @@ test("activating a waitlisted user creates their namespace once, and only then c
   const namespace = await db.prepare("SELECT id FROM namespaces WHERE slug = 'carol'").first<{ id: string }>();
   const owner = await namespacePolicy(db, new Policy(human("carol"), null), namespace!.id);
   assert.equal(owner.role, "owner");
+  assert.equal(owner.personal, true);
   assert.equal(owner.canCreateRepos(), true);
+  assert.equal(owner.canManageMembers(), false);
+});
+
+test("an organization's owner manages its members", async () => {
+  const db = seeded();
+  const owner = await namespacePolicy(db, new Policy(human("alice"), null), "ns-a");
+  assert.equal(owner.personal, false);
+  assert.equal(owner.canManageMembers(), true);
 });

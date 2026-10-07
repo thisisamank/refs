@@ -18,11 +18,14 @@ export function AppShell({ crumbs, subnav, children }: { crumbs?: Crumb[]; subna
   const state = {
     org: root?.org ?? "",
     namespace: root?.namespace ?? null,
+    namespaces: root?.namespaces ?? [],
+    showWaitlist: root?.can.reviewWaitlist ?? false,
     user: root?.user ?? null,
     showMembers: root?.can.manageMembers ?? false,
     section: sectionFor(pathname),
     busy,
     onSignOut: () => submit(null, { method: "post", action: "/logout" }),
+    onSwitchNamespace: (namespace: string) => submit({ namespace }, { method: "post", action: "/switch" }),
   };
   return (
     <ShellLayout state={state} crumbs={crumbs} subnav={subnav}>

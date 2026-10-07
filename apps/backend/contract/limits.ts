@@ -10,3 +10,4 @@ export const TASK_LIST_LIMIT = 100;
 export const COMMITS_PER_PAGE = 30;
 export const NONE = "none";
 export const SESSION_COOKIE = "refs_session";
+export const NAMESPACE_COOKIE = "refs_namespace";

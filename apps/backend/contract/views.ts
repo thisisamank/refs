@@ -10,13 +10,21 @@ export interface Org {
   readonly name: string;
 }
 
+export interface NamespaceRef {
+  readonly slug: string;
+  readonly name: string;
+  readonly kind: "user" | "org";
+}
+
 export interface Viewer {
   /** The namespace this handle works in: the one in the URL, else the viewer's own. */
-  readonly namespace: { readonly slug: string; readonly name: string } | null;
+  readonly namespace: NamespaceRef | null;
+  /** The viewer's own account and the organizations they belong to, for switching between them. */
+  readonly namespaces: readonly NamespaceRef[];
   readonly person: Person | null;
   readonly agent: AgentIdentity | null;
   /** Permission hints for rendering. The handles enforce the real rules. */
-  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean; readonly useTasks: boolean };
+  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean; readonly useTasks: boolean; readonly reviewWaitlist: boolean };
 }
 
 export interface RepoSummary {
