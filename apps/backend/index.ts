@@ -21,8 +21,8 @@ import { commitBody, gitObject, mergeTrees, pushRef, treeBody } from "./gitwrite
 import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
-import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery } from "./contract/handles.ts";
-import type { ChangeSet, Invitation, Label, Member, RepoSummary, TaskStatus } from "./contract/views.ts";
+import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
+import type { ChangeSet, Invitation, Label, Member, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
@@ -371,6 +371,12 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null): Refs {
     async members() {
       if (!policy.canManageMembers()) raise("not_found", "Members are managed by admins.");
       return openMembers(deps, policy, member().namespace);
+    },
+
+    async waitlist() {
+      const person = signedIn();
+      if (actor.kind !== "human" || !adminEmails(env).has(person.email.toLowerCase())) raise("not_found", "The waitlist is for admins.");
+      return openWaitlist(db);
     },
 
     attenuate(grant: Grant) {
@@ -1033,6 +1039,27 @@ function openMe(env: Env, person: Person): Me {
     async revokeAgentGrant(id) {
       await revokeAgentGrant(env, person.id, id);
       await env.DB.prepare("UPDATE agent_sessions SET status = 'finished', ended_at = ? WHERE user_id = ? AND ended_at IS NULL").bind(now(), person.id).run();
+      return ok();
+    },
+  };
+}
+
+function openWaitlist(db: D1Database): Waitlist {
+  return {
+    async list() {
+      const { results } = await db
+        .prepare("SELECT id, name, email, handle, created_at AS joinedAt FROM users WHERE status = 'waitlisted' ORDER BY created_at")
+        .all<WaitlistEntry>();
+      return results;
+    },
+
+    async approve(id) {
+      try {
+        const results = await db.batch(activateUser(db, id, now()));
+        if (!results.at(-1)!.meta.changes) return problem("conflict", "This person is no longer on the waitlist.");
+      } catch {
+        return problem("conflict", "Someone already has this person's handle. Ask them to sign up again with another one.");
+      }
       return ok();
     },
   };

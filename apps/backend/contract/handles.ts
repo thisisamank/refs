@@ -38,6 +38,7 @@ import type {
   Tree,
   Viewer,
   Visibility,
+  WaitlistEntry,
 } from "./views.ts";
 
 /**
@@ -157,6 +158,8 @@ export interface Refs {
   me(): Promise<Me>;
   /** Throws `not_found` unless the actor may manage members. */
   members(): Promise<Members>;
+  /** People waiting for an account. Only the service's admins (ADMIN_EMAILS) get this handle. */
+  waitlist(): Promise<Waitlist>;
   /** A narrower handle for the same actor. Grants only ever intersect, so this can never widen access. */
   attenuate(grant: Grant): Refs;
 }
@@ -334,6 +337,12 @@ export interface Me {
   /** Agent clients this person has authorized over OAuth. */
   agentGrants(): Promise<AgentGrant[]>;
   revokeAgentGrant(grant: Id): Promise<Outcome>;
+}
+
+export interface Waitlist {
+  list(): Promise<WaitlistEntry[]>;
+  /** Activates the person and creates their namespace. A conflict means someone took their handle first. */
+  approve(user: Id): Promise<Outcome>;
 }
 
 export interface Members {

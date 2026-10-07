@@ -310,6 +310,11 @@ export interface TaskCounts {
   readonly closed: number;
 }
 
+export interface WaitlistEntry extends Person {
+  readonly handle: string;
+  readonly joinedAt: Timestamp;
+}
+
 export interface Member extends Person {
   readonly role: Role;
   readonly joinedAt: Timestamp;

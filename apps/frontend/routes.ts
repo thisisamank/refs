@@ -16,6 +16,7 @@ export default [
   route("tasks/labels", "routes/labels.tsx"),
   route("settings/tokens", "routes/tokens.tsx"),
   route("settings/members", "routes/members.tsx"),
+  route("admin/waitlist", "routes/admin-waitlist.tsx"),
   route(":ns", "routes/dashboard.tsx", { id: "namespace" }),
   route(":ns/:repo/raw/*", "routes/repo-raw.ts"),
   route(":ns/:repo/last-commits/*", "routes/repo-last-commits.ts"),

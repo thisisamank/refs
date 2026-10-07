@@ -11,6 +11,7 @@ export type {
   Labels,
   Me,
   Members,
+  Waitlist,
   NewRepo,
   NewPull,
   NewTask,
