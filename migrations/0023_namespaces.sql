@@ -22,19 +22,26 @@ CREATE TABLE repos_scoped (
   forked_from_repo_id TEXT REFERENCES repos(id) ON DELETE SET NULL,
   forked_from_url TEXT,
   created_at INTEGER NOT NULL,
+  tips_checked_at INTEGER,
   UNIQUE (namespace_id, name)
 );
 
-INSERT INTO repos_scoped (id, namespace_id, name, description, visibility, default_branch, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at)
-SELECT id, (SELECT id FROM namespaces), name, description, visibility, default_branch, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at FROM repos;
+INSERT INTO repos_scoped (id, namespace_id, name, description, visibility, default_branch, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at, tips_checked_at)
+SELECT id, (SELECT id FROM namespaces), name, description, visibility, default_branch, artifacts_name, creator_id, forked_from_repo_id, forked_from_url, created_at, tips_checked_at FROM repos;
 
 CREATE TABLE repo_forks_kept AS SELECT id, forked_from_repo_id FROM repos WHERE forked_from_repo_id IS NOT NULL;
+CREATE TABLE ref_tips_kept AS SELECT repo_id, ref, sha, seen_at FROM ref_tips;
 
 DROP TABLE repos;
 ALTER TABLE repos_scoped RENAME TO repos;
 
 UPDATE repos SET forked_from_repo_id = (SELECT kept.forked_from_repo_id FROM repo_forks_kept kept WHERE kept.id = repos.id) WHERE id IN (SELECT id FROM repo_forks_kept);
 DROP TABLE repo_forks_kept;
+
+CREATE INDEX repos_tips_checked ON repos(tips_checked_at);
+
+INSERT INTO ref_tips (repo_id, ref, sha, seen_at) SELECT repo_id, ref, sha, seen_at FROM ref_tips_kept WHERE repo_id IN (SELECT id FROM repos);
+DROP TABLE ref_tips_kept;
 
 DELETE FROM events WHERE stream LIKE 'task:%' OR stream LIKE 'pull:%';
 
