@@ -29,17 +29,14 @@ export interface RepoRecord {
 }
 
 const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest", "api", "llms.txt", "mcp", "oauth", "install", "cli"]);
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
+const RESERVED_SLUGS = new Set(["new", "setup", "login", "logout", "signup", "waitlist", "invite", "settings", "tasks", "assets", "api", "mcp", "oauth", "install", "cli", "admin"]);
 
 const SELECT_REPO =
   "SELECT r.*, n.slug || '/' || r.name AS full_name, fn.slug || '/' || f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM pulls p WHERE p.repo_id = r.id AND p.status = 'open') AS open_pulls, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r JOIN namespaces n ON n.id = r.namespace_id LEFT JOIN repos f ON f.id = r.forked_from_repo_id LEFT JOIN namespaces fn ON fn.id = f.namespace_id";
 
 export function repoFacts(record: RepoRecord): RepoFacts {
   return { name: record.full_name, visibility: record.visibility, creatorId: record.creator_id };
-}
-
-export async function anyNamespace(db: D1Database): Promise<Namespace | null> {
-  return db.prepare("SELECT id, slug, name FROM namespaces ORDER BY created_at LIMIT 1").first<Namespace>();
 }
 
 export async function namespaceBySlug(db: D1Database, slug: string): Promise<Namespace | null> {
@@ -101,7 +98,21 @@ export function toSummary(record: RepoRecord, policy: Policy, origin: string): R
 export function repoNameError(name: string): string | undefined {
   if (!REPO_NAME_PATTERN.test(name)) return "Use 1–100 letters, numbers, '.', '-' or '_', starting with a letter or number.";
   if (name.toLowerCase().endsWith(".git")) return "Repository names can't end in .git.";
-  if (RESERVED_NAMES.has(name.toLowerCase())) return `"${name}" is a reserved name.`;
+}
+
+export function slugError(slug: string): string | undefined {
+  if (!SLUG_PATTERN.test(slug)) return "Use 1–39 lowercase letters, numbers or '-', starting and ending with a letter or number.";
+  if (RESERVED_SLUGS.has(slug)) return `"${slug}" is reserved.`;
+}
+
+/** Gives a waitlisted user the namespace named by their handle, as its owner, and makes them active. The last statement changes one row when it worked. */
+export function activateUser(db: D1Database, userId: string, at: number): D1PreparedStatement[] {
+  const namespaceId = crypto.randomUUID();
+  return [
+    db.prepare("INSERT INTO namespaces (id, slug, name, created_at) SELECT ?, handle, handle, ? FROM users WHERE id = ? AND status = 'waitlisted' AND handle IS NOT NULL").bind(namespaceId, at, userId),
+    db.prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) SELECT ?, id, 'owner', ? FROM users WHERE id = ? AND status = 'waitlisted'").bind(namespaceId, at, userId),
+    db.prepare("UPDATE users SET status = 'active' WHERE id = ? AND status = 'waitlisted'").bind(userId),
+  ];
 }
 
 export function descriptionError(description: string): string | undefined {

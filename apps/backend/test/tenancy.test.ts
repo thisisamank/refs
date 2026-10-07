@@ -5,7 +5,8 @@ import { test } from "node:test";
 import type { Actor } from "../contract/actor.ts";
 import { parseGitRoute } from "../git.ts";
 import { Policy } from "../policy.ts";
-import { findRepoRecord, namespacePolicy, repoFacts } from "../repos.ts";
+import { sessionUser, sha256 } from "../auth.ts";
+import { activateUser, findRepoRecord, namespacePolicy, repoFacts, slugError } from "../repos.ts";
 import { listLabels, listTasks } from "../tasks.ts";
 
 const migrations = new URL("../../../migrations/", import.meta.url);
@@ -13,14 +14,28 @@ const migrations = new URL("../../../migrations/", import.meta.url);
 function d1(sqlite: DatabaseSync): D1Database {
   const prepare = (sql: string, params: unknown[] = []): D1PreparedStatement =>
     ({
+      sql,
       bind: (...values: unknown[]) => prepare(sql, values),
       all: async () => ({ results: sqlite.prepare(sql).all(...(params as never[])) }),
+      run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...(params as never[])).changes) } }),
       first: async (column?: string) => {
         const row = (sqlite.prepare(sql).get(...(params as never[])) ?? null) as Record<string, unknown> | null;
         return column ? (row?.[column] ?? null) : row;
       },
     }) as unknown as D1PreparedStatement;
-  return { prepare, batch: async (statements: D1PreparedStatement[]) => Promise.all(statements.map((statement) => statement.all())) } as unknown as D1Database;
+  const batch = async (statements: D1PreparedStatement[]) => {
+    sqlite.exec("BEGIN");
+    try {
+      const results = [];
+      for (const statement of statements) results.push(/^\s*(INSERT|UPDATE|DELETE)/i.test((statement as unknown as { sql?: string }).sql ?? "") ? await statement.run() : await statement.all());
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  };
+  return { prepare, batch, exec: (sql: string) => sqlite.exec(sql) } as unknown as D1Database;
 }
 
 function seeded(): D1Database {
@@ -84,4 +99,32 @@ test("git URLs name the namespace and the repository", () => {
   const route = parseGitRoute("GET", new URL("https://git.example/alice/app.git/info/refs?service=git-upload-pack"));
   assert.equal(route?.repo, "alice/app");
   assert.equal(parseGitRoute("GET", new URL("https://git.example/app.git/info/refs?service=git-upload-pack")), null);
+});
+
+test("a handle must be a lowercase slug that no route uses", () => {
+  assert.equal(slugError("aman-k"), undefined);
+  assert.ok(slugError("Aman"));
+  assert.ok(slugError("-aman"));
+  assert.ok(slugError("tasks"));
+  assert.ok(slugError("a".repeat(40)));
+});
+
+test("activating a waitlisted user creates their namespace once, and only then can they hold a session", async () => {
+  const db = seeded();
+  (db as unknown as { exec(sql: string): void }).exec(
+    `INSERT INTO users (id, email, name, password_hash, handle, status, created_at) VALUES ('carol', 'c@example.com', 'Carol', 'x', 'carol', 'waitlisted', 0);
+     INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ('${await sha256("carol-token")}', 'carol', 9999999999);`,
+  );
+  assert.equal(await sessionUser(db, "carol-token"), null);
+
+  const first = await db.batch(activateUser(db, "carol", 1));
+  assert.equal(first.at(-1)!.meta.changes, 1);
+  const again = await db.batch(activateUser(db, "carol", 2));
+  assert.equal(again.at(-1)!.meta.changes, 0);
+
+  assert.equal((await sessionUser(db, "carol-token"))?.id, "carol");
+  const namespace = await db.prepare("SELECT id FROM namespaces WHERE slug = 'carol'").first<{ id: string }>();
+  const owner = await namespacePolicy(db, new Policy(human("carol"), null), namespace!.id);
+  assert.equal(owner.role, "owner");
+  assert.equal(owner.canCreateRepos(), true);
 });

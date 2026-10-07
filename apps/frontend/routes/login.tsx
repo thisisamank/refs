@@ -1,6 +1,6 @@
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
-import { Form, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/login";
 import { AuthPage } from "../components/shell";
 import { failed, formText, gate, refs, sessionCookie } from "../lib/session";
@@ -37,6 +37,12 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
           Sign in
         </Button>
+        <p className="m-0 text-center text-sm text-kumo-subtle">
+          No account?{" "}
+          <Link to="/signup" className="text-kumo-link">
+            Join the waitlist
+          </Link>
+        </p>
       </Form>
     </AuthPage>
   );

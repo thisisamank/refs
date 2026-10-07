@@ -1,6 +1,5 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, redirect, useNavigate, useRouteLoaderData } from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useNavigate, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/root";
-import { refsErrorCode } from "@refs/backend/contract";
 import { refsContext, requestContext } from "./context";
 import { DesignSystemProvider } from "@refs/design-system";
 import { AppLink } from "./components/link";
@@ -18,24 +17,9 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1C1E22"/><text x="16" y="21.5" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="700" fill="#F38020" text-anchor="middle">://</text></svg>`,
 )}`;
 
-function routePath(request: Request): string {
-  const path = new URL(request.url).pathname.replace(/\.data$/, "");
-  return path === "/_" ? "/" : path;
-}
-
 export const middleware: Route.MiddlewareFunction[] = [
   async ({ request, params, context }, next) => {
-    const path = routePath(request);
-    const refs = await context
-      .get(requestContext)
-      .backend.refs(request, params.ns)
-      .catch((error) => {
-        if (refsErrorCode(error) === "setup_required") return null;
-        throw error;
-      });
-    if (!refs && path !== "/setup") throw redirect("/setup");
-    if (refs && path === "/setup") throw redirect("/");
-    context.set(refsContext, refs);
+    context.set(refsContext, await context.get(requestContext).backend.refs(request, params.ns));
     return next();
   },
 ];

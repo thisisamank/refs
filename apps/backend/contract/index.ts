@@ -25,7 +25,7 @@ export type {
   RepoHome,
   RepoSettings,
   Session,
-  SetupInput,
+  SignUpInput,
   SignInInput,
   Task,
   TaskQuery,

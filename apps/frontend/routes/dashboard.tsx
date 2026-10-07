@@ -9,11 +9,13 @@ import { AppShell, PageHeader } from "../components/shell";
 import { formatAgo } from "@refs/design-system";
 import { taskLink, type RepoSummary, type TaskSummary } from "@refs/backend/contract";
 import { data } from "react-router";
-import { signedIn } from "../lib/session";
+import { refs as handle, signedIn } from "../lib/session";
+import { Landing } from "../components/landing";
 
 export const meta: Route.MetaFunction = () => [{ title: "Repositories · refs" }];
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ params, context }: Route.LoaderArgs) {
+  if (!params.ns && !handle(context).viewer.person) return { landing: true as const };
   const refs = signedIn(context);
   if (!refs.viewer.namespace) throw data(null, { status: 404 });
   const [repos, assigned] = await Promise.all([refs.repos(), refs.viewer.can.useTasks ? refs.tasks({ status: "open", assignee: "me", page: { limit: 8 } }) : null]);
@@ -116,6 +118,7 @@ function GitAccess() {
 }
 
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
+  if ("landing" in loaderData) return <Landing />;
   const { repos, tasks, now } = loaderData;
   return (
     <AppShell>

@@ -6,7 +6,7 @@ export default [
   route("install", "routes/install.ts"),
   route("cli/refs.mjs", "routes/cli-script.ts"),
   route("oauth/authorize", "routes/oauth-authorize.tsx"),
-  route("setup", "routes/setup.tsx"),
+  route("signup", "routes/signup.tsx"),
   route("login", "routes/login.tsx"),
   route("logout", "routes/logout.tsx"),
   route("invite/:token", "routes/invite.tsx"),

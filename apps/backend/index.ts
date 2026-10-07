@@ -30,7 +30,7 @@ import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, sco
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
-import { anyNamespace, descriptionError, findRepoRecord, findRepoRecordById, homeNamespace, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { activateUser, descriptionError, findRepoRecord, findRepoRecordById, homeNamespace, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
@@ -60,6 +60,10 @@ async function cachedChanges(deps: Deps, repoId: string, handle: ArtifactsRepo, 
   return changes;
 }
 
+function adminEmails(env: Env): Set<string> {
+  return new Set(env.ADMIN_EMAILS.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
+}
+
 function session(token: string): Session {
   return { token, maxAge: SESSION_TTL_SECONDS };
 }
@@ -67,7 +71,6 @@ function session(token: string): Session {
 export function createBackend(env: Env, ctx: ExecutionContext): Backend {
   return {
     async refs(request, namespace) {
-      if (!(await anyNamespace(env.DB))) raise("setup_required", "The organization has not been set up.");
       const { actor } = await resolveActor(env.DB, ctx, request);
       const base = new Policy(actor, null);
       const home = namespace ? await namespaceBySlug(env.DB, namespace) : await homeNamespace(env.DB, actor);
@@ -84,41 +87,46 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
 function openGate(env: Env, ctx: ExecutionContext): Gate {
   const db = env.DB;
   return {
-    async status() {
-      const namespace = await anyNamespace(db);
-      return { org: namespace === null ? null : { name: namespace.name } };
-    },
-
-    async setup(input) {
+    async signUp(input) {
+      const { success } = await env.LOGIN_LIMITER.limit({ key: `signup:${input.ip}` });
+      if (!success) return problem("rate_limited", "Too many attempts. Try again in a minute.");
       const email = input.email.trim().toLowerCase();
-      if (!input.org || input.org.length > 64) return invalid("Organization name must be 1–64 characters.", "org");
+      const handle = input.handle.trim().toLowerCase();
       if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address.", "email");
+      const handleProblem = slugError(handle);
+      if (handleProblem) return invalid(handleProblem, "handle");
       const accountProblem = accountError(input.name, input.password);
       if (accountProblem) return invalid(accountProblem);
 
-      if (await anyNamespace(db)) return problem("conflict", "This organization is already set up. Sign in instead.");
+      const taken = await db
+        .prepare("SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1) AS email, EXISTS (SELECT 1 FROM namespaces WHERE slug = ?2) OR EXISTS (SELECT 1 FROM users WHERE handle = ?2) AS handle")
+        .bind(email, handle)
+        .first<{ email: number; handle: number }>();
+      if (taken?.email) return problem("conflict", "An account with this email already exists. Sign in instead.", "email");
+      if (taken?.handle) return problem("conflict", `"${handle}" is taken.`, "handle");
+
       const id = crypto.randomUUID();
-      const namespaceId = crypto.randomUUID();
       const at = now();
-      const slug = input.org.trim().toLowerCase().replace(/\s+/g, "-");
       try {
-        await db.batch([
-          db.prepare("INSERT INTO namespaces (id, slug, name, created_at) VALUES (?, ?, ?, ?)").bind(namespaceId, slug, input.org, at),
-          db.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, email, input.name, await hashPassword(input.password), at),
-          db.prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)").bind(namespaceId, id, at),
-        ]);
+        await db
+          .prepare("INSERT INTO users (id, email, name, password_hash, handle, status, created_at) VALUES (?, ?, ?, ?, ?, 'waitlisted', ?)")
+          .bind(id, email, input.name, await hashPassword(input.password), handle, at)
+          .run();
       } catch {
-        return problem("conflict", "This organization is already set up. Sign in instead.");
+        return problem("conflict", "That email or handle was just taken. Try again.");
       }
-      return ok(session(await createSession(db, id)));
+      if (!adminEmails(env).has(email)) return ok({ session: null });
+      await db.batch(activateUser(db, id, at));
+      return ok({ session: session(await createSession(db, id)) });
     },
 
     async signIn(input) {
       const { success } = await env.LOGIN_LIMITER.limit({ key: input.ip });
       if (!success) return problem("rate_limited", "Too many sign-in attempts. Try again in a minute.");
-      const user = await db.prepare("SELECT id, password_hash FROM users WHERE email = ?").bind(input.email.trim().toLowerCase()).first<{ id: string; password_hash: string }>();
+      const user = await db.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(input.email.trim().toLowerCase()).first<{ id: string; password_hash: string; status: string }>();
       const valid = await verifyPassword(input.password, user?.password_hash);
       if (!user || !valid) return invalid("Incorrect email or password.");
+      if (user.status !== "active") return invalid("You're on the waitlist. You can sign in once your account is approved.");
       return ok(session(await createSession(db, user.id)));
     },
 

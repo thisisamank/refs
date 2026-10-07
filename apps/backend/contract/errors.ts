@@ -10,11 +10,9 @@ export type RefsErrorCode =
   /** The resource does not exist, or the actor is not allowed to know that it exists. */
   | "not_found"
   /** The operation needs a signed-in human or agent, and the actor is anonymous. */
-  | "sign_in_required"
-  /** The organization has not been set up yet. */
-  | "setup_required";
+  | "sign_in_required";
 
-const CODES: readonly RefsErrorCode[] = ["not_found", "sign_in_required", "setup_required"];
+const CODES: readonly RefsErrorCode[] = ["not_found", "sign_in_required"];
 
 export function refsErrorCode(error: unknown): RefsErrorCode | null {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";

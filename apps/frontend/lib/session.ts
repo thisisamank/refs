@@ -33,7 +33,7 @@ export function gate(context: Context): Gate {
 
 export function refs(context: Context): Refs {
   const handle = context.get(refsContext);
-  if (!handle) throw redirect("/setup");
+  if (!handle) throw new Error("The refs handle is opened by the root middleware.");
   return handle;
 }
 
@@ -52,7 +52,6 @@ export async function found<T>(promise: Promise<T>): Promise<T> {
     const code = refsErrorCode(error);
     if (code === "not_found") throw data(null, { status: 404 });
     if (code === "sign_in_required") throw redirect("/login");
-    if (code === "setup_required") throw redirect("/setup");
     throw error;
   }
 }

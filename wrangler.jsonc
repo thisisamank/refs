@@ -23,5 +23,6 @@
   "ratelimits": [
     { "name": "LOGIN_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],
+  "vars": { "ADMIN_EMAILS": "thisisamank@gmail.com" },
   "observability": { "enabled": true }
 }

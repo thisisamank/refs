@@ -75,11 +75,14 @@ export interface Session {
   readonly maxAge: number;
 }
 
-export interface SetupInput {
-  readonly org: string;
+export interface SignUpInput {
   readonly name: string;
+  /** The namespace the person wants, created when they leave the waitlist. */
+  readonly handle: string;
   readonly email: string;
   readonly password: string;
+  /** The client address, used to rate-limit attempts. */
+  readonly ip: string;
 }
 
 export interface SignInInput {
@@ -90,8 +93,8 @@ export interface SignInInput {
 }
 
 export interface Gate {
-  status(): Promise<{ readonly org: Org | null }>;
-  setup(input: SetupInput): Promise<Outcome<Session>>;
+  /** Admins get a session and their namespace at once; everyone else joins the waitlist and gets no session. */
+  signUp(input: SignUpInput): Promise<Outcome<{ readonly session: Session | null }>>;
   signIn(input: SignInInput): Promise<Outcome<Session>>;
   signOut(sessionToken: string): Promise<void>;
   /** Throws `not_found` when the token is unknown, used or expired. */
