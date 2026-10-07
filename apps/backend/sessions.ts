@@ -13,6 +13,8 @@ import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.
 
 /** A session counts as online while it has called the origin within this window. */
 export const AGENT_ONLINE_SECONDS = 300;
+/** A session on a machine whose daemon is connected stays online, idle, this long after its last call. */
+export const AGENT_IDLE_SECONDS = 60 * 60;
 const MAX_INSTRUCTION_LENGTH = 10_000;
 /** How long a tool approval waits for its human before it expires as a denial. */
 export const APPROVAL_WAIT_SECONDS = 10 * 60;
@@ -351,9 +353,13 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       return `Online on ${row.repo_name} as session ${row.id}, ${row.task_number === null ? "idle" : `on task #${row.task_number}, branch ${taskBranch(row.task_number)}`}.`;
     },
 
-    /** Hands over every update since the last call. With `hookEvent`, answers in hook JSON for that Claude Code hook event. */
+    /** Hands over every update since the last call. With `hookEvent`, answers in hook JSON for that Claude Code hook event; SessionEnd takes the session offline. */
     async events(hookEvent?: string): Promise<string> {
       const row = await current();
+      if (hookEvent === "SessionEnd") {
+        await this.detach();
+        return "";
+      }
       const deliveries = row ? await drainDeliveries(db, row) : [];
       const context = deliveries.length ? describeDeliveries(deliveries) : "";
       if (hookEvent) return hookOutput(hookEvent, context);

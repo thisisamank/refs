@@ -68,3 +68,15 @@ test("a mention asks the hub, not the machines projection, whether the machine i
   await deliverMentions(env, actor, task, `@agent/${SESSION} again`, null);
   assert.deepEqual(dispatched, ["laptop"]);
 });
+
+test("the SessionEnd hook takes the conversation's session offline without ending it", async () => {
+  const sqlite = seeded();
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'public', 'refs', 'u1', 0)");
+  sqlite.prepare("UPDATE agent_sessions SET client_session = 'conv' WHERE id = ?").run(SESSION);
+  const sessions = agentSessions({ DB: d1(sqlite) } as Env, "u1", "hook", "claude-code", "https://x", "conv");
+
+  assert.equal(await sessions.events("SessionEnd"), "");
+
+  const row = sqlite.prepare("SELECT mcp_session, ended_at FROM agent_sessions WHERE id = ?").get(SESSION) as { mcp_session: string | null; ended_at: number | null };
+  assert.deepEqual({ ...row }, { mcp_session: null, ended_at: null });
+});

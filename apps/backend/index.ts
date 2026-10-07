@@ -35,7 +35,7 @@ import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
 import { activateUser, descriptionError, findRepoRecord, findRepoRecordById, memberNamespaces, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
-import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
+import { AGENT_IDLE_SECONDS, AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
 import { pusher, type PushMessage } from "./pushes.ts";
 import * as tasks from "./tasks.ts";
@@ -495,10 +495,10 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
         .prepare(
           `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, u.id AS person_id, u.name AS person_name, t.number, t.title
            FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
-           WHERE s.repo_id = ? AND s.parent_session IS NULL AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND (m.connected = 1 OR s.last_seen_at > ?)
+           WHERE s.repo_id = ? AND s.parent_session IS NULL AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND ((m.connected = 1 AND s.last_seen_at > ?) OR s.last_seen_at > ?)
            ORDER BY s.last_seen_at DESC`,
         )
-        .bind(record.id, at, at - AGENT_ONLINE_SECONDS)
+        .bind(record.id, at, at - AGENT_IDLE_SECONDS, at - AGENT_ONLINE_SECONDS)
         .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; person_id: string; person_name: string; number: number | null; title: string | null }>();
       return results.map((row) => ({
         session: row.id,
