@@ -90,3 +90,17 @@ body {
     animation: none;
   }
 }
+
+.app-shell > aside[data-collapsible]:not([data-mobile]) {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+}
+
+@media (min-width: 768px) {
+  .app-shell-menu { display: none; }
+}
+
+@media (max-width: 767px) {
+  .app-shell > aside[data-collapsible]:not([data-mobile]) { display: none; }
+}

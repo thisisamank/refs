@@ -1,6 +1,6 @@
 export { DesignSystemProvider, Link, useNavigate, type LinkComponent, type LinkProps } from "./provider";
 export { Avatar, Wordmark } from "./components/brand";
-export { AppShell, AuthPage, PageHeader, type Crumb, type Section, type ShellState } from "./components/shell";
+export { AppShell, AuthPage, PageHeader, type Crumb, type ShellState } from "./components/shell";
 export {
   About,
   BranchPicker,

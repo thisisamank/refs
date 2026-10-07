@@ -27,40 +27,31 @@ import {
 } from "@phosphor-icons/react";
 import { isCommitHash, repoLink, taskLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
 import { formatAgo, formatDate } from "../format";
-import { Link, useNavigate } from "../provider";
+import { Link } from "../provider";
 import { Avatar } from "./brand";
 
 export type RepoTab = "code" | "tasks" | "pulls" | "settings";
 
 export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; current: RepoTab; signedIn: boolean }) {
-  const navigate = useNavigate();
   const hrefs: Record<RepoTab, string> = { code: `/${repo.name}`, tasks: `/${repo.name}/tasks`, pulls: `/${repo.name}/pulls`, settings: `/${repo.name}/settings` };
-  const tab = (icon: React.ReactNode, label: string, count?: number) => (
-    <span className="flex items-center gap-2">
-      {icon}
-      {label}
-      {count ? <Badge variant="secondary">{count}</Badge> : null}
-    </span>
-  );
+  const tab = (value: RepoTab, icon: React.ReactNode, label: string, count?: number) => ({
+    value,
+    label: (
+      <span className="flex items-center gap-2">
+        {icon}
+        {label}
+        {count ? <Badge variant="secondary">{count}</Badge> : null}
+      </span>
+    ),
+    nativeButton: false,
+    render: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <Link {...props} href={hrefs[value]} />,
+  });
   const tabs = [
-    { value: "code", label: tab(<CodeIcon size={16} />, "Code") },
-    ...(signedIn
-      ? [
-          { value: "tasks", label: tab(<CheckSquareIcon size={16} />, "Tasks", repo.openTasks) },
-          { value: "pulls", label: tab(<GitPullRequestIcon size={16} />, "Pull requests", repo.openPulls) },
-        ]
-      : []),
-    ...(repo.can.admin ? [{ value: "settings", label: tab(<GearIcon size={16} />, "Settings") }] : []),
+    tab("code", <CodeIcon size={16} />, "Code"),
+    ...(signedIn ? [tab("tasks", <CheckSquareIcon size={16} />, "Tasks", repo.openTasks), tab("pulls", <GitPullRequestIcon size={16} />, "Pull requests", repo.openPulls)] : []),
+    ...(repo.can.admin ? [tab("settings", <GearIcon size={16} />, "Settings")] : []),
   ];
-  return (
-    <Tabs
-      variant="underline"
-      listClassName="border-b-0 pb-0"
-      value={current}
-      tabs={tabs}
-      onValueChange={(value) => navigate(hrefs[value as RepoTab])}
-    />
-  );
+  return <Tabs variant="underline" listClassName="border-b-0 pb-0" value={current} tabs={tabs} />;
 }
 
 export function RepoTitle({ repo, signedIn }: { repo: RepoSummary; signedIn: boolean }) {
