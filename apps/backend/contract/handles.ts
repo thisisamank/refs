@@ -144,6 +144,8 @@ export interface NewTask {
   readonly repo: string;
   readonly assignee: Id | null;
   readonly labels: readonly Id[];
+  /** Live agent sessions the body mentions receive it; with `assign`, they also take the task. */
+  readonly assign?: boolean;
 }
 
 /**

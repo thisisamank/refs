@@ -408,6 +408,7 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
 
       const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
       const record = (await tasks.findTaskRecord(db, repo.id, created.number))!;
+      await deliverMentions(env, actor, record, body, null, { assign: input.assign });
       const extras = await tasks.taskExtras(db, record.id);
       return ok(tasks.toSummary(record, extras.labels, extras.comments));
     },
