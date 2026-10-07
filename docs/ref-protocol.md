@@ -150,7 +150,7 @@ A person can start a review thread on any decision record in a pull request, and
 
 ### Branching from a step
 
-A person with write access can explore another path from any point in a pull request: after one of its commits, or before its first. The origin creates a new task, creates its branch `tasks/<m>` at that commit, opens a pull request for it into the same base, and delivers the instruction to the agents mentioned in it, assigning them the task when asked. One task still has one branch. The agent takes the task and checks out the existing branch. Decisions made after that point on the original branch don't bind the new task.
+A person with write access can explore another path from any point in a pull request: after one of its commits, or before its first. The origin creates a new task, creates its branch `tasks/<m>` at that commit, opens a pull request for it into the same base, and delivers the instruction to the agents mentioned in it, assigning them the task when asked. One task still has one branch. The agent takes the task and checks out the existing branch. Decisions made after that point on the original branch don't bind the new task. The new pull request records the pull request and commit it was branched from, and the original lists it under that step.
 
 ## Mentions
 

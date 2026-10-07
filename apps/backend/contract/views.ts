@@ -247,6 +247,14 @@ export interface PullDetail extends PullSummary {
   readonly body: string;
   readonly bodyHtml: string | null;
   readonly updatedAt: Timestamp;
+  /** The pull request this one was branched from, and the commit it started at. */
+  readonly branchedFrom: { readonly number: number; readonly title: string; readonly commit: string } | null;
+}
+
+/** A pull request branched from another, and the commit of that one it started at. */
+export interface PullBranch {
+  readonly commit: string;
+  readonly pull: PullSummary;
 }
 
 export type LineSide = "deletions" | "additions";

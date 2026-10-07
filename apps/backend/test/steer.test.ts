@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { DecisionRecord } from "@refs/protocol";
 import type { Actor } from "../contract/actor.ts";
 import { addressSteers } from "../decisions.ts";
+import { createPull, findPull, listBranches, toPullDetail } from "../pulls.ts";
 import type { RepoRecord } from "../repos.ts";
 
 const migrations = new URL("../../../migrations/", import.meta.url);
@@ -71,4 +72,19 @@ test("a pushed decision that supersedes a steered one marks its open threads add
     events.map((event) => ({ ...event })),
     [{ kind: "pull.thread_addressed", data: JSON.stringify({ thread: 1, commit: "c0ffee" }) }],
   );
+});
+
+test("a branched pull request knows where it started, and its source lists it", async () => {
+  const sqlite = migrated();
+  sqlite.exec("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES ('u1', 'a@example.com', 'Aman', 'x', 'owner', 0)");
+  sqlite.exec("INSERT INTO repos (id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'source', 'private', 'source', 'u1', 0)");
+  const db = d1(sqlite);
+  const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
+  const pull = { repoId: "repo", title: "Sessions in DOs", body: "", authorId: "u1", taskId: null, base: "main" };
+  const source = (await findPull(db, "repo", await createPull(db, human, { ...pull, head: "tasks/7" })))!;
+  const branched = await createPull(db, human, { ...pull, title: "Sessions in D1", head: "tasks/8", branchedFrom: { pull: source.id, commit: "c0ffee" } });
+
+  assert.deepEqual(toPullDetail((await findPull(db, "repo", branched))!).branchedFrom, { number: source.number, title: "Sessions in DOs", commit: "c0ffee" });
+  assert.equal(toPullDetail(source).branchedFrom, null);
+  assert.deepEqual((await listBranches(db, source)).map((row) => [row.number, row.branched_at]), [[branched, "c0ffee"]]);
 });

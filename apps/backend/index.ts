@@ -827,12 +827,16 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const pushed = await pushRef(await handle(), `refs/heads/${head}`, "0".repeat(40), from, []);
       if (!pushed.ok) return invalid(`Couldn't create ${head}: ${pushed.reason}.`);
       await recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref: `refs/heads/${head}`, from: null, to: from }] }, now()).run();
-      const number = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: created.id, base: row.base_ref, head });
+      const number = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: created.id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
       const task = (await tasks.findTaskRecord(db, row.repo_id, created.number))!;
       const fresh = (await pulls.findPull(db, row.repo_id, number))!;
       const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this task.`;
       await deliverMentions(deps.env, actor, task, pulls.mentionText(fresh, deps.origin, briefing), null, { assign, pull: number });
       return ok({ pull: number, task: created.number });
+    },
+
+    async branches() {
+      return (await pulls.listBranches(db, row)).map((branch) => ({ commit: branch.branched_at!, pull: pulls.toPullSummary(branch) }));
     },
 
     async threads() {

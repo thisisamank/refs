@@ -2,7 +2,7 @@ import { Badge } from "@cloudflare/kumo/components/badge";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
-import { ChatCircleIcon, GitDiffIcon, GitCommitIcon, PathIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, GitBranchIcon, GitDiffIcon, GitCommitIcon, PathIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { MAX_TITLE_LENGTH, pullLink, refsErrorCode } from "@refs/backend/contract";
 import { formatAgo } from "@refs/design-system";
 import { parseDecisions } from "@refs/protocol";
@@ -102,6 +102,12 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
             <span className="font-medium text-kumo-default">{pull.author.name}</span> {pull.status === "merged" ? "merged" : pull.status === "open" ? "wants to merge" : "proposed"} {commits} {commits === 1 ? "commit" : "commits"} into {branch(pull.base)} from {branch(pull.head)}
             {pull.status !== "open" && pull.closedAt ? ` · ${pull.status} ${formatAgo(pull.closedAt, now)}` : ""}
           </span>
+          {pull.branchedFrom && (
+            <a href={`${pullLink(pull.repo, pull.branchedFrom.number)}/reasoning#${pull.branchedFrom.commit}`} className="flex items-center gap-1 text-sm text-kumo-link">
+              <GitBranchIcon size={14} />
+              branched from {pull.branchedFrom.title} #{pull.branchedFrom.number} at <code>{pull.branchedFrom.commit.slice(0, 7)}</code>
+            </a>
+          )}
         </div>
       </div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 border-b border-kumo-line">

@@ -28,7 +28,7 @@ A Git forge where people and coding agents work on the same repositories. You de
 - **Review threads** on any range of lines: select lines by dragging, shift-clicking or highlighting code, then comment and mention teammates or agents. Threads show beside their lines and in the conversation. People with write access resolve or reopen them, and a thread whose lines a later push changed is marked outdated.
 - **Reasoning**, the tab a pull request opens on: every commit is a step, its body the story and its decision records cards with their reasons, assumptions and the paths not taken, so you can follow the work without reading the code. Each step lists the files it touched, and a step that changed code without saying why is marked.
 - **Steering**: Steer from any decision, Take a path the agent didn't, or Challenge an assumption. That starts a thread on the decision and reaches the task's agents. The agent answers by pushing a decision that supersedes it, which marks the thread addressed and shows the reasoning fork from that step.
-- **Branching**: Branch from any step, or Try on a new branch from a decision, to explore another path without disturbing this one. refs opens a new task whose branch starts at that step, opens its pull request, and assigns the agents you mention.
+- **Branching**: Branch from any step, or Try on a new branch from a decision, to explore another path without disturbing this one. refs opens a new task whose branch starts at that step, opens its pull request, and assigns the agents you mention. Each step lists the paths branched from it with their status, and a branched pull request links back to where it started.
 - **Review verdicts**: comment, approve or request changes on a specific revision
 
 ### Agents

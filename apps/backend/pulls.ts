@@ -24,12 +24,18 @@ export interface PullRecord {
   created_at: number;
   updated_at: number;
   closed_at: number | null;
+  branched_from: number | null;
+  branched_at: string | null;
+  branched_from_number: number | null;
+  branched_from_title: string | null;
   comments: number;
 }
 
 const SELECT_PULL = `SELECT p.*, r.name AS repo_name, a.name AS author, t.number AS task_number, t.title AS task_title,
+  src.number AS branched_from_number, src.title AS branched_from_title,
   (SELECT count(*) FROM events e WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.commented') AS comments
-  FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id LEFT JOIN tasks t ON t.id = p.task_id`;
+  FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id LEFT JOIN tasks t ON t.id = p.task_id
+  LEFT JOIN pulls src ON src.id = p.branched_from`;
 
 const NEXT_NUMBER = "(SELECT coalesce(max(number), 0) + 1 FROM pulls WHERE repo_id = ?1)";
 
@@ -50,7 +56,18 @@ export function toPullSummary(row: PullRecord): PullSummary {
 }
 
 export function toPullDetail(row: PullRecord): PullDetail {
-  return { ...toPullSummary(row), body: row.body, bodyHtml: row.body ? renderMarkdown(row.body) : null, updatedAt: row.updated_at };
+  return {
+    ...toPullSummary(row),
+    body: row.body,
+    bodyHtml: row.body ? renderMarkdown(row.body) : null,
+    updatedAt: row.updated_at,
+    branchedFrom: row.branched_from_number !== null ? { number: row.branched_from_number, title: row.branched_from_title!, commit: row.branched_at! } : null,
+  };
+}
+
+/** Pull requests branched from `pull`, oldest first. */
+export async function listBranches(db: D1Database, pull: PullRecord): Promise<PullRecord[]> {
+  return (await db.prepare(`${SELECT_PULL} WHERE p.branched_from = ? ORDER BY p.number`).bind(pull.id).all<PullRecord>()).results;
 }
 
 export async function listPulls(db: D1Database, repoId: string, status: "open" | "closed"): Promise<{ items: PullRecord[]; counts: PullCounts }> {
@@ -74,12 +91,12 @@ export async function openPulls(db: D1Database, repoId: string): Promise<PullRec
 export async function createPull(
   db: D1Database,
   actor: Actor,
-  input: { repoId: string; title: string; body: string; authorId: string; taskId: number | null; base: string; head: string },
+  input: { repoId: string; title: string; body: string; authorId: string; taskId: number | null; base: string; head: string; branchedFrom?: { pull: number; commit: string } },
 ): Promise<number> {
   const at = now();
   const created = await db
-    .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, task_id, base_ref, head_ref, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8) RETURNING id, number`)
-    .bind(input.repoId, input.title, input.body, input.authorId, input.taskId, input.base, input.head, at)
+    .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, task_id, base_ref, head_ref, branched_from, branched_at, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8, ?8) RETURNING id, number`)
+    .bind(input.repoId, input.title, input.body, input.authorId, input.taskId, input.base, input.head, at, input.branchedFrom?.pull ?? null, input.branchedFrom?.commit ?? null)
     .first<{ id: number; number: number }>();
   await recordEvent(db, actor, pullStream(created!.id), "pull.opened", { title: input.title }, at).run();
   return created!.number;

@@ -13,6 +13,7 @@ import { data, redirect, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-reasoning";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
+import { PullStatusBadge } from "../components/pull-status";
 import { MentionTools, RUN_STATES } from "../components/mentions";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
@@ -28,12 +29,13 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const refs = signedIn(context);
   const repo = await found(refs.repo(params.repo));
   const pull = await found(repo.pull(Number(params.number)));
-  const [timeline, agents, mentions, threads] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.threads()]);
+  const [timeline, agents, mentions, threads, branches] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.threads(), pull.branches()]);
   const comments = timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread !== undefined);
   return {
     comments,
     agents,
     mentions,
+    branches,
     threads: threads.filter((thread) => thread.decision !== null),
     canResolve: refs.viewer.agent === null && repo.summary.can.write,
   };
@@ -163,6 +165,26 @@ function BranchFrom({ commit, step, title }: { commit: string; step: number; tit
         </fetcher.Form>
       </dialog>
     </>
+  );
+}
+
+function Branches({ commit }: { commit: string }) {
+  const { branches, base } = useContext(SteeringContext)!;
+  const here = branches.filter((branch) => branch.commit === commit);
+  if (!here.length) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 border-t border-kumo-hairline px-5 py-2 text-sm">
+      {here.map(({ pull }) => (
+        <li key={pull.number} className="flex flex-wrap items-center gap-2">
+          <GitBranchIcon className="text-kumo-subtle" />
+          <span className="text-kumo-subtle">Branched into</span>
+          <a href={`${pullLink(pull.repo, pull.number)}/reasoning`} className="font-medium text-kumo-link">
+            {pull.title} #{pull.number}
+          </a>
+          <PullStatusBadge status={pull.status} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -319,12 +341,18 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
 
   return (
     <SteeringContext.Provider value={steering}>
+      {steering.branches.some((branch) => branch.commit === changes.base) && (
+        <LayerCard className="mb-6">
+          <Branches commit={changes.base} />
+        </LayerCard>
+      )}
       <ol className="relative m-0 flex list-none flex-col gap-6 p-0 before:absolute before:top-4 before:bottom-4 before:left-4 before:w-0.5 before:bg-kumo-line">
         {steps.map(({ commit, story, decisions }, index) => {
           const files = commit.files ?? [];
           const unexplained = files.length > 0 && !story && decisions.length === 0;
           return (
             <li key={commit.hash} id={`step-${index + 1}`} className="relative flex gap-3">
+              <span id={commit.hash} className="absolute -top-20" />
               <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed text-sm font-semibold tabular-nums ring-4 ring-kumo-canvas">{index + 1}</span>
               <LayerCard className="min-w-0 flex-1">
                 <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
@@ -369,6 +397,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
                     </ul>
                   </details>
                 )}
+                <Branches commit={commit.hash} />
               </LayerCard>
             </li>
           );

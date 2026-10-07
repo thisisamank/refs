@@ -12,6 +12,7 @@ import type {
   LineRange,
   Mergeability,
   PullCounts,
+  PullBranch,
   PullDetail,
   PullSummary,
   File,
@@ -284,6 +285,8 @@ export interface Pull {
    * `from`, and a pull request for it into the same base. Only people with write access may branch.
    */
   branch(input: BranchInput): Promise<Outcome<{ readonly pull: number; readonly task: number }>>;
+  /** Pull requests branched from this one. */
+  branches(): Promise<PullBranch[]>;
   /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
   replyToThread(thread: number, body: string, assign?: boolean): Promise<Outcome>;
   mergeability(): Promise<Mergeability>;
