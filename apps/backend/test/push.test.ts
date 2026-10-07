@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseReceiveCommands, rejectPush } from "../git.ts";
+import { dropBytes, parseReceiveCommands, parseReceiveResult, rejectPush, reportPush } from "../git.ts";
 
 function pkt(line: string): string {
   return (line.length + 4).toString(16).padStart(4, "0") + line;
@@ -19,6 +19,7 @@ test("reads ref updates up to the flush packet", () => {
       { ref: "refs/tags/old", from: b, to: null },
     ],
     capabilities: ["report-status", "side-band-64k"],
+    length: body.indexOf("0000PACK") + 4,
   });
 });
 
@@ -37,4 +38,27 @@ test("rejects a push with a reason per ref, inside side-band when the client ask
   assert.equal(parseInt(first, 16), 4 + 1 + pkt("unpack ok\n").length);
   assert.equal(banded[4], 1);
   assert.equal(new TextDecoder().decode(banded.subarray(banded.length - 4)), "0000");
+});
+
+test("reports ok and ng per ref, with remote: lines on side-band 2 before the status", async () => {
+  const commands = { updates: [{ ref: "refs/heads/tasks/52", from: a, to: b }], capabilities: ["report-status", "side-band-64k"], length: 0 };
+  const banded = new Uint8Array(await reportPush(commands, new Map([["refs/heads/tasks/52", null]]), ["recorded DEC-X"]).arrayBuffer());
+  assert.equal(banded[4], 2);
+  assert.equal(new TextDecoder().decode(banded.subarray(5, parseInt(new TextDecoder().decode(banded.subarray(0, 4)), 16))), "recorded DEC-X\n");
+  assert.match(new TextDecoder().decode(banded), /ok refs\/heads\/tasks\/52\n/);
+});
+
+test("reads a plain receive-pack report", () => {
+  const report = pkt("unpack ok\n") + pkt("ok refs/quarantine/q\n") + pkt("ng refs/heads/main stale ref\n") + "0000";
+  assert.deepEqual(parseReceiveResult(new TextEncoder().encode(report)), { unpack: "ok", refs: new Map([["refs/quarantine/q", null], ["refs/heads/main", "stale ref"]]) });
+});
+
+test("drops a prefix that spans chunks", async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of ["0123", "4567", "89"]) controller.enqueue(new TextEncoder().encode(chunk));
+      controller.close();
+    },
+  });
+  assert.equal(await new Response(dropBytes(stream, 6)).text(), "6789");
 });

@@ -95,7 +95,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
   const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/commits") ? "commits" : pathname.endsWith("/files") ? "files" : "conversation";
   const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, commits: `${base}/commits`, files: `${base}/files` };
   const commits = changes?.commits.length ?? 0;
-  const decisions = changes?.commits.reduce((total, commit) => total + parseDecisions(commit.message ?? "").decisions.length, 0) ?? 0;
+  const decisions = changes?.commits.reduce((total, commit) => total + parseDecisions(commit.message ?? "", commit.hash).decisions.length, 0) ?? 0;
   const branch = (name: string) => <code className="rounded bg-kumo-recessed px-1.5 py-0.5 text-sm text-kumo-link">{name}</code>;
   const tab = (value: Tab, icon: React.ReactNode, label: string, count: number) => ({
     value,

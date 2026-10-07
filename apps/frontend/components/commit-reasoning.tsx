@@ -30,9 +30,9 @@ function Decision({ record }: { record: DecisionRecord }) {
   );
 }
 
-export function CommitReasoning({ message }: { message: string }) {
+export function CommitReasoning({ message, hash }: { message: string; hash: string }) {
   const story = narrative(message);
-  const { decisions, problems } = parseDecisions(message);
+  const { decisions, problems } = parseDecisions(message, hash);
   if (!story && decisions.length === 0 && problems.length === 0) {
     return <p className="m-0 mt-2 text-xs text-kumo-subtle">No reasoning recorded.</p>;
   }

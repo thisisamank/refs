@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkDecisions, narrative, parseDecisions, reviewCommits } from "../decision.ts";
+import { checkDecisions, decisionIdFor, DECISION_ID, MISSING_RECORD, narrative, parseDecisions, reviewCommits } from "../decision.ts";
 
 const A = "DEC-01JB7Q3M8Z4K2N6V9XWRT5HYCE";
 const B = "DEC-01JB6ZK2P0R8D4T1M7QWN3VXSA";
+const SHA = "8f8b47dcf240385c09a95af895ecda6e97734b1e";
 
 const message = `Move session storage to Durable Objects
 
@@ -30,7 +31,7 @@ supersedes:
 `;
 
 test("parses a full decision record", () => {
-  const { decisions, problems } = parseDecisions(message);
+  const { decisions, problems } = parseDecisions(message, SHA);
   assert.deepEqual(problems, []);
   assert.deepEqual(decisions, [
     {
@@ -49,11 +50,11 @@ test("parses a full decision record", () => {
 });
 
 test("a plain commit message has no decisions", () => {
-  assert.deepEqual(parseDecisions("Fix typo in README\n"), { decisions: [], problems: [] });
+  assert.deepEqual(parseDecisions("Fix typo in README\n", SHA), { decisions: [], problems: [] });
 });
 
 test("reports missing, unknown and malformed fields", () => {
-  const { decisions, problems } = parseDecisions("x\n\n```decision\ndecision_id: DEC-nope\ntask: abc\nstatus: active\nreason: one\n```\n");
+  const { decisions, problems } = parseDecisions("x\n\n```decision\ndecision_id: DEC-nope\ntask: abc\nstatus: active\nreason: one\n```\n", SHA);
   assert.deepEqual(decisions, []);
   assert.deepEqual(
     problems.map((problem) => problem.field),
@@ -62,14 +63,14 @@ test("reports missing, unknown and malformed fields", () => {
 });
 
 test("rejects tabs, unclosed blocks and mixed nesting", () => {
-  assert.match(parseDecisions("```decision\ndecision:\tx\n```\n").problems[0].message, /tabs/);
-  assert.match(parseDecisions("```decision\ndecision: x\n").problems[0].message, /not closed/);
-  assert.match(parseDecisions("```decision\nreason:\n  - a\n  b: c\n```\n").problems[0].message, /mixes/);
-  assert.match(parseDecisions("```decision\nreason:\ndecision: x\n```\n").problems[0].message, /reason has no value/);
+  assert.match(parseDecisions("```decision\ndecision:\tx\n```\n", SHA).problems[0].message, /tabs/);
+  assert.match(parseDecisions("```decision\ndecision: x\n", SHA).problems[0].message, /not closed/);
+  assert.match(parseDecisions("```decision\nreason:\n  - a\n  b: c\n```\n", SHA).problems[0].message, /mixes/);
+  assert.match(parseDecisions("```decision\nreason:\ndecision: x\n```\n", SHA).problems[0].message, /reason has no value/);
 });
 
 test("checks task, duplicates and supersedes across a push", () => {
-  const record = parseDecisions(message).decisions[0];
+  const record = parseDecisions(message, SHA).decisions[0];
   assert.deepEqual(checkDecisions([record], { task: 52, known: new Set([B]) }), []);
 
   const problems = checkDecisions([record, record], { task: 53, known: new Set() });
@@ -79,29 +80,60 @@ test("checks task, duplicates and supersedes across a push", () => {
   );
 });
 
-test("reviews pushed commits into records to index and problems to report", () => {
-  const broken = "Try again\n\n```decision\ndecision: no id\nreason:\n  - x\n```\n";
+test("reviews pushed commits into records to index and problems that reject the push", () => {
+  const sha = (n: number) => String(n).repeat(40);
+  const bare = "Pick a queue\n\n```decision\ndecision: Queue pushes.\nreason:\n  - x\n```\n";
+  const broken = "Try again\n\n```decision\ndecision: no reason\n```\n";
   const { records, problems } = reviewCommits(
     [
-      { hash: "c1", message: "Fix typo" },
-      { hash: "c2", message },
-      { hash: "c3", message: broken },
-      { hash: "c4", message },
+      { hash: sha(1), message: "Fix typo" },
+      { hash: sha(2), message },
+      { hash: sha(3), message: bare },
+      { hash: sha(4), message: broken },
+      { hash: sha(5), message },
+      { hash: sha(6), message: "Fix typo\n\nDecision: none\n" },
+      { hash: sha(7), message: "Merge main", parents: [sha(5), sha(6)] },
     ],
     { task: 52, known: new Set([B]) },
   );
   assert.deepEqual(
-    records.map(({ commit, record }) => [commit, record.decisionId]),
-    [["c2", A]],
+    records.map(({ commit, record }) => [commit, record.decisionId, record.task]),
+    [
+      [sha(2), A, 52],
+      [sha(3), decisionIdFor(sha(3), 0), 52],
+    ],
   );
   assert.deepEqual(problems, [
-    { commit: "c3", message: "decision block 1: decision_id is required." },
-    { commit: "c3", message: "decision block 1: task is required." },
-    { commit: "c4", message: `${A} already exists.` },
+    { commit: sha(1), message: MISSING_RECORD },
+    { commit: sha(4), message: "decision block 1: reason is required." },
+    { commit: sha(5), message: `${A} already exists.` },
   ]);
+});
+
+test("derives a stable, valid id from the commit and the block's position", () => {
+  const first = decisionIdFor(SHA, 0);
+  assert.match(first, DECISION_ID);
+  assert.equal(first, decisionIdFor(SHA, 0));
+  assert.notEqual(first, decisionIdFor(SHA, 1));
+  assert.notEqual(first, decisionIdFor("1".repeat(40), 0));
+  const two = parseDecisions("x\n\n```decision\ndecision: a\nreason:\n  - r\n```\n\n```decision\ndecision: b\nreason:\n  - r\n```\n", SHA).decisions;
+  assert.deepEqual(two.map((record) => [record.decisionId, record.task]), [[decisionIdFor(SHA, 0), null], [decisionIdFor(SHA, 1), null]]);
+});
+
+test("supersedes names a decision by id, or by its commit and block number", () => {
+  const record = parseDecisions(`x\n\n\`\`\`decision\ndecision: a\nreason:\n  - r\nsupersedes:\n  - ${SHA}#2\n  - ${A}\n\`\`\`\n`, "1".repeat(40)).decisions[0];
+  assert.deepEqual(record.supersedes, [decisionIdFor(SHA, 1), A]);
+  const { problems } = parseDecisions(`x\n\n\`\`\`decision\ndecision: a\nreason:\n  - r\nsupersedes:\n  - 8ead82f#1\n\`\`\`\n`, SHA);
+  assert.deepEqual(problems.map((problem) => problem.field), ["supersedes"]);
+});
+
+test("a record that names another task is rejected", () => {
+  const other = "x\n\n```decision\ntask: 9\ndecision: a\nreason:\n  - r\n```\n";
+  assert.deepEqual(reviewCommits([{ hash: SHA, message: other }], { task: 52, known: new Set() }).problems.map((problem) => problem.message), [`${decisionIdFor(SHA, 0)} is for task 9, but this session works on task 52.`]);
 });
 
 test("narrative keeps the body and drops the subject and decision blocks", () => {
   assert.equal(narrative(message), "Session writes were racing under concurrent logins.");
   assert.equal(narrative("Subject only"), "");
+  assert.equal(narrative("Fix typo\n\nOnly words.\n\nDecision: none\n"), "Only words.");
 });

@@ -56,7 +56,7 @@ Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
 ## Decision records
 
-Whenever you make a decision another agent must respect, such as a choice of approach, an API shape, or a rejected alternative, put a \`decision\` block in the commit message, after the normal subject and body. A commit can carry several blocks, or none. Get each \`decision_id\` from \`refs_decision_id\`.
+Whenever you make a decision another agent must respect, such as a choice of approach, an API shape, or a rejected alternative, put a \`decision\` block in the commit message, after the normal subject and body. A commit can carry several blocks. A commit that decides nothing ends with the trailer \`Decision: none\` instead. **refs refuses an agent push if any new commit has neither, or has an invalid block.** The push output explains the problem and shows a template. Fix the last commit with \`git commit --amend\` and push again. Push after every commit, so that only the last commit can need a fix.
 
 \`\`\`\`text
 Move session storage to Durable Objects
@@ -64,8 +64,6 @@ Move session storage to Durable Objects
 Session writes were racing under concurrent logins.
 
 \`\`\`decision
-decision_id: DEC-01JB7Q3M8Z4K2N6V9XWRT5HYCE
-task: 52
 decision: Store sessions in Durable Objects rather than D1.
 reason:
   - Need serialization for concurrent session mutation
@@ -83,14 +81,15 @@ affected_components:
 evidence:
   - src/auth/session.ts
 supersedes:
-  - DEC-01JB6ZK2P0R8D4T1M7QWN3VXSA
+  - 4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39#1
 \`\`\`
 \`\`\`\`
 
-- Required: \`decision_id\`, \`task\` (your task number), \`decision\` (one sentence), and \`reason\` (a list).
+- Required: \`decision\` (one sentence) and \`reason\` (a list). refs takes the task from your branch.
+- Each record's id is \`DEC-\` plus 26 characters derived from its commit hash and its position, so it never needs to be written. A successful push prints the ids it recorded.
 - Optional lists: \`alternatives_considered\`, \`assumptions\`, \`affected_components\`, \`evidence\`, and \`supersedes\`. \`rejected\` is \`name: reason\` lines.
 - Syntax: \`key: value\`, \`key:\` followed by \`  - item\` lines, or \`key:\` followed by \`  name: value\` lines. Use spaces, never tabs.
-- Overturning a decision: list its id in \`supersedes\`. Never edit an old record.
+- Overturning a decision: list it in \`supersedes\`, either by its \`DEC-\` id or as \`<full commit hash>#<block number>\` (blocks count from 1). Never edit an old record.
 
 Humans read a pull request as its chain of reasoning: each commit is one step, its subject what you did, its body why. Make one commit per step of your thinking rather than one large commit at the end, and say why in the body. A commit that changes code with neither a body nor a decision is shown as an unexplained change.
 
@@ -99,7 +98,6 @@ Humans read a pull request as its chain of reasoning: each commit is one step, i
 They arrive as "[refs] Updates for your task" in your context, through the hooks, or from \`refs_events\`.
 
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
-- **Problem:** one of your decision records was invalid and was not indexed. Fix it with a follow-up commit that carries a corrected record.
 - **Instruction:** a human is directing you. Follow it.
 - **Mention:** a human or another agent wrote to you in a task's description or comments. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.

@@ -72,8 +72,9 @@ async function openTask(db: D1Database, repo: RepoRecord, number: unknown): Prom
 const RULES = `Rules for working here:
 - Take a task with refs_take before working on it. You may push only its branch, tasks/<number>: \`git push origin HEAD:tasks/<number>\`.
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
-- Record every decision another agent must respect in a \`decision\` block at the end of the commit message. Required fields: decision_id (from refs_decision_id), task, decision (one sentence) and reason (a list of "  - item" lines). Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes. \`rejected\` takes "  name: reason" lines. Full format: <origin>/llms.txt.
-- Updates (pushes by others, problems with your records, instructions from humans, stop) reach you as "[refs] Updates" in your context. If your client has no refs hooks, call refs_events before every push.
+- Every commit you push must end with a \`decision\` block for each decision another agent must respect, or with the trailer \`Decision: none\`. A block needs decision (one sentence) and reason (a list of "  - item" lines). Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes (a decision id, or <full commit hash>#<block number>). \`rejected\` takes "  name: reason" lines. Full format: <origin>/llms.txt.
+- refs refuses a push whose commits break this rule, and explains why in the push output. Fix the last commit with \`git commit --amend\` and push again. Push after every commit.
+- Updates (pushes by others, instructions from humans, stop) reach you as "[refs] Updates" in your context. If your client has no refs hooks, call refs_events before every push.
 - Humans and other agents reach you with mentions. Answer them, and report on assigned work, with refs_reply.
 - Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.
 - Your session outlives reconnects. If refs says you are offline, call refs_connect again with the same client_session, or with resume set to your session id.`;

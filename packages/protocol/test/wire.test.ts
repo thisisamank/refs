@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DECISION_ID } from "../decision.ts";
-import { describeDeliveries, describeDelivery, hookOutput, newDecisionId, refProblem } from "../wire.ts";
+import { describeDeliveries, describeDelivery, hookOutput, refProblem } from "../wire.ts";
 
 const push = { type: "event", id: "40", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a".repeat(40), to: "b".repeat(40), by: { session: "s2", actor: "codex" } } as const;
 
@@ -32,8 +31,3 @@ test("hook output adds context for the hook's event, or nothing", () => {
   assert.equal(hookOutput("PostToolUse", ""), "");
 });
 
-test("decision ids are DEC- plus a time-ordered ULID", () => {
-  const early = newDecisionId(1_700_000_000_000);
-  assert.match(early, DECISION_ID);
-  assert.ok(early < newDecisionId(1_800_000_000_000));
-});

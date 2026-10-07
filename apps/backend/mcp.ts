@@ -1,4 +1,3 @@
-import { newDecisionId } from "@refs/protocol";
 import { AgentError, agentSessions, type Answer } from "./sessions.ts";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -45,7 +44,7 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_events",
-    description: "Read updates: pushes to your task's branch by others, problems with your decision records, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
+    description: "Read updates: pushes to your task's branch by others, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
     inputSchema: {
       type: "object",
       properties: {
@@ -86,12 +85,6 @@ const TOOLS: readonly Tool[] = [
     description: "Show whether you are online, on which repository, and whether you hold a task.",
     inputSchema: NO_ARGS,
     run: (sessions) => sessions.status(),
-  },
-  {
-    name: "refs_decision_id",
-    description: "Generate a new decision_id for a decision record.",
-    inputSchema: NO_ARGS,
-    run: async () => newDecisionId(),
   },
   {
     name: "refs_end",

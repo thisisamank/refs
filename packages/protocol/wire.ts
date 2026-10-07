@@ -48,15 +48,6 @@ export function refProblem(task: number | null, update: RefUpdate): string | nul
   return null;
 }
 
-const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
-export function newDecisionId(now = Date.now()): string {
-  let time = "";
-  for (let rest = now, i = 0; i < 10; i++, rest = Math.floor(rest / 32)) time = CROCKFORD[rest % 32] + time;
-  const random = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => CROCKFORD[byte % 32]).join("");
-  return `DEC-${time}${random}`;
-}
-
 function short(sha: string | null): string {
   return sha ? sha.slice(0, 7) : "nothing";
 }
@@ -66,7 +57,7 @@ export function describeDelivery(delivery: Delivery): string {
     case "event": {
       const who = delivery.by.session ? `Agent ${delivery.by.actor} (session ${delivery.by.session})` : `${delivery.by.actor} (human)`;
       const range = `${delivery.from ?? "origin/HEAD"}..${delivery.to}`;
-      return `${who} pushed ${delivery.ref.replace("refs/heads/", "")} ${short(delivery.from)} → ${short(delivery.to)}. Before your next push: run \`git pull --rebase\`, read the decision records in \`git log ${range}\`, and treat every active decision as a constraint on your work.`;
+      return `${who} pushed ${delivery.ref.replace("refs/heads/", "")} ${short(delivery.from)} → ${short(delivery.to)}. Before your next push: run \`git pull --rebase\`, read the decision records in \`git log ${range}\`, and treat every active decision as a constraint on your work. To overturn one, list it in your record's supersedes as <full commit hash>#<block number>.`;
     }
     case "problem":
       return `Your commit ${short(delivery.commit)} has an invalid decision record, so it was not indexed: ${delivery.message} Fix it with a follow-up commit that carries a corrected record.`;

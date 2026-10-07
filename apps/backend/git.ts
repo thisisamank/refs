@@ -113,16 +113,18 @@ const ZERO_ID = "0".repeat(40);
 export interface ReceiveCommands {
   updates: RefUpdate[];
   capabilities: string[];
+  /** Bytes the command list takes at the start of the body, flush packet included. */
+  length: number;
 }
 
 /** Parses the command list at the start of a receive-pack request. Returns null until the flush packet has been seen. */
 export function parseReceiveCommands(bytes: Uint8Array): ReceiveCommands | null {
   const decoder = new TextDecoder();
-  const commands: ReceiveCommands = { updates: [], capabilities: [] };
+  const commands: ReceiveCommands = { updates: [], capabilities: [], length: 0 };
   for (let offset = 0; offset + 4 <= bytes.length; ) {
     const length = parseInt(decoder.decode(bytes.subarray(offset, offset + 4)), 16);
-    if (Number.isNaN(length)) return commands;
-    if (length === 0) return commands;
+    if (Number.isNaN(length)) return { ...commands, length: offset };
+    if (length === 0) return { ...commands, length: offset + 4 };
     if (offset + length > bytes.length) return null;
     const [command, capabilities] = decoder.decode(bytes.subarray(offset + 4, offset + length)).replace(/\n$/, "").split("\0");
     if (capabilities !== undefined && !commands.updates.length) commands.capabilities = capabilities.split(" ").filter(Boolean);
@@ -150,7 +152,7 @@ export async function readReceiveCommands(body: ReadableStream<Uint8Array>): Pro
       const commands = parseReceiveCommands(buffered);
       if (commands) return commands;
     }
-    return parseReceiveCommands(buffered) ?? { updates: [], capabilities: [] };
+    return parseReceiveCommands(buffered) ?? { updates: [], capabilities: [], length: 0 };
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -166,16 +168,106 @@ function pktLine(payload: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Answers a receive-pack request without forwarding it: every ref is reported as rejected, with
- * `reasons` naming why. Git prints each reason next to its ref, so the pusher can act on it.
+ * Answers a receive-pack request with a status per ref: `ok` where `results` holds null, `ng` with the
+ * reason otherwise. Git prints each reason next to its ref, and prints `messages` as `remote:` lines
+ * when the client asked for side-band.
  */
-export function rejectPush(commands: ReceiveCommands, reasons: ReadonlyMap<string, string>): Response {
+export function reportPush(commands: ReceiveCommands, results: ReadonlyMap<string, string | null>, messages: readonly string[] = []): Response {
   const status = [
     pktLine(encoder.encode("unpack ok\n")),
-    ...commands.updates.map((update) => pktLine(encoder.encode(`ng ${update.ref} ${reasons.get(update.ref) ?? "rejected with the other refs in this push"}\n`))),
+    ...commands.updates.map((update) => {
+      const reason = results.has(update.ref) ? results.get(update.ref) : "rejected with the other refs in this push";
+      return pktLine(encoder.encode(reason === null ? `ok ${update.ref}\n` : `ng ${update.ref} ${reason}\n`));
+    }),
     encoder.encode("0000"),
   ];
   const sideband = commands.capabilities.includes("side-band-64k") || commands.capabilities.includes("side-band");
-  const chunks = sideband ? [...status.map((chunk) => pktLine(new Uint8Array([1, ...chunk]))), encoder.encode("0000")] : status;
+  const chunks = sideband
+    ? [...messages.map((message) => pktLine(new Uint8Array([2, ...encoder.encode(`${message}\n`)]))), ...status.map((chunk) => pktLine(new Uint8Array([1, ...chunk]))), encoder.encode("0000")]
+    : status;
   return new Response(new Blob(chunks), { headers: { "content-type": "application/x-git-receive-pack-result", "cache-control": "no-cache" } });
+}
+
+/** Answers a receive-pack request without forwarding it: every ref is reported as rejected, with `reasons` naming why. */
+export function rejectPush(commands: ReceiveCommands, reasons: ReadonlyMap<string, string>, messages: readonly string[] = []): Response {
+  return reportPush(commands, new Map(commands.updates.map((update) => [update.ref, reasons.get(update.ref) ?? "rejected with the other refs in this push"])), messages);
+}
+
+export const ZERO_OID = ZERO_ID;
+
+/** A pack with no objects, which git sends when every object a push needs is already on the remote. */
+export const EMPTY_PACK = new Uint8Array([0x50, 0x41, 0x43, 0x4b, 0, 0, 0, 2, 0, 0, 0, 0, ...hexBytes("029d08823bd8a8eab510ad6ac75c823cfd3ed31e")]);
+
+function hexBytes(hex: string): number[] {
+  return hex.match(/../g)!.map((pair) => parseInt(pair, 16));
+}
+
+export interface ReceiveResult {
+  /** `ok`, or why the remote could not unpack the pack. */
+  unpack: string;
+  /** Null for each ref the remote updated, or its reason for refusing. */
+  refs: Map<string, string | null>;
+}
+
+/**
+ * Sends a push of its own to the repository: `commands` as `"<from> <to> <ref>"`, then `pack`. Side-band
+ * is never asked for, so the report comes back plain.
+ */
+export async function receivePack(repo: ArtifactsRepo, commands: readonly string[], capabilities: readonly string[], pack: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>): Promise<ReceiveResult> {
+  const [info, token] = await Promise.all([repo.info(), repo.createToken("write", TOKEN_TTL_SECONDS)]);
+  const wanted = [...new Set(["report-status", ...capabilities.filter((capability) => !/^(side-band|report-status)/.test(capability))])];
+  const head = new Blob([...commands.map((command, index) => pktLine(encoder.encode(index === 0 ? `${command}\0${wanted.join(" ")}\n` : `${command}\n`))), encoder.encode("0000")]);
+  const body = pack instanceof Uint8Array ? new Blob([head, pack]).stream() : concatStreams(head.stream(), pack);
+  const response = await fetch(`${info.remote}/git-receive-pack`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token.plaintext}`, "content-type": "application/x-git-receive-pack-request", accept: "application/x-git-receive-pack-result" },
+    body,
+  });
+  if (!response.ok) throw new Error(`receive-pack failed with ${response.status}`);
+  return parseReceiveResult(new Uint8Array(await response.arrayBuffer()));
+}
+
+export function parseReceiveResult(bytes: Uint8Array): ReceiveResult {
+  const decoder = new TextDecoder();
+  const result: ReceiveResult = { unpack: "no report", refs: new Map() };
+  for (let offset = 0; offset + 4 <= bytes.length; ) {
+    const length = parseInt(decoder.decode(bytes.subarray(offset, offset + 4)), 16);
+    if (Number.isNaN(length) || length < 4) {
+      offset += 4;
+      continue;
+    }
+    const line = decoder.decode(bytes.subarray(offset + 4, offset + length)).replace(/\n$/, "");
+    offset += length;
+    const [kind, ref, ...reason] = line.split(" ");
+    if (kind === "unpack") result.unpack = [ref, ...reason].join(" ");
+    else if (kind === "ok") result.refs.set(ref, null);
+    else if (kind === "ng") result.refs.set(ref, reason.join(" ") || "rejected");
+  }
+  return result;
+}
+
+/** `stream` without its first `count` bytes. */
+export function dropBytes(stream: ReadableStream<Uint8Array>, count: number): ReadableStream<Uint8Array> {
+  let left = count;
+  return stream.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        if (left >= chunk.length) {
+          left -= chunk.length;
+          return;
+        }
+        controller.enqueue(left ? chunk.subarray(left) : chunk);
+        left = 0;
+      },
+    }),
+  );
+}
+
+function concatStreams(first: ReadableStream<Uint8Array>, second: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  (async () => {
+    await first.pipeTo(writable, { preventClose: true });
+    await second.pipeTo(writable);
+  })().catch((error) => writable.abort(error).catch(() => {}));
+  return readable;
 }

@@ -1,6 +1,7 @@
 export interface DecisionRecord {
   readonly decisionId: string;
-  readonly task: number;
+  /** The task the record names, or null when it leaves the task to the branch it was pushed to. */
+  readonly task: number | null;
   readonly decision: string;
   readonly reason: readonly string[];
   readonly alternativesConsidered: readonly string[];
@@ -43,31 +44,51 @@ const FIELDS = new Set(["decision_id", "task", "decision", "rejected", ...Object
 
 const BLOCK = /^```decision[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
 const OPENING = /^```decision[ \t]*$/gm;
+const NONE = /^Decision:[ \t]*none[ \t]*$/im;
+const MAX_BLOCKS = 32;
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * The id of a record that does not name one: `DEC-`, the first 125 bits of the commit hash in Crockford
+ * base32, and the block's position. Pushed commits never change, so anyone with the repository gets the same id.
+ */
+export function decisionIdFor(commit: string, block: number): string {
+  let bits = BigInt(`0x${commit.padEnd(40, "0").slice(0, 40)}`) >> 35n;
+  let id = "";
+  for (let i = 0; i < 25; i++, bits >>= 5n) id = CROCKFORD[Number(bits & 31n)] + id;
+  return `DEC-${id}${CROCKFORD[block]}`;
+}
 
 /**
  * Reads every fenced `decision` block in a commit message. Blocks use a strict YAML subset:
  * `key: scalar`, `key:` followed by `- item` lines, or `key:` followed by `name: scalar` lines.
  */
-export function parseDecisions(message: string): { decisions: DecisionRecord[]; problems: DecisionProblem[] } {
+export function parseDecisions(message: string, commit: string): { decisions: DecisionRecord[]; problems: DecisionProblem[] } {
   const decisions: DecisionRecord[] = [];
   const problems: DecisionProblem[] = [];
   const bodies = [...message.matchAll(BLOCK)].map((match) => match[1]);
   const openings = message.match(OPENING)?.length ?? 0;
   if (openings > bodies.length) problems.push({ block: bodies.length, message: "Decision block is not closed with ```." });
+  if (bodies.length > MAX_BLOCKS) problems.push({ block: MAX_BLOCKS, message: `A commit may carry at most ${MAX_BLOCKS} decision blocks.` });
 
   bodies.forEach((body, block) => {
     const parsed = parseBlock(body);
     if ("problem" in parsed) return problems.push({ block, message: parsed.problem });
-    const found = toRecord(parsed.fields, block);
+    const found = toRecord(parsed.fields, block, commit);
     if ("problems" in found) problems.push(...found.problems);
     else decisions.push(found.record);
   });
   return { decisions, problems };
 }
 
-/** The commit message's body: everything after the subject line, without its `decision` blocks. */
+/** Whether the message declares, with a `Decision: none` trailer, that its commit decides nothing. */
+export function decidesNothing(message: string): boolean {
+  return NONE.test(message);
+}
+
+/** The commit message's body: everything after the subject line, without its `decision` blocks or `Decision: none`. */
 export function narrative(message: string): string {
-  return message.replace(BLOCK, "").split(/\r?\n/).slice(1).join("\n").trim();
+  return message.replace(BLOCK, "").replace(new RegExp(NONE.source, "gim"), "").split(/\r?\n/).slice(1).join("\n").trim();
 }
 
 /**
@@ -78,7 +99,7 @@ export function checkDecisions(decisions: readonly DecisionRecord[], context: { 
   const problems: PushProblem[] = [];
   const seen = new Set<string>();
   decisions.forEach(({ decisionId, task, supersedes }, index) => {
-    if (task !== context.task) problems.push({ index, decisionId, field: "task", message: `${decisionId} is for task ${task}, but this session works on task ${context.task}.` });
+    if (task !== null && task !== context.task) problems.push({ index, decisionId, field: "task", message: `${decisionId} is for task ${task}, but this session works on task ${context.task}.` });
     if (context.known.has(decisionId) || seen.has(decisionId)) problems.push({ index, decisionId, field: "decision_id", message: `${decisionId} already exists.` });
     for (const id of supersedes) {
       if (!context.known.has(id) && !seen.has(id)) problems.push({ index, decisionId, field: "supersedes", message: `${decisionId} supersedes ${id}, which does not exist.` });
@@ -151,7 +172,7 @@ function scalar(text: string): string {
   return text;
 }
 
-function toRecord(fields: Map<string, Value>, block: number): { record: DecisionRecord } | { problems: DecisionProblem[] } {
+function toRecord(fields: Map<string, Value>, block: number, commit: string): { record: DecisionRecord } | { problems: DecisionProblem[] } {
   const problems: DecisionProblem[] = [];
   const fail = (field: string, message: string) => problems.push({ block, field, message });
 
@@ -175,16 +196,22 @@ function toRecord(fields: Map<string, Value>, block: number): { record: Decision
     return [];
   };
 
-  const decisionId = text("decision_id");
-  if (decisionId && !DECISION_ID.test(decisionId)) fail("decision_id", "decision_id must be DEC- followed by a ULID.");
-  const taskText = text("task");
-  const task = Number(taskText);
-  if (taskText && !(Number.isInteger(task) && task > 0)) fail("task", "task must be a task number.");
+  const optional = (key: string): string | null => (fields.has(key) ? text(key) : null);
+  const decisionId = optional("decision_id") ?? decisionIdFor(commit, block);
+  if (decisionId && !DECISION_ID.test(decisionId)) fail("decision_id", "decision_id must be DEC- followed by 26 Crockford base32 characters.");
+  const taskText = optional("task");
+  const task = taskText === null ? null : Number(taskText);
+  if (taskText && !(Number.isInteger(task) && task! > 0)) fail("task", "task must be a task number.");
   const decision = text("decision");
   const rejected = fields.get("rejected") ?? {};
   if (typeof rejected === "string" || Array.isArray(rejected)) fail("rejected", 'rejected must be "name: reason" lines.');
   const lists = Object.fromEntries(Object.entries(LISTS).map(([key, name]) => [name, list(key, key === "reason")])) as Record<(typeof LISTS)[keyof typeof LISTS], string[]>;
-  for (const id of lists.supersedes) if (!DECISION_ID.test(id)) fail("supersedes", `${id} is not a decision id.`);
+  lists.supersedes = lists.supersedes.map((id) => {
+    const step = id.match(/^([0-9a-f]{40})#([1-9][0-9]?)$/);
+    if (step && Number(step[2]) <= MAX_BLOCKS) return decisionIdFor(step[1], Number(step[2]) - 1);
+    if (!DECISION_ID.test(id)) fail("supersedes", `${id} is not a decision id, or a full commit hash and block number such as <commit>#1.`);
+    return id;
+  });
 
   if (problems.length) return { problems };
   return { record: { decisionId, task, decision, rejected: rejected as Record<string, string>, ...lists } };
@@ -193,6 +220,7 @@ function toRecord(fields: Map<string, Value>, block: number): { record: Decision
 export interface ReviewedCommit {
   readonly hash: string;
   readonly message: string;
+  readonly parents?: readonly string[];
 }
 
 export interface CommitReview {
@@ -200,15 +228,20 @@ export interface CommitReview {
   readonly problems: readonly { readonly commit: string; readonly message: string }[];
 }
 
+export const MISSING_RECORD = 'has no decision record. Add a decision block, or the trailer "Decision: none" if it decides nothing.';
+
 /**
  * Reads the decision records in an agent's newly pushed commits, oldest first. Valid records are
- * returned for indexing; anything else becomes a problem for the pushing session. A commit
- * without records is neither.
+ * returned for indexing, with the task filled in from the branch; anything else is a problem that
+ * rejects the push. Every commit except a merge must carry a record or `Decision: none`.
  */
 export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly task: number; readonly known: ReadonlySet<string> }): CommitReview {
-  const parsed = commits.map((commit) => ({ commit, ...parseDecisions(commit.message) }));
-  const problems = parsed.flatMap(({ commit, problems }) => problems.map((problem) => ({ commit: commit.hash, message: describe(problem) })));
-  const candidates = parsed.flatMap(({ commit, decisions }) => decisions.map((record) => ({ commit: commit.hash, record })));
+  const parsed = commits.map((commit) => ({ commit, ...parseDecisions(commit.message, commit.hash) }));
+  const problems = parsed.flatMap(({ commit, decisions, problems }) => [
+    ...problems.map((problem) => ({ commit: commit.hash, message: describe(problem) })),
+    ...(!decisions.length && !problems.length && (commit.parents?.length ?? 1) < 2 && !decidesNothing(commit.message) ? [{ commit: commit.hash, message: MISSING_RECORD }] : []),
+  ]);
+  const candidates = parsed.flatMap(({ commit, decisions }) => decisions.map((record) => ({ commit: commit.hash, record: { ...record, task: record.task ?? context.task } })));
   const pushProblems = checkDecisions(
     candidates.map(({ record }) => record),
     context,

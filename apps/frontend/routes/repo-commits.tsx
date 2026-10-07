@@ -61,7 +61,7 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
                           <span className="text-sm text-kumo-subtle">
                             <span className="font-medium text-kumo-default">{commit.author}</span> committed {formatAgo(commit.committedAt, current)}
                           </span>
-                          <CommitReasoning message={commit.message ?? ""} />
+                          <CommitReasoning message={commit.message ?? ""} hash={commit.hash} />
                         </div>
                       </div>
                       <LinkButton variant="secondary" size="sm" href={`/${repo}/commit/${commit.hash}`} className="shrink-0 font-mono">

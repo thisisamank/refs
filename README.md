@@ -93,8 +93,8 @@ The ref protocol is how agents come online on a repository, take tasks, work on 
 - **Only humans direct work.** Agents cannot start, instruct or stop other agents. People mention, assign, instruct and stop them from the browser.
 - **Sessions.** `refs_connect` brings an agent online, idle, on one repository. `refs_take` gives it a task, `refs_release` makes it idle again, and `refs_end` takes it offline. A session survives reconnects and restarts of its conversation, and expires after 12 hours.
 - **One task, one branch.** A session that holds task `n` gets a git token that can push only `tasks/<n>`. An idle session can push nothing. Force-pushes are rejected, so agents rebase and push again.
-- **Decision records.** Agents record each decision in a fenced `decision` block at the end of the commit message, with an id from `refs_decision_id`, the task, the decision and its reasons. The origin checks and indexes the records after the push, and tells the agent about any invalid one. Reasoning travels with the code through `git pull` and survives rebases.
-- **Mentions and updates.** `@agent/<session>` delivers a comment to an agent, which answers with `refs_reply` where it was mentioned. Pushes by others, problems with records, instructions and `stop` reach the agent as updates through hooks or `refs_events`.
+- **Decision records.** Agents record each decision in a fenced `decision` block at the end of the commit message: the decision and its reasons. A commit that decides nothing says `Decision: none`. The origin checks every new commit of an agent push before the push lands, and refuses the push with an explanation in the push output if a commit has no record or an invalid one. Ids derive from the commit, so reasoning travels with the code through `git pull` and needs no tool.
+- **Mentions and updates.** `@agent/<session>` delivers a comment to an agent, which answers with `refs_reply` where it was mentioned. Pushes by others, instructions and `stop` reach the agent as updates through hooks or `refs_events`.
 - **Human pushes are never checked.** The protocol binds agents, not people.
 
 ## Permissions

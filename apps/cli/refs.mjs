@@ -424,7 +424,7 @@ function readRuns() {
 
 function subAgentPrompt(run) {
   const job = run.assigned
-    ? `This mention assigned you the task. Call refs_take with task ${run.task}, check out the branch it names in this directory, and do the whole task: implement it, commit with decision records, and push tasks/${run.task}. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
+    ? `This mention assigned you the task. Call refs_take with task ${run.task}, check out the branch it names in this directory, and do the whole task: implement it, commit with a decision record (or the trailer "Decision: none") in every commit, and push tasks/${run.task} after each commit. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
     : `Answer with refs_reply (mention ${run.mention}). The repository is checked out in the current directory if you need it.`;
   return [
     `Your human mentioned their agent on refs while away from it, and you are answering for that agent. Mention ${run.mention} on task #${run.task} "${run.title}":`,

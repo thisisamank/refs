@@ -27,7 +27,9 @@ import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, T
 import * as mail from "./mail.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
-import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs } from "./git.ts";
+import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs, type RefUpdate } from "./git.ts";
+import { admitAgentPush } from "./decisions.ts";
+import type { Actor } from "./contract/actor.ts";
 import { ANONYMOUS } from "./hub.ts";
 import { readCookie, resolveActor } from "./identity.ts";
 import { NAMESPACE_COOKIE } from "./contract/limits.ts";
@@ -228,19 +230,18 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
       ctx.waitUntil(forwarded.cancel());
       return rejectPush(received, reasons);
     }
+    const admitted = await admitAgentPush(env, task!.number, record!, received, forwarded);
+    if (admitted.landed) ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
+    return admitted.response;
   }
 
   const response = await proxyGit(new Request(request, { body: forwarded }), env.ARTIFACTS, record!.artifacts_name, route);
-  if (response.ok) {
-    ctx.waitUntil(
-      commands
-        .then(async ({ updates }) => {
-          if (updates.length) await env.PUSHES.send({ repoId: record!.id, actor: pusher(actor), updates, at: now() } satisfies PushMessage);
-        })
-        .catch((error) => console.error(`push not queued for repo ${record!.id}`, error)),
-    );
-  }
+  if (response.ok) ctx.waitUntil(commands.then(({ updates }) => queuePush(env, record!.id, actor, updates)));
   return response;
+}
+
+async function queuePush(env: Env, repoId: string, actor: Actor, updates: RefUpdate[]): Promise<void> {
+  if (updates.length) await env.PUSHES.send({ repoId, actor: pusher(actor), updates, at: now() } satisfies PushMessage).catch((error) => console.error(`push not queued for repo ${repoId}`, error));
 }
 
 /** Hands a page's live socket to its repository's hub, once the viewer is known to see the repository and the task it watches. */
@@ -899,7 +900,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       if (task === false) return invalid(NEEDS_TASK, "body");
       const changes = await pull.changes();
       if (revision !== changes.head) return invalid("A newer revision was pushed while you were reading. Reload and try again.");
-      const record = changes.commits.flatMap((commit) => parseDecisions(commit.message ?? "").decisions).find((candidate) => candidate.decisionId === decision);
+      const record = changes.commits.flatMap((commit) => parseDecisions(commit.message ?? "", commit.hash).decisions).find((candidate) => candidate.decisionId === decision);
       if (!record) return invalid(`${decision} is not a decision on ${row.head_ref}.`);
       const created = await pulls.startThread(db, actor, row, { decision, revision, code: record.decision, body: text });
       const thread = (await pulls.findThread(db, row.id, created.thread))!;

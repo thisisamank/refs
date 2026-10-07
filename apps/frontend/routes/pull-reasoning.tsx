@@ -347,7 +347,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
     );
 
   const steps: Step[] = changes.commits.map((commit) => {
-    const parsed = parseDecisions(commit.message ?? "");
+    const parsed = parseDecisions(commit.message ?? "", commit.hash);
     return { commit, story: narrative(commit.message ?? ""), decisions: parsed.decisions, problems: parsed.problems.map((problem) => problem.message) };
   });
   const supersededIn = new Map<string, number>();

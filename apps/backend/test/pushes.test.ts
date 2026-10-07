@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { newDecisionId } from "@refs/protocol";
 import { consumePushes, reconcilePushes, type PushMessage } from "../pushes.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -8,7 +7,7 @@ const base = "b".repeat(40);
 const recorded = "1".repeat(40);
 const broken = "2".repeat(40);
 const merge = "3".repeat(40);
-const decisionId = newDecisionId();
+const decisionId = "DEC-01JB7Q3M8Z4K2N6V9XWRT5HYCE";
 
 const commits = new Map([
   [base, { hash: base, parents: [], message: "Start" }],
@@ -74,12 +73,11 @@ function outcome(sqlite: ReturnType<typeof migrated>) {
     merged: count("SELECT count(*) AS n FROM pulls WHERE status = 'merged'"),
     mergedEvents: count("SELECT count(*) AS n FROM events WHERE kind = 'pull.merged'"),
     decisions: count(`SELECT count(*) AS n FROM decisions WHERE id = '${decisionId}' AND commit_sha = '${recorded}'`),
-    problems: count(`SELECT count(*) AS n FROM events WHERE kind = 'session.problem' AND data LIKE '%${broken}%'`),
-    otherProblems: count(`SELECT count(*) AS n FROM events WHERE kind = 'session.problem' AND data NOT LIKE '%${broken}%'`),
+    problems: count("SELECT count(*) AS n FROM events WHERE kind = 'session.problem'"),
   };
 }
 
-const once = { pushed: 1, merged: 1, mergedEvents: 1, decisions: 1, problems: 1, otherProblems: 0 };
+const once = { pushed: 1, merged: 1, mergedEvents: 1, decisions: 1, problems: 0 };
 
 test("a push delivered twice, by a session that has since ended, has its consequences once", async () => {
   const { sqlite, env } = setup();
