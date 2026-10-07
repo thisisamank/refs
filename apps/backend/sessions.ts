@@ -5,8 +5,7 @@ import type { PermissionRequest } from "./contract/views.ts";
 import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
-import { Policy } from "./policy.ts";
-import { currentNamespace, findRepoRecord, findRepoRecordById, repoFacts, type RepoRecord } from "./repos.ts";
+import { currentNamespace, findRepoRecord, findRepoRecordById, namespacePolicy, repoFacts, type RepoRecord } from "./repos.ts";
 import { deliverMentions } from "./mentions.ts";
 import { commentOnPull, findPull, findThread, mentionText, setThreadStatus, threadMentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
@@ -37,7 +36,7 @@ interface SessionRow extends AgentSessionRow {
 }
 
 const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
-  u.id AS user_id, u.email, u.name, u.role, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
+  u.id AS user_id, u.email, u.name, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
 /** Hands over the session's updates since its cursor, and moves the cursor past them. */
@@ -137,12 +136,12 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
 
     async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown): Promise<string> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's name, as in <origin>/<repo>.git.");
-      const user = await db.prepare("SELECT id, email, name, role FROM users WHERE id = ?").bind(userId).first<Person>();
+      const user = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
-      const policy = new Policy({ kind: "human", person: user, via: "token" });
       const namespace = await currentNamespace(db);
       const repo = namespace && (await findRepoRecord(db, namespace.id, repoName));
-      if (!repo || !policy.canSeeRepo(repoFacts(repo))) fail(`No repository named "${repoName}".`);
+      const policy = repo && (await namespacePolicy(db, { kind: "human", person: user, via: "token" }, repo.namespace_id));
+      if (!repo || !policy || !policy.canSeeRepo(repoFacts(repo))) fail(`No repository named "${repoName}".`);
       if (!policy.canWriteRepo(repoFacts(repo))) fail(`${user.name} cannot push to ${repo.name}.`);
 
       const bound = await current();
@@ -162,7 +161,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const parentRow = typeof parent === "string" && parent ? await liveWhere("s.id = ?", parent) : null;
       if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
       const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
-      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name, role: user.role });
+      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name });
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 
       const remote = `${origin}/${repo.name}.git`;
@@ -413,7 +412,7 @@ export async function serveApi(env: Env, ctx: ExecutionContext, request: Request
     .bind(action[1])
     .first<{ id: string; repo_id: string; ended_at: number | null; repo_name: string }>();
   const repo = target && (await findRepoRecordById(db, target.repo_id));
-  if (!target || !repo || !new Policy(actor).canWriteRepo(repoFacts(repo))) return json(404, { error: "No such session." });
+  if (!target || !repo || !(await namespacePolicy(db, actor, repo.namespace_id)).canWriteRepo(repoFacts(repo))) return json(404, { error: "No such session." });
   if (target.ended_at !== null) return json(409, { error: "This session has already ended." });
 
   const input = (await request.json().catch(() => ({}))) as { body?: unknown; reason?: unknown };

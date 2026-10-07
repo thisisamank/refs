@@ -18,6 +18,7 @@ export function AppShell({ crumbs, subnav, children }: { crumbs?: Crumb[]; subna
   const state = {
     org: root?.org ?? "",
     user: root?.user ?? null,
+    showMembers: root?.can.manageMembers ?? false,
     section: sectionFor(pathname),
     busy,
     onSignOut: () => submit(null, { method: "post", action: "/logout" }),

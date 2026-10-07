@@ -30,7 +30,7 @@ import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, sco
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
-import { currentNamespace, descriptionError, findRepoRecord, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { currentNamespace, descriptionError, findRepoRecord, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
@@ -70,7 +70,7 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
       const namespace = await currentNamespace(env.DB);
       if (namespace === null) raise("setup_required", "The organization has not been set up.");
       const { actor } = await resolveActor(env.DB, ctx, request);
-      return openRefs({ env, ctx, origin: new URL(request.url).origin }, new Policy(actor), namespace);
+      return openRefs({ env, ctx, origin: new URL(request.url).origin }, await namespacePolicy(env.DB, actor, namespace.id), namespace);
     },
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
@@ -96,12 +96,14 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
 
       if (await currentNamespace(db)) return problem("conflict", "This organization is already set up. Sign in instead.");
       const id = crypto.randomUUID();
+      const namespaceId = crypto.randomUUID();
       const at = now();
       const slug = input.org.trim().toLowerCase().replace(/\s+/g, "-");
       try {
         await db.batch([
-          db.prepare("INSERT INTO namespaces (id, slug, name, created_at) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), slug, input.org, at),
-          db.prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)").bind(id, email, input.name, await hashPassword(input.password), at),
+          db.prepare("INSERT INTO namespaces (id, slug, name, created_at) VALUES (?, ?, ?, ?)").bind(namespaceId, slug, input.org, at),
+          db.prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, email, input.name, await hashPassword(input.password), at),
+          db.prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)").bind(namespaceId, id, at),
         ]);
       } catch {
         return problem("conflict", "This organization is already set up. Sign in instead.");
@@ -130,7 +132,7 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
   };
 }
 
-function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role }): PendingInvitation {
+function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role; namespace_id: string }): PendingInvitation {
   return {
     org: { name: org },
     email: invite.email,
@@ -145,8 +147,11 @@ function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, or
       try {
         const [inserted] = await db.batch([
           db
-            .prepare("INSERT INTO users (id, email, name, password_hash, role, created_at) SELECT ?, lower(email), ?, ?, role, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+            .prepare("INSERT INTO users (id, email, name, password_hash, created_at) SELECT ?, lower(email), ?, ?, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
             .bind(id, name, await hashPassword(password), at, tokenHash, at),
+          db
+            .prepare("INSERT INTO memberships (namespace_id, user_id, role, created_at) SELECT namespace_id, ?, role, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+            .bind(id, at, tokenHash, at),
           db.prepare("UPDATE invitations SET status = 'accepted' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash),
         ]);
         if (!inserted.meta.changes) return problem("conflict", "This invitation is no longer valid.");
@@ -154,7 +159,7 @@ function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, or
         return problem("conflict", "An account with this email already exists. Sign in instead.");
       }
 
-      const person: Person = { id, name, email: invite.email, role: invite.role };
+      const person: Person = { id, name, email: invite.email };
       ctx.waitUntil(recordEvent(db, { kind: "human", person, via: "session" }, "org", "member.joined", { person: { id, name }, role: invite.role }, at).run());
       return ok(session(await createSession(db, id)));
     },
@@ -169,9 +174,9 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   const { actor, badCredentials } = await resolveActor(env.DB, ctx, request);
   if (badCredentials) return unauthorized();
 
-  const policy = new Policy(actor);
   const namespace = await currentNamespace(env.DB);
   const record = namespace && (await findRepoRecord(env.DB, namespace.id, route.repo));
+  const policy = record ? await namespacePolicy(env.DB, actor, record.namespace_id) : new Policy(actor, null);
   const facts = record ? repoFacts(record) : null;
   const allowed = facts !== null && policy.canSeeRepo(facts) && (scopeFor(route.service) === "read" || policy.canWriteRepo(facts));
   if (!allowed) return policy.signedIn ? new Response("Repository not found\n", { status: 404 }) : unauthorized();
@@ -314,7 +319,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
 
       const repo = await findRepoRecord(db, namespace.id, input.repo);
       if (!repo || !policy.canSeeRepo(repoFacts(repo))) return invalid("Choose a repository.", "repo");
-      if (input.assignee && !(await tasks.personExists(db, input.assignee))) return invalid("Choose a member to assign.", "assignee");
+      if (input.assignee && !(await tasks.memberName(db, repo.id, input.assignee))) return invalid("Choose a member to assign.", "assignee");
 
       const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
       const record = (await tasks.findTaskRecord(db, repo.id, created.number))!;
@@ -326,7 +331,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
       signedIn();
       const [repos, people, labels] = await Promise.all([
         refs.repos(),
-        db.prepare("SELECT id, name FROM users ORDER BY name COLLATE NOCASE").all<{ id: string; name: string }>(),
+        db.prepare("SELECT u.id, u.name FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.namespace_id = ? ORDER BY u.name COLLATE NOCASE").bind(namespace.id).all<{ id: string; name: string }>(),
         db.prepare("SELECT id, name, color, description FROM labels ORDER BY name COLLATE NOCASE").all<Label>(),
       ]);
       return { repos: repos.map((repo) => ({ id: repo.name, name: repo.name })), people: people.results, labels: labels.results };
@@ -343,7 +348,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
 
     async members() {
       if (!policy.canManageMembers()) raise("not_found", "Members are managed by admins.");
-      return openMembers(deps, policy);
+      return openMembers(deps, policy, namespace);
     },
 
     attenuate(grant: Grant) {
@@ -641,7 +646,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
         await tasks.assign(db, actor, record, null);
         return ok();
       }
-      const name = await tasks.personExists(db, id);
+      const name = await tasks.memberName(db, record.repo_id, id);
       if (!name) return invalid("Choose a member to assign.", "assignee");
       await tasks.assign(db, actor, record, { id, name });
       return ok();
@@ -1011,7 +1016,7 @@ function openMe(env: Env, person: Person): Me {
   };
 }
 
-function openMembers(deps: Deps, policy: Policy): Members {
+function openMembers(deps: Deps, policy: Policy, namespace: Namespace): Members {
   const db = deps.env.DB;
   const roles = policy.invitableRoles();
 
@@ -1019,7 +1024,10 @@ function openMembers(deps: Deps, policy: Policy): Members {
     invitableRoles: roles,
 
     async list() {
-      const { results } = await db.prepare(`SELECT id, name, email, role, created_at AS joinedAt FROM users ORDER BY ${ROLE_ORDER}, name COLLATE NOCASE`).all<Member>();
+      const { results } = await db
+        .prepare(`SELECT u.id, u.name, u.email, m.role, m.created_at AS joinedAt FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.namespace_id = ? ORDER BY ${ROLE_ORDER}, u.name COLLATE NOCASE`)
+        .bind(namespace.id)
+        .all<Member>();
       return results;
     },
 
@@ -1027,8 +1035,9 @@ function openMembers(deps: Deps, policy: Policy): Members {
       const at = now();
       const { results } = await db
         .prepare(
-          "SELECT i.id, i.email, i.role, i.expires_at AS expiresAt, i.inviter_id AS inviterId, u.name AS inviterName FROM invitations i JOIN users u ON u.id = i.inviter_id WHERE i.status = 'pending' ORDER BY i.created_at DESC",
+          "SELECT i.id, i.email, i.role, i.expires_at AS expiresAt, i.inviter_id AS inviterId, u.name AS inviterName FROM invitations i JOIN users u ON u.id = i.inviter_id WHERE i.namespace_id = ? AND i.status = 'pending' ORDER BY i.created_at DESC",
         )
+        .bind(namespace.id)
         .all<{ id: string; email: string; role: Role; expiresAt: number; inviterId: string; inviterName: string }>();
       return results.map(({ inviterId, inviterName, ...row }): Invitation => ({ ...row, invitedBy: { id: inviterId, name: inviterName }, expired: row.expiresAt <= at }));
     },
@@ -1040,8 +1049,10 @@ function openMembers(deps: Deps, policy: Policy): Members {
 
       const at = now();
       const existing = await db
-        .prepare("SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1) AS member, EXISTS (SELECT 1 FROM invitations WHERE email = ?1 AND status = 'pending' AND expires_at > ?2) AS invited")
-        .bind(email, at)
+        .prepare(
+          "SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?1 AND m.namespace_id = ?3) AS member, EXISTS (SELECT 1 FROM invitations WHERE email = ?1 AND namespace_id = ?3 AND status = 'pending' AND expires_at > ?2) AS invited",
+        )
+        .bind(email, at, namespace.id)
         .first<{ member: number; invited: number }>();
       if (existing?.member) return problem("conflict", `${email} is already a member.`, "email");
       if (existing?.invited) return problem("conflict", `${email} already has a pending invitation. Revoke it to send a new one.`, "email");
@@ -1050,7 +1061,7 @@ function openMembers(deps: Deps, policy: Policy): Members {
       const id = crypto.randomUUID();
       const inviter = policy.person!;
       await db.batch([
-        db.prepare("INSERT INTO invitations (id, email, role, token_hash, expires_at, inviter_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, email, input.role, await sha256(token), at + INVITE_TTL_SECONDS, inviter.id, at),
+        db.prepare("INSERT INTO invitations (id, namespace_id, email, role, token_hash, expires_at, inviter_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, namespace.id, email, input.role, await sha256(token), at + INVITE_TTL_SECONDS, inviter.id, at),
         recordEvent(db, policy.actor, "org", "member.invited", { email, role: input.role }, at),
       ]);
       const invitation: Invitation = { id, email, role: input.role, invitedBy: { id: inviter.id, name: inviter.name }, expiresAt: at + INVITE_TTL_SECONDS, expired: false };
@@ -1059,8 +1070,8 @@ function openMembers(deps: Deps, policy: Policy): Members {
 
     async revokeInvitation(id) {
       const revoked = await db
-        .prepare("UPDATE invitations SET status = 'revoked' WHERE id = ? AND status = 'pending' AND role IN (SELECT value FROM json_each(?)) RETURNING email")
-        .bind(id, JSON.stringify(roles))
+        .prepare("UPDATE invitations SET status = 'revoked' WHERE id = ? AND namespace_id = ? AND status = 'pending' AND role IN (SELECT value FROM json_each(?)) RETURNING email")
+        .bind(id, namespace.id, JSON.stringify(roles))
         .first<string>("email");
       if (revoked) await recordEvent(db, policy.actor, "org", "invitation.revoked", { email: revoked }, now()).run();
       return ok();

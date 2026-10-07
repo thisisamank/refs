@@ -1,9 +1,8 @@
 import { now } from "./auth.ts";
-import type { Actor } from "./contract/actor.ts";
+import type { Actor, Role } from "./contract/actor.ts";
 import { MAX_DESCRIPTION_LENGTH } from "./contract/limits.ts";
 import type { RepoSummary, Visibility } from "./contract/views.ts";
-import type { Policy, RepoFacts } from "./policy.ts";
-import { principal } from "./policy.ts";
+import { Policy, principal, type RepoFacts } from "./policy.ts";
 
 export interface Namespace {
   id: string;
@@ -39,6 +38,12 @@ export function repoFacts(record: RepoRecord): RepoFacts {
 
 export async function currentNamespace(db: D1Database): Promise<Namespace | null> {
   return db.prepare("SELECT id, name FROM namespaces ORDER BY created_at LIMIT 1").first<Namespace>();
+}
+
+export async function namespacePolicy(db: D1Database, actor: Actor, namespaceId: string): Promise<Policy> {
+  const person = principal(actor);
+  const role = person && (await db.prepare("SELECT role FROM memberships WHERE namespace_id = ? AND user_id = ?").bind(namespaceId, person.id).first<Role>("role"));
+  return new Policy(actor, role ?? null);
 }
 
 export async function findRepoRecord(db: D1Database, namespaceId: string, name: string): Promise<RepoRecord | null> {

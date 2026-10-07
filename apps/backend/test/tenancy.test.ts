@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import type { Actor } from "../contract/actor.ts";
+import { findRepoRecord, namespacePolicy, repoFacts } from "../repos.ts";
+
+const migrations = new URL("../../../migrations/", import.meta.url);
+
+function d1(sqlite: DatabaseSync): D1Database {
+  const prepare = (sql: string, params: unknown[] = []): D1PreparedStatement =>
+    ({
+      bind: (...values: unknown[]) => prepare(sql, values),
+      first: async (column?: string) => {
+        const row = (sqlite.prepare(sql).get(...(params as never[])) ?? null) as Record<string, unknown> | null;
+        return column ? (row?.[column] ?? null) : row;
+      },
+    }) as unknown as D1PreparedStatement;
+  return { prepare } as unknown as D1Database;
+}
+
+function seeded(): D1Database {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const file of readdirSync(migrations).sort()) sqlite.exec(readFileSync(new URL(file, migrations), "utf8"));
+  sqlite.exec(`
+    INSERT INTO namespaces (id, slug, name, created_at) VALUES ('ns-a', 'alice', 'alice', 0), ('ns-b', 'bob', 'bob', 0);
+    INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('alice', 'a@example.com', 'Alice', 'x', 0), ('bob', 'b@example.com', 'Bob', 'x', 0);
+    INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES ('ns-a', 'alice', 'owner', 0), ('ns-b', 'bob', 'owner', 0);
+    INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES
+      ('a-secret', 'ns-a', 'app', 'private', 'a-secret', 'alice', 0),
+      ('a-open', 'ns-a', 'site', 'public', 'a-open', 'alice', 0),
+      ('b-app', 'ns-b', 'app', 'private', 'b-app', 'bob', 0);
+  `);
+  return d1(sqlite);
+}
+
+const human = (id: string): Actor => ({ kind: "human", person: { id, name: id, email: `${id}@example.com` }, via: "session" });
+
+test("a private repository is visible only to members of its namespace", async () => {
+  const db = seeded();
+  const secret = repoFacts((await findRepoRecord(db, "ns-a", "app"))!);
+  const alice = await namespacePolicy(db, human("alice"), "ns-a");
+  const bob = await namespacePolicy(db, human("bob"), "ns-a");
+  assert.equal(alice.canSeeRepo(secret), true);
+  assert.equal(alice.canWriteRepo(secret), true);
+  assert.equal(bob.canSeeRepo(secret), false);
+  assert.equal(bob.canWriteRepo(secret), false);
+  assert.equal(bob.canCreateRepos(), false);
+  assert.equal(bob.canManageMembers(), false);
+  assert.equal(bob.canUseTasks(), false);
+});
+
+test("anyone can read another namespace's public repository, but only members write to it", async () => {
+  const db = seeded();
+  const site = repoFacts((await findRepoRecord(db, "ns-a", "site"))!);
+  const bob = await namespacePolicy(db, human("bob"), "ns-a");
+  const anonymous = await namespacePolicy(db, { kind: "anonymous" }, "ns-a");
+  assert.equal(bob.canSeeRepo(site), true);
+  assert.equal(bob.canWriteRepo(site), false);
+  assert.equal(anonymous.canSeeRepo(site), true);
+});
+
+test("each namespace has its own repository names", async () => {
+  const db = seeded();
+  assert.equal((await findRepoRecord(db, "ns-a", "app"))?.id, "a-secret");
+  assert.equal((await findRepoRecord(db, "ns-b", "app"))?.id, "b-app");
+  assert.equal(await findRepoRecord(db, "ns-b", "site"), null);
+});

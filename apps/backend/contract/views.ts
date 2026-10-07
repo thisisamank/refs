@@ -310,6 +310,7 @@ export interface TaskCounts {
 }
 
 export interface Member extends Person {
+  readonly role: Role;
   readonly joinedAt: Timestamp;
 }
 

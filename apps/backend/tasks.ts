@@ -122,8 +122,11 @@ export function bodyError(body: string, what = "Description"): string | undefine
   if (body.length > MAX_BODY_LENGTH) return `${what} is too long.`;
 }
 
-export async function personExists(db: D1Database, id: string): Promise<string | null> {
-  return db.prepare("SELECT name FROM users WHERE id = ?").bind(id).first<string>("name");
+export async function memberName(db: D1Database, repoId: string, userId: string): Promise<string | null> {
+  return db
+    .prepare("SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id JOIN repos r ON r.namespace_id = m.namespace_id WHERE r.id = ? AND u.id = ?")
+    .bind(repoId, userId)
+    .first<string>("name");
 }
 
 export async function createTaskRecord(

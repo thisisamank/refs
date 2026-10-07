@@ -6,7 +6,6 @@ export interface Person {
   readonly id: Id;
   readonly name: string;
   readonly email: string;
-  readonly role: Role;
 }
 
 export interface AgentIdentity {

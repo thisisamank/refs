@@ -7,7 +7,7 @@ import type { Person } from "@refs/backend/contract";
 import { Link } from "../provider";
 import { Avatar, Wordmark } from "./brand";
 
-function UserMenu({ user, onSignOut }: { user: Person; onSignOut: () => void }) {
+function UserMenu({ user, showMembers, onSignOut }: { user: Person; showMembers: boolean; onSignOut: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger
@@ -24,7 +24,7 @@ function UserMenu({ user, onSignOut }: { user: Person; onSignOut: () => void }) 
         </div>
         <DropdownMenu.Separator />
         <DropdownMenu.LinkItem href="/settings/tokens">Access tokens</DropdownMenu.LinkItem>
-        {user.role !== "member" && <DropdownMenu.LinkItem href="/settings/members">Members</DropdownMenu.LinkItem>}
+        {showMembers && <DropdownMenu.LinkItem href="/settings/members">Members</DropdownMenu.LinkItem>}
         <DropdownMenu.Separator />
         <DropdownMenu.Item variant="danger" onClick={onSignOut}>
           Sign out
@@ -80,6 +80,7 @@ export type Section = "repositories" | "tasks";
 export interface ShellState {
   org: string;
   user: Person | null;
+  showMembers: boolean;
   section: Section | null;
   busy: boolean;
   onSignOut: () => void;
@@ -119,7 +120,7 @@ export function AppShell({ state, crumbs = [], subnav, children }: { state: Shel
             {user ? (
               <>
                 <CreateMenu />
-                <UserMenu user={user} onSignOut={state.onSignOut} />
+                <UserMenu user={user} showMembers={state.showMembers} onSignOut={state.onSignOut} />
               </>
             ) : (
               <LinkButton variant="secondary" href="/login">

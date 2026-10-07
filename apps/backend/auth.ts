@@ -6,7 +6,6 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  role: Role;
 }
 
 export { SESSION_COOKIE };
@@ -69,7 +68,7 @@ export async function createSession(db: D1Database, userId: string): Promise<str
 
 export async function sessionUser(db: D1Database, token: string): Promise<User | null> {
   return db
-    .prepare("SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?")
+    .prepare("SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?")
     .bind(await sha256(token), now())
     .first<User>();
 }
@@ -89,7 +88,7 @@ export async function createAccessToken(db: D1Database, userId: string, name: st
 
 export async function accessTokenUser(db: D1Database, token: string): Promise<(User & { token_id: string }) | null> {
   return db
-    .prepare("SELECT u.id, u.email, u.name, u.role, t.id AS token_id FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?")
+    .prepare("SELECT u.id, u.email, u.name, t.id AS token_id FROM access_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?")
     .bind(await sha256(token))
     .first();
 }
@@ -108,7 +107,6 @@ export interface AgentSessionRow {
   user_id: string;
   email: string;
   name: string;
-  role: Role;
 }
 
 export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; taskId: number | null; runtime: string; mcpSession: string; clientSession: string | null; machine: string | null; parent: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
@@ -132,7 +130,7 @@ export async function rotateAgentToken(db: D1Database, sessionId: string): Promi
 export async function agentSession(db: D1Database, token: string): Promise<AgentSessionRow | null> {
   return db
     .prepare(
-      "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name, u.id AS user_id, u.email, u.name, u.role FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ?",
+      "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name, u.id AS user_id, u.email, u.name FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ?",
     )
     .bind(await sha256(token), now())
     .first<AgentSessionRow>();
@@ -145,9 +143,9 @@ export function accountError(name: string, password: ReturnType<FormData["get"]>
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
 }
 
-export async function pendingInvite(db: D1Database, token: string): Promise<{ email: string; role: Role } | null> {
+export async function pendingInvite(db: D1Database, token: string): Promise<{ email: string; role: Role; namespace_id: string } | null> {
   return db
-    .prepare("SELECT email, role FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+    .prepare("SELECT email, role, namespace_id FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
     .bind(await sha256(token), now())
     .first();
 }

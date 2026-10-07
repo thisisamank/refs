@@ -3,7 +3,7 @@ import { AGENT_TOKEN_PREFIX, SESSION_COOKIE, accessTokenUser, agentSession, now,
 import type { Actor, Person } from "./contract/actor.ts";
 
 export function toPerson(user: User): Person {
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+  return { id: user.id, name: user.name, email: user.email };
 }
 
 export function readCookie(request: Request, name: string): string | null {
@@ -31,7 +31,7 @@ export function agentActor(session: AgentSessionRow): Actor {
   return {
     kind: "agent",
     agent: { id: session.id, name: session.runtime, runtime: session.runtime },
-    onBehalfOf: { id: session.user_id, name: session.name, email: session.email, role: session.role },
+    onBehalfOf: { id: session.user_id, name: session.name, email: session.email },
     sessionId: session.id,
     grant: {
       repos: [{ name: session.repo_name, access: "write", branches: session.task_number === null ? [] : [taskBranch(session.task_number)] }],
