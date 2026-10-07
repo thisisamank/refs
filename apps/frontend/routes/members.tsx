@@ -35,7 +35,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     return { error: null, invite: null };
   }
 
-  const outcome = await members.invite({ email: formText(form, "email"), role: formText(form, "role") as Role });
+  const outcome = await members.invite({ invitee: formText(form, "invitee"), role: formText(form, "role") as Role });
   if (!outcome.ok) return failed(outcome.problem, { invite: null });
   return { error: null, invite: { email: outcome.value.invitation.email, link: outcome.value.link } };
 }
@@ -67,7 +67,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
           <Form key={actionData?.invite?.link ?? "invite"} method="post" className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="intent" value="invite" />
             <div className="min-w-60 flex-1">
-              <Input label="Email address" name="email" type="email" placeholder="name@example.com" required />
+              <Input label="Email or username" name="invitee" placeholder="name@example.com or username" required />
             </div>
             <div className="w-40">
               <Select label="Role" name="role" defaultValue="member" items={Object.fromEntries(roles.map((role) => [role, ROLE_LABELS[role]]))} />

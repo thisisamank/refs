@@ -22,7 +22,7 @@ import type { Actor, Grant, Person, Role } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
 import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
-import type { ChangeSet, Invitation, Label, Member, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
+import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import { indexAgentPush } from "./decisions.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
@@ -143,16 +143,18 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const invite = await pendingInvite(db, token);
       const namespace = invite && (await db.prepare("SELECT name FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<{ name: string }>());
       if (!namespace || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
-      return openInvitation(db, ctx, token, namespace.name, invite);
+      const existingAccount = Boolean(await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(invite.email.toLowerCase()).first());
+      return openInvitation(db, ctx, token, namespace.name, invite, existingAccount);
     },
   };
 }
 
-function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role; namespace_id: string }): PendingInvitation {
+function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role; namespace_id: string }, existingAccount: boolean): PendingInvitation {
   return {
     org: { name: org },
     email: invite.email,
     role: invite.role,
+    existingAccount,
     async accept({ name, handle: requested, password }) {
       const handle = requested.trim().toLowerCase();
       const handleProblem = slugError(handle);
@@ -321,6 +323,25 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
       const urlProblem = importUrlError(url);
       if (urlProblem) return invalid(urlProblem, "importFrom");
       return provision({ ...values, importUrl: url }, (id) => env.ARTIFACTS.import({ source: { url }, target: { name: id, opts: { description: description || undefined } } }), "repo.imported", { url }, input.owner);
+    },
+
+    async acceptInvitation(token) {
+      const person = signedIn();
+      if (actor.kind !== "human") raise("not_found", "Only people accept invitations.");
+      const invite = await pendingInvite(db, token);
+      if (!invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
+      if (invite.email.toLowerCase() !== person.email.toLowerCase()) return invalid(`This invitation is for ${invite.email}. Sign in with that account to accept it.`);
+      const tokenHash = await sha256(token);
+      const at = now();
+      const [joined] = await db.batch([
+        db
+          .prepare("INSERT OR IGNORE INTO memberships (namespace_id, user_id, role, created_at) SELECT namespace_id, ?, role, ? FROM invitations WHERE token_hash = ? AND status = 'pending' AND expires_at > ?")
+          .bind(person.id, at, tokenHash, at),
+        db.prepare("UPDATE invitations SET status = 'accepted' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash),
+      ]);
+      const namespace = (await db.prepare("SELECT slug, name, kind FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<NamespaceRef>())!;
+      if (joined.meta.changes) await recordEvent(db, actor, "org", "member.joined", { person: { id: person.id, name: person.name }, role: invite.role }, at).run();
+      return ok(namespace);
     },
 
     async createOrganization(input) {
@@ -1130,8 +1151,10 @@ function openMembers(deps: Deps, policy: Policy, namespace: Namespace): Members 
     },
 
     async invite(input) {
-      const email = input.email.trim().toLowerCase();
-      if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address.", "email");
+      const invitee = input.invitee.trim().toLowerCase();
+      const email = invitee.includes("@") ? invitee : await db.prepare("SELECT email FROM users WHERE handle = ? AND status = 'active'").bind(invitee).first<string>("email");
+      if (!email) return invalid(`No one has the username "${invitee}".`, "invitee");
+      if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address or username.", "invitee");
       if (!roles.includes(input.role)) return invalid("You can't invite someone with that role.", "role");
 
       const at = now();

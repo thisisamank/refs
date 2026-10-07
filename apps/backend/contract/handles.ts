@@ -107,6 +107,8 @@ export interface PendingInvitation {
   readonly org: Org;
   readonly email: string;
   readonly role: Role;
+  /** True when the invited email already has an account, which joins by signing in and calling `Refs.acceptInvitation`. */
+  readonly existingAccount: boolean;
   /** Creates the account with its username and personal namespace, then joins the inviting namespace. */
   accept(input: { readonly name: string; readonly handle: string; readonly password: string }): Promise<Outcome<Session>>;
 }
@@ -154,6 +156,8 @@ export interface Refs {
   createRepo(input: NewRepo): Promise<Outcome<RepoSummary>>;
   /** Creates an organization owned by the signed-in person. Its slug shares one space with usernames. */
   createOrganization(input: NewOrganization): Promise<Outcome<NamespaceRef>>;
+  /** Joins the invitation's namespace as the signed-in person, whose email must be the invited one. Throws `not_found` when the token is unknown, used or expired. */
+  acceptInvitation(token: string): Promise<Outcome<NamespaceRef>>;
   tasks(query: TaskQuery): Promise<{ readonly page: Page<TaskSummary>; readonly counts: TaskCounts }>;
   /**
    * Throws `not_found` when the task is missing or outside the actor's grant. A task that was
@@ -362,6 +366,7 @@ export interface Members {
   list(): Promise<Member[]>;
   invitations(): Promise<Invitation[]>;
   /** `link` is returned once; only its hash is stored. */
-  invite(input: { readonly email: string; readonly role: Role }): Promise<Outcome<{ readonly invitation: Invitation; readonly link: string }>>;
+  /** `invitee` is an email address or the username of an existing person. */
+  invite(input: { readonly invitee: string; readonly role: Role }): Promise<Outcome<{ readonly invitation: Invitation; readonly link: string }>>;
   revokeInvitation(invitation: Id): Promise<Outcome>;
 }
