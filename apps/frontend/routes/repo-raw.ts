@@ -1,12 +1,12 @@
 import type { Route } from "./+types/repo-raw";
 import { refsErrorCode, splatSegments } from "@refs/backend/contract";
-import { refs } from "../lib/session";
+import { refs, fullName } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const segments = splatSegments(params["*"]);
   if (!segments) return new Response("Not found\n", { status: 404 });
   try {
-    const repo = await refs(context).repo(params.repo);
+    const repo = await refs(context).repo(fullName(params));
     const file = await repo.raw(segments);
     return new Response(file.body, {
       headers: {

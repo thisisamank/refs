@@ -9,15 +9,15 @@ import type { Route } from "./+types/repo-commits";
 import { Avatar } from "@refs/design-system";
 import { BranchPicker } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
-import { found, refs } from "../lib/session";
+import { found, refs, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `History · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `History · ${fullName(params)} · refs` }];
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const segments = splatSegments(params["*"]);
   if (!segments) throw data(null, { status: 404 });
   const page = Math.max(1, Number(new URL(request.url).searchParams.get("page")) || 1);
-  const repo = await found(refs(context).repo(params.repo));
+  const repo = await found(refs(context).repo(fullName(params)));
   const [history, refList] = await found(Promise.all([repo.history(segments, { cursor: String(page) }), repo.refs()]));
   return { repo: repo.summary.name, refs: refList, ref: history.location.ref, page, now: Math.floor(Date.now() / 1000), commits: history.page.items, hasOlder: history.page.next !== null };
 }

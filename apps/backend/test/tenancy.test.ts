@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { Actor } from "../contract/actor.ts";
+import { parseGitRoute } from "../git.ts";
+import { Policy } from "../policy.ts";
 import { findRepoRecord, namespacePolicy, repoFacts } from "../repos.ts";
 import { listLabels, listTasks } from "../tasks.ts";
 
@@ -42,9 +44,9 @@ const human = (id: string): Actor => ({ kind: "human", person: { id, name: id, e
 
 test("a private repository is visible only to members of its namespace", async () => {
   const db = seeded();
-  const secret = repoFacts((await findRepoRecord(db, "ns-a", "app"))!);
-  const alice = await namespacePolicy(db, human("alice"), "ns-a");
-  const bob = await namespacePolicy(db, human("bob"), "ns-a");
+  const secret = repoFacts((await findRepoRecord(db, "alice/app"))!);
+  const alice = await namespacePolicy(db, new Policy(human("alice"), null), "ns-a");
+  const bob = await namespacePolicy(db, new Policy(human("bob"), null), "ns-a");
   assert.equal(alice.canSeeRepo(secret), true);
   assert.equal(alice.canWriteRepo(secret), true);
   assert.equal(bob.canSeeRepo(secret), false);
@@ -56,9 +58,9 @@ test("a private repository is visible only to members of its namespace", async (
 
 test("anyone can read another namespace's public repository, but only members write to it", async () => {
   const db = seeded();
-  const site = repoFacts((await findRepoRecord(db, "ns-a", "site"))!);
-  const bob = await namespacePolicy(db, human("bob"), "ns-a");
-  const anonymous = await namespacePolicy(db, { kind: "anonymous" }, "ns-a");
+  const site = repoFacts((await findRepoRecord(db, "alice/site"))!);
+  const bob = await namespacePolicy(db, new Policy(human("bob"), null), "ns-a");
+  const anonymous = await namespacePolicy(db, new Policy({ kind: "anonymous" }, null), "ns-a");
   assert.equal(bob.canSeeRepo(site), true);
   assert.equal(bob.canWriteRepo(site), false);
   assert.equal(anonymous.canSeeRepo(site), true);
@@ -66,9 +68,9 @@ test("anyone can read another namespace's public repository, but only members wr
 
 test("each namespace has its own repository names", async () => {
   const db = seeded();
-  assert.equal((await findRepoRecord(db, "ns-a", "app"))?.id, "a-secret");
-  assert.equal((await findRepoRecord(db, "ns-b", "app"))?.id, "b-app");
-  assert.equal(await findRepoRecord(db, "ns-b", "site"), null);
+  assert.equal((await findRepoRecord(db, "alice/app"))?.id, "a-secret");
+  assert.equal((await findRepoRecord(db, "bob/app"))?.id, "b-app");
+  assert.equal(await findRepoRecord(db, "bob/site"), null);
 });
 
 test("task lists and labels stay inside their namespace", async () => {
@@ -76,4 +78,10 @@ test("task lists and labels stay inside their namespace", async () => {
   const { page } = await listTasks(db, { namespaceId: "ns-b", status: "open" });
   assert.deepEqual(page.items.map((task) => task.title), ["bob task"]);
   assert.deepEqual((await listLabels(db, "ns-a")).map((label) => label.id), ["la"]);
+});
+
+test("git URLs name the namespace and the repository", () => {
+  const route = parseGitRoute("GET", new URL("https://git.example/alice/app.git/info/refs?service=git-upload-pack"));
+  assert.equal(route?.repo, "alice/app");
+  assert.equal(parseGitRoute("GET", new URL("https://git.example/app.git/info/refs?service=git-upload-pack")), null);
 });

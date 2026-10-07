@@ -27,7 +27,7 @@ import { formatAgo, formatDate } from "@refs/design-system";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows, agentLabel } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
-import { failed, formList, formText, found, signedIn } from "../lib/session";
+import { failed, formList, formText, found, signedIn, fullName } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData ? `${loaderData.task.title} · ${loaderData.task.repo}#${loaderData.task.number} · refs` : "Task · refs" }];
 
@@ -37,9 +37,9 @@ function opposite(status: TaskStatus): TaskStatus {
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const refs = signedIn(context);
-  const task = await found(refs.task(params.repo, Number(params.number)));
+  const task = await found(refs.task(fullName(params), Number(params.number)));
   const { detail } = task;
-  if (detail.repo !== params.repo || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
+  if (detail.repo !== fullName(params) || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
   const repo = await refs.repo(detail.repo);
   const [timeline, choices, agents, mentions, permissions] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions(), task.permissions()]);
   return { task: detail, timeline, choices, agents, mentions, permissions, now: Math.floor(Date.now() / 1000) };
@@ -47,7 +47,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const refs = signedIn(context);
-  const task = await found(refs.task(params.repo, Number(params.number)));
+  const task = await found(refs.task(fullName(params), Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
   const respond = (outcome: Outcome<unknown>) => (outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent }));

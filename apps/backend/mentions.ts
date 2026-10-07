@@ -53,7 +53,7 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
-  const repo = await db.prepare("SELECT name FROM repos WHERE id = ?").bind(task.repo_id).first<string>("name");
+  const repo = await db.prepare("SELECT n.slug || '/' || r.name AS name FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(task.repo_id).first<string>("name");
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {
       const mention = written[index].meta.last_row_id;

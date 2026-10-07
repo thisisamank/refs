@@ -10,12 +10,12 @@ import { useEffect, useState } from "react";
 import { Outlet, data, useFetcher, useLocation, useNavigate } from "react-router";
 import type { Route } from "./+types/pull-layout";
 import { PullStatusBadge } from "../components/pull-status";
-import { failed, formText, found, signedIn } from "../lib/session";
+import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.pull.title} · Pull request #${params.number} · ${params.repo} · refs` : "Pull request · refs" }];
+export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.pull.title} · Pull request #${params.number} · ${fullName(params)} · refs` : "Pull request · refs" }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const changes = await pull.changes().catch((error: unknown) => {
     if (refsErrorCode(error) === "not_found") return null;
@@ -26,7 +26,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");

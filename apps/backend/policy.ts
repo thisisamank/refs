@@ -47,6 +47,10 @@ export class Policy {
     return new Policy(this.actor, this.role, [...this.grants, grant]);
   }
 
+  withRole(role: Role | null): Policy {
+    return new Policy(this.actor, role, this.grants);
+  }
+
   get person(): Person | null {
     return principal(this.actor);
   }

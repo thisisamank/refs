@@ -20,7 +20,7 @@ export const meta: Route.MetaFunction = () => [{ title: "Join · refs" }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const invite = await pending(context, params.token);
-  return data({ org: refs(context).viewer.org.name, email: invite?.email ?? null }, { status: invite ? 200 : 404 });
+  return data({ org: invite?.org.name ?? "refs", email: invite?.email ?? null }, { status: invite ? 200 : 404 });
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {

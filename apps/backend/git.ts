@@ -12,7 +12,7 @@ const FORWARDED_RESPONSE_HEADERS = ["content-type", "cache-control", "expires", 
 const TOKEN_TTL_SECONDS = 600;
 
 export function parseGitRoute(method: string, url: URL): GitRoute | null {
-  const match = url.pathname.match(/^\/([A-Za-z0-9._-]+)\.git(\/info\/refs|\/git-upload-pack|\/git-receive-pack)$/);
+  const match = url.pathname.match(/^\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\.git(\/info\/refs|\/git-upload-pack|\/git-receive-pack)$/);
   if (!match) return null;
   const [, repo, suffix] = match;
 

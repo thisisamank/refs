@@ -79,6 +79,7 @@ export type Section = "repositories" | "tasks";
 
 export interface ShellState {
   org: string;
+  namespace: string | null;
   user: Person | null;
   showMembers: boolean;
   section: Section | null;
@@ -88,7 +89,7 @@ export interface ShellState {
 
 export function AppShell({ state, crumbs = [], subnav, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: React.ReactNode; children: React.ReactNode }) {
   const { user } = state;
-  const trail: Crumb[] = [{ label: state.org, href: "/" }, ...crumbs];
+  const trail: Crumb[] = [{ label: state.org, href: state.namespace ? `/${state.namespace}` : "/" }, ...crumbs];
   return (
     <>
       <header className={`sticky top-0 z-20 bg-kumo-base ${subnav ? "" : "border-b border-kumo-line"}`}>

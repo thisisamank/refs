@@ -6,6 +6,7 @@ import { Policy, principal, type RepoFacts } from "./policy.ts";
 
 export interface Namespace {
   id: string;
+  slug: string;
   name: string;
 }
 
@@ -13,6 +14,7 @@ export interface RepoRecord {
   id: string;
   namespace_id: string;
   name: string;
+  full_name: string;
   description: string;
   visibility: Visibility;
   default_branch: string;
@@ -30,24 +32,45 @@ const REPO_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const RESERVED_NAMES = new Set(["new", "setup", "login", "logout", "invite", "settings", "tasks", "assets", "__manifest", "api", "llms.txt", "mcp", "oauth", "install", "cli"]);
 
 const SELECT_REPO =
-  "SELECT r.*, f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM pulls p WHERE p.repo_id = r.id AND p.status = 'open') AS open_pulls, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r LEFT JOIN repos f ON f.id = r.forked_from_repo_id";
+  "SELECT r.*, n.slug || '/' || r.name AS full_name, fn.slug || '/' || f.name AS forked_from_name, (SELECT count(*) FROM tasks t WHERE t.repo_id = r.id AND t.status = 'open') AS open_tasks, (SELECT count(*) FROM pulls p WHERE p.repo_id = r.id AND p.status = 'open') AS open_pulls, (SELECT count(*) FROM repos c WHERE c.forked_from_repo_id = r.id) AS forks FROM repos r JOIN namespaces n ON n.id = r.namespace_id LEFT JOIN repos f ON f.id = r.forked_from_repo_id LEFT JOIN namespaces fn ON fn.id = f.namespace_id";
 
 export function repoFacts(record: RepoRecord): RepoFacts {
-  return { name: record.name, visibility: record.visibility, creatorId: record.creator_id };
+  return { name: record.full_name, visibility: record.visibility, creatorId: record.creator_id };
 }
 
-export async function currentNamespace(db: D1Database): Promise<Namespace | null> {
-  return db.prepare("SELECT id, name FROM namespaces ORDER BY created_at LIMIT 1").first<Namespace>();
+export async function anyNamespace(db: D1Database): Promise<Namespace | null> {
+  return db.prepare("SELECT id, slug, name FROM namespaces ORDER BY created_at LIMIT 1").first<Namespace>();
 }
 
-export async function namespacePolicy(db: D1Database, actor: Actor, namespaceId: string): Promise<Policy> {
+export async function namespaceBySlug(db: D1Database, slug: string): Promise<Namespace | null> {
+  return db.prepare("SELECT id, slug, name FROM namespaces WHERE slug = ?").bind(slug).first<Namespace>();
+}
+
+/** The first namespace the actor's human belongs to, where pages without a namespace in their URL work. */
+export async function homeNamespace(db: D1Database, actor: Actor): Promise<Namespace | null> {
   const person = principal(actor);
-  const role = person && (await db.prepare("SELECT role FROM memberships WHERE namespace_id = ? AND user_id = ?").bind(namespaceId, person.id).first<Role>("role"));
-  return new Policy(actor, role ?? null);
+  if (!person) return null;
+  return db
+    .prepare("SELECT n.id, n.slug, n.name FROM memberships m JOIN namespaces n ON n.id = m.namespace_id WHERE m.user_id = ? ORDER BY m.created_at, n.slug LIMIT 1")
+    .bind(person.id)
+    .first<Namespace>();
 }
 
-export async function findRepoRecord(db: D1Database, namespaceId: string, name: string): Promise<RepoRecord | null> {
-  return db.prepare(`${SELECT_REPO} WHERE r.namespace_id = ? AND r.name = ?`).bind(namespaceId, name).first<RepoRecord>();
+export async function namespacePolicy(db: D1Database, base: Policy, namespaceId: string): Promise<Policy> {
+  const person = base.person;
+  const role = person && (await db.prepare("SELECT role FROM memberships WHERE namespace_id = ? AND user_id = ?").bind(namespaceId, person.id).first<Role>("role"));
+  return base.withRole(role ?? null);
+}
+
+export function splitFullName(fullName: string): { slug: string; name: string } | null {
+  const [slug, name, ...rest] = fullName.split("/");
+  return slug && name && !rest.length ? { slug, name } : null;
+}
+
+export async function findRepoRecord(db: D1Database, fullName: string): Promise<RepoRecord | null> {
+  const parts = splitFullName(fullName);
+  if (!parts) return null;
+  return db.prepare(`${SELECT_REPO} WHERE n.slug = ? AND r.name = ?`).bind(parts.slug, parts.name).first<RepoRecord>();
 }
 
 export async function findRepoRecordById(db: D1Database, id: string): Promise<RepoRecord | null> {
@@ -62,7 +85,7 @@ export async function listRepoRecords(db: D1Database, namespaceId: string): Prom
 export function toSummary(record: RepoRecord, policy: Policy, origin: string): RepoSummary {
   const facts = repoFacts(record);
   return {
-    name: record.name,
+    name: record.full_name,
     description: record.description,
     visibility: record.visibility,
     createdAt: record.created_at,
@@ -70,7 +93,7 @@ export function toSummary(record: RepoRecord, policy: Policy, origin: string): R
     openPulls: record.open_pulls,
     forks: record.forks,
     origin: record.forked_from_url ? { kind: "import", url: record.forked_from_url } : record.forked_from_name ? { kind: "fork", repo: record.forked_from_name } : null,
-    cloneUrl: `${origin}/${record.name}.git`,
+    cloneUrl: `${origin}/${record.full_name}.git`,
     can: { write: policy.canWriteRepo(facts), admin: policy.canAdminRepo(facts) },
   };
 }

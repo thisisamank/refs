@@ -11,11 +11,12 @@ export interface Org {
 }
 
 export interface Viewer {
-  readonly org: Org;
+  /** The namespace this handle works in: the one in the URL, else the viewer's own. */
+  readonly namespace: { readonly slug: string; readonly name: string } | null;
   readonly person: Person | null;
   readonly agent: AgentIdentity | null;
   /** Permission hints for rendering. The handles enforce the real rules. */
-  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean };
+  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean; readonly useTasks: boolean };
 }
 
 export interface RepoSummary {

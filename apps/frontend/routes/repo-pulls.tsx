@@ -8,15 +8,15 @@ import { formatAgo } from "@refs/design-system";
 import { Link, useNavigate } from "react-router";
 import type { Route } from "./+types/repo-pulls";
 import { PullStatusIcon } from "../components/pull-status";
-import { found, signedIn } from "../lib/session";
+import { found, signedIn, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Pull requests · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Pull requests · ${fullName(params)} · refs` }];
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const status = new URL(request.url).searchParams.get("state") === "closed" ? ("closed" as const) : ("open" as const);
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const list = await found(repo.pulls({ status }));
-  return { repo: params.repo, status, ...list, now: Math.floor(Date.now() / 1000) };
+  return { repo: fullName(params), status, ...list, now: Math.floor(Date.now() / 1000) };
 }
 
 export default function RepoPulls({ loaderData }: Route.ComponentProps) {

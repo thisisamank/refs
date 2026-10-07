@@ -10,22 +10,22 @@ import { Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/repo-settings";
 
 import { VisibilityField } from "../components/repo-form";
-import { failed, formText, found, refs } from "../lib/session";
+import { failed, formText, found, refs, fullName } from "../lib/session";
 
 async function settingsFor(context: Route.LoaderArgs["context"], name: string) {
   const repo = await found(refs(context).repo(name));
   return { name: repo.summary.name, settings: await found(repo.settings()) };
 }
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Settings · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Settings · ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const { name, settings } = await settingsFor(context, params.repo);
+  const { name, settings } = await settingsFor(context, fullName(params));
   return { name, description: settings.description, visibility: settings.visibility };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const { settings } = await settingsFor(context, params.repo);
+  const { settings } = await settingsFor(context, fullName(params));
   const form = await request.formData();
 
   if (formText(form, "intent") === "delete") {

@@ -15,10 +15,10 @@ import { PermissionRequests } from "../components/permission-requests";
 import { MergeBox } from "../components/merge-box";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
-import { failed, formText, found, signedIn } from "../lib/session";
+import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const refs = signedIn(context);
   const [timeline, agents, mentions, permissions, threads, mergeability] = await Promise.all([
@@ -33,7 +33,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");

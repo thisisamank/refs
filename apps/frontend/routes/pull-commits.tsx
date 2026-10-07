@@ -5,9 +5,10 @@ import { GitCommitIcon } from "@phosphor-icons/react";
 import { formatAgo } from "@refs/design-system";
 import { useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-commits";
+import { fullName } from "../lib/session";
 import type { loader as pullLoader } from "./pull-layout";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Commits · Pull request #${params.number} · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Commits · Pull request #${params.number} · ${fullName(params)} · refs` }];
 
 export default function TaskCommits() {
   const { pull, changes, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;

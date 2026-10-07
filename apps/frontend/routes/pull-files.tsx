@@ -11,13 +11,13 @@ import type { loader as pullLoader } from "./pull-layout";
 import { DiffView } from "../components/diff-view";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
-import { failed, formText, found, signedIn } from "../lib/session";
+import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Files changed · Pull request #${params.number} · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Files changed · Pull request #${params.number} · ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const refs = signedIn(context);
-  const repo = await found(refs.repo(params.repo));
+  const repo = await found(refs.repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const [agents, choices, threads, timeline, mentions, changes] = await Promise.all([
     repo.agents(),
@@ -36,7 +36,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const refs = signedIn(context);
-  const repo = await found(refs.repo(params.repo));
+  const repo = await found(refs.repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const link = pullLink(pull.detail.repo, pull.detail.number);
   const form = await request.formData();

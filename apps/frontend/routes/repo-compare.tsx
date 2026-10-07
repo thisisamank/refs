@@ -7,9 +7,9 @@ import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, refsErrorCode } from "@ref
 import { Form, redirect, useSubmit } from "react-router";
 import type { Route } from "./+types/repo-compare";
 import { DiffView } from "../components/diff-view";
-import { failed, formText, found, signedIn } from "../lib/session";
+import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Open a pull request · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Open a pull request · ${fullName(params)} · refs` }];
 
 function taskOf(branch: string): number | null {
   const match = /^tasks\/(\d+)$/.exec(branch);
@@ -18,7 +18,7 @@ function taskOf(branch: string): number | null {
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const search = new URL(request.url).searchParams;
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const refs = await found(repo.refs());
   const base = search.get("base") || refs.defaultRef || refs.branches[0] || "";
   const head = search.get("head") || "";
@@ -31,15 +31,15 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       return null;
     });
   }
-  return { repo: params.repo, branches: refs.branches, base, head, changes, problem, task: taskOf(head) };
+  return { repo: fullName(params), branches: refs.branches, base, head, changes, problem, task: taskOf(head) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const form = await request.formData();
   const task = formText(form, "task");
   const outcome = await repo.openPull({ title: formText(form, "title"), body: formText(form, "body"), base: formText(form, "base"), head: formText(form, "head"), task: task ? Number(task) : null });
-  return outcome.ok ? redirect(`${pullLink(params.repo, outcome.value.number)}/reasoning`) : failed(outcome.problem, {});
+  return outcome.ok ? redirect(`${pullLink(fullName(params), outcome.value.number)}/reasoning`) : failed(outcome.problem, {});
 }
 
 function BranchSelect({ name, label, value, branches }: { name: string; label: string; value: string; branches: readonly string[] }) {

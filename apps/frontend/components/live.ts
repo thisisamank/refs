@@ -11,7 +11,7 @@ export function useLive(repo: string, task?: number) {
   busy.current = state;
   useEffect(() => {
     seen.current = null;
-    const url = `/${encodeURIComponent(repo)}/live${task ? `?task=${task}` : ""}`;
+    const url = `/${repo.split("/").map(encodeURIComponent).join("/")}/live${task ? `?task=${task}` : ""}`;
     const check = async () => {
       if (document.hidden || busy.current !== "idle") return;
       const response = await fetch(url).catch(() => null);

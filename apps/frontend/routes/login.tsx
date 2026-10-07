@@ -15,7 +15,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
   const { viewer } = refs(context);
   const next = nextPath(new URL(request.url).searchParams.get("next"));
   if (viewer.person) throw redirect(next);
-  return { org: viewer.org.name, next };
+  return { org: "refs", next };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {

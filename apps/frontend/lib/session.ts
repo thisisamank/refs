@@ -61,6 +61,10 @@ export function failed<T extends object>(problem: Problem, extra: T) {
   return data({ ...extra, error: problem.message }, { status: PROBLEM_STATUS[problem.code] });
 }
 
+export function fullName(params: { readonly ns?: string; readonly repo?: string }): string {
+  return `${params.ns}/${params.repo}`;
+}
+
 export function formText(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value.trim() : "";

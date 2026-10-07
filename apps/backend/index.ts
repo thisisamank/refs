@@ -30,7 +30,7 @@ import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, sco
 import { resolveActor } from "./identity.ts";
 import { invalid, ok, problem, raise } from "./outcomes.ts";
 import { Policy, type RepoFacts } from "./policy.ts";
-import { currentNamespace, descriptionError, findRepoRecord, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
+import { anyNamespace, descriptionError, findRepoRecord, findRepoRecordById, homeNamespace, namespaceBySlug, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "./repos.ts";
 import { agentGrants, openAgentConsent, revokeAgentGrant } from "./oauth.ts";
 import { AGENT_ONLINE_SECONDS, decidePermission, pendingPermissions, serveApi } from "./sessions.ts";
 import * as pulls from "./pulls.ts";
@@ -66,11 +66,13 @@ function session(token: string): Session {
 
 export function createBackend(env: Env, ctx: ExecutionContext): Backend {
   return {
-    async refs(request) {
-      const namespace = await currentNamespace(env.DB);
-      if (namespace === null) raise("setup_required", "The organization has not been set up.");
+    async refs(request, namespace) {
+      if (!(await anyNamespace(env.DB))) raise("setup_required", "The organization has not been set up.");
       const { actor } = await resolveActor(env.DB, ctx, request);
-      return openRefs({ env, ctx, origin: new URL(request.url).origin }, await namespacePolicy(env.DB, actor, namespace.id), namespace);
+      const base = new Policy(actor, null);
+      const home = namespace ? await namespaceBySlug(env.DB, namespace) : await homeNamespace(env.DB, actor);
+      const policy = home ? await namespacePolicy(env.DB, base, home.id) : base;
+      return openRefs({ env, ctx, origin: new URL(request.url).origin }, policy, home);
     },
     gate: () => openGate(env, ctx),
     git: (request) => serveGit(env, ctx, request),
@@ -83,7 +85,7 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
   const db = env.DB;
   return {
     async status() {
-      const namespace = await currentNamespace(db);
+      const namespace = await anyNamespace(db);
       return { org: namespace === null ? null : { name: namespace.name } };
     },
 
@@ -94,7 +96,7 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const accountProblem = accountError(input.name, input.password);
       if (accountProblem) return invalid(accountProblem);
 
-      if (await currentNamespace(db)) return problem("conflict", "This organization is already set up. Sign in instead.");
+      if (await anyNamespace(db)) return problem("conflict", "This organization is already set up. Sign in instead.");
       const id = crypto.randomUUID();
       const namespaceId = crypto.randomUUID();
       const at = now();
@@ -125,7 +127,8 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
     },
 
     async invitation(token) {
-      const [namespace, invite] = await Promise.all([currentNamespace(db), pendingInvite(db, token)]);
+      const invite = await pendingInvite(db, token);
+      const namespace = invite && (await db.prepare("SELECT name FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<{ name: string }>());
       if (!namespace || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
       return openInvitation(db, ctx, token, namespace.name, invite);
     },
@@ -174,9 +177,8 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   const { actor, badCredentials } = await resolveActor(env.DB, ctx, request);
   if (badCredentials) return unauthorized();
 
-  const namespace = await currentNamespace(env.DB);
-  const record = namespace && (await findRepoRecord(env.DB, namespace.id, route.repo));
-  const policy = record ? await namespacePolicy(env.DB, actor, record.namespace_id) : new Policy(actor, null);
+  const record = await findRepoRecord(env.DB, route.repo);
+  const policy = record ? await namespacePolicy(env.DB, new Policy(actor, null), record.namespace_id) : new Policy(actor, null);
   const facts = record ? repoFacts(record) : null;
   const allowed = facts !== null && policy.canSeeRepo(facts) && (scopeFor(route.service) === "read" || policy.canWriteRepo(facts));
   if (!allowed) return policy.signedIn ? new Response("Repository not found\n", { status: 404 }) : unauthorized();
@@ -237,49 +239,53 @@ async function detectMerges(env: Env, actor: Actor, record: RepoRecord, updates:
   if (merged.length) await env.DB.batch(merged);
 }
 
-function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
+function openRefs(deps: Deps, policy: Policy, home: Namespace | null): Refs {
   const { env } = deps;
   const db = env.DB;
   const actor = policy.actor;
 
   const signedIn = (): Person => policy.person ?? raise("sign_in_required", "Sign in to continue.");
-  const member = (): Person => {
+  const member = (): { person: Person; namespace: Namespace } => {
     const person = signedIn();
-    if (!policy.member) raise("not_found", "Only members of this namespace can do that.");
-    return person;
+    if (!home || !policy.member) raise("not_found", "Only members of this namespace can do that.");
+    return { person, namespace: home };
   };
 
+  const policyFor = (record: RepoRecord): Promise<Policy> => (record.namespace_id === home?.id ? Promise.resolve(policy) : namespacePolicy(db, policy, record.namespace_id));
+
   async function visibleRepo(name: string): Promise<RepoRecord> {
-    const record = await findRepoRecord(db, namespace.id, name);
-    if (!record || !policy.canSeeRepo(repoFacts(record))) raise("not_found", `No repository named "${name}".`);
+    const record = await findRepoRecord(db, name);
+    if (!record || !(await policyFor(record)).canSeeRepo(repoFacts(record))) raise("not_found", `No repository named "${name}".`);
     return record;
   }
 
   async function provision(input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.created" | "repo.forked" | "repo.imported", data: Record<string, string>): Promise<Outcome<RepoSummary>> {
-    if (!policy.canCreateRepos()) raise("sign_in_required", "Sign in to create repositories.");
+    if (!home || !policy.canCreateRepos()) raise("sign_in_required", "Sign in to create repositories.");
     const nameProblem = repoNameError(input.name) ?? descriptionError(input.description);
     if (nameProblem) return invalid(nameProblem, repoNameError(input.name) ? "name" : "description");
 
-    const created = await provisionRepo(db, actor, namespace.id, input, create);
+    const created = await provisionRepo(db, actor, home.id, input, create);
     if ("error" in created) return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
     await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
-    return ok(repoSummary((await findRepoRecord(db, namespace.id, input.name))!, policy, deps.origin));
+    return ok(repoSummary((await findRepoRecordById(db, created.id))!, policy, deps.origin));
   }
 
   const refs: Refs = {
     viewer: {
-      org: { name: namespace.name },
+      namespace: home && { slug: home.slug, name: home.name },
       person: policy.person,
       agent: actor.kind === "agent" ? actor.agent : null,
-      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels() },
+      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks() },
     },
 
     async repos() {
-      return (await listRepoRecords(db, namespace.id)).filter((record) => policy.canSeeRepo(repoFacts(record))).map((record) => repoSummary(record, policy, deps.origin));
+      if (!home) return [];
+      return (await listRepoRecords(db, home.id)).filter((record) => policy.canSeeRepo(repoFacts(record))).map((record) => repoSummary(record, policy, deps.origin));
     },
 
     async repo(name) {
-      return openRepo(deps, policy, await visibleRepo(name), provision);
+      const record = await visibleRepo(name);
+      return openRepo(deps, await policyFor(record), record, provision);
     },
 
     async createRepo(input: NewRepo) {
@@ -295,7 +301,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     },
 
     async tasks(query: TaskQuery) {
-      const person = member();
+      const { person, namespace } = member();
       const repo = query.repo ? await visibleRepo(query.repo) : null;
       return tasks.listTasks(db, {
         namespaceId: namespace.id,
@@ -311,20 +317,22 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     async task(repoName, number) {
       signedIn();
       const repo = await visibleRepo(repoName);
+      const repoPolicy = await policyFor(repo);
       const record = await tasks.findTaskRecord(db, repo.id, number);
-      if (!record || !policy.canOpenTask(record.repo_name, record.number)) raise("not_found", `No task #${number} in ${repoName}.`);
-      return openTask(deps, policy, record, visibleRepo);
+      if (!record || !repoPolicy.canOpenTask(record.repo_name, record.number)) raise("not_found", `No task #${number} in ${repoName}.`);
+      return openTask(deps, repoPolicy, record, visibleRepo);
     },
 
     async createTask(input: NewTask) {
-      const author = member();
+      const author = signedIn();
       const title = input.title.trim();
       const body = input.body.trim();
       const textProblem = tasks.titleError(title) ?? tasks.bodyError(body);
       if (textProblem) return invalid(textProblem, tasks.titleError(title) ? "title" : "body");
 
-      const repo = await findRepoRecord(db, namespace.id, input.repo);
-      if (!repo || !policy.canSeeRepo(repoFacts(repo))) return invalid("Choose a repository.", "repo");
+      const repo = await findRepoRecord(db, input.repo);
+      const repoPolicy = repo && (await policyFor(repo));
+      if (!repo || !repoPolicy?.member || !repoPolicy.canSeeRepo(repoFacts(repo))) return invalid("Choose a repository.", "repo");
       if (input.assignee && !(await tasks.memberName(db, repo.id, input.assignee))) return invalid("Choose a member to assign.", "assignee");
 
       const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
@@ -334,7 +342,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
     },
 
     async taskChoices() {
-      member();
+      const { namespace } = member();
       const [repos, people, labels] = await Promise.all([
         refs.repos(),
         db.prepare("SELECT u.id, u.name FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.namespace_id = ? ORDER BY u.name COLLATE NOCASE").bind(namespace.id).all<{ id: string; name: string }>(),
@@ -345,8 +353,7 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
 
     async labels() {
       signedIn();
-      member();
-      return openLabels(db, policy, namespace.id);
+      return openLabels(db, policy, member().namespace.id);
     },
 
     async me() {
@@ -355,11 +362,11 @@ function openRefs(deps: Deps, policy: Policy, namespace: Namespace): Refs {
 
     async members() {
       if (!policy.canManageMembers()) raise("not_found", "Members are managed by admins.");
-      return openMembers(deps, policy, namespace);
+      return openMembers(deps, policy, member().namespace);
     },
 
     attenuate(grant: Grant) {
-      return openRefs(deps, policy.narrowed(grant), namespace);
+      return openRefs(deps, policy.narrowed(grant), home);
     },
   };
   return refs;
@@ -380,7 +387,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
   async function at<T>(segments: readonly string[], load: (handle: ArtifactsRepo, ref: string, path: string[]) => Promise<T | null>) {
     const opened = await handle().catch(() => raise("not_found", "The repository is not ready yet."));
     const found = await locate(gitRefs(), [...segments], (ref, path) => load(opened, ref, path));
-    return found ?? raise("not_found", `Nothing at ${segments.join("/")} in ${record.name}.`);
+    return found ?? raise("not_found", `Nothing at ${segments.join("/")} in ${record.full_name}.`);
   }
 
   return {
@@ -420,7 +427,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
         session: row.id,
         runtime: row.runtime,
         onBehalfOf: { id: row.person_id, name: row.person_name },
-        task: row.number !== null && policy.canOpenTask(record.name, row.number) ? { number: row.number, title: row.title! } : null,
+        task: row.number !== null && policy.canOpenTask(record.full_name, row.number) ? { number: row.number, title: row.title! } : null,
         since: row.created_at,
         lastSeen: row.last_seen_at,
         machine: row.machine,
@@ -434,11 +441,11 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       });
       if (!opened) return { kind: "preparing" };
 
-      const speculative = loadTree(opened, record.name, record.default_branch, []).catch(() => null);
+      const speculative = loadTree(opened, record.full_name, record.default_branch, []).catch(() => null);
       const refs = await gitRefs();
       const ref = defaultRef(refs);
       if (ref && ref !== record.default_branch) ctx.waitUntil(db.prepare("UPDATE repos SET default_branch = ? WHERE id = ?").bind(ref, record.id).run());
-      const tree = ref && (ref === record.default_branch ? await speculative : (await Promise.all([speculative, loadTree(opened, record.name, ref, [])]))[1]);
+      const tree = ref && (ref === record.default_branch ? await speculative : (await Promise.all([speculative, loadTree(opened, record.full_name, ref, [])]))[1]);
       if (!ref || !tree) {
         await speculative;
         return { kind: "empty" };
@@ -452,11 +459,11 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
     },
 
     async tree(segments) {
-      return (await at(segments, (opened, ref, path) => loadTree(opened, record.name, ref, path))).data;
+      return (await at(segments, (opened, ref, path) => loadTree(opened, record.full_name, ref, path))).data;
     },
 
     async file(segments) {
-      return (await at(segments, (opened, ref, path) => loadFile(opened, record.name, ref, path))).data;
+      return (await at(segments, (opened, ref, path) => loadFile(opened, record.full_name, ref, path))).data;
     },
 
     async raw(segments) {
@@ -482,19 +489,19 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       const [opened, refs] = await Promise.all([handle(), gitRefs()]);
       const baseTip = refs.branches.get(base);
       const headTip = refs.branches.get(head);
-      if (!baseTip || !headTip) raise("not_found", `No branch named "${baseTip ? head : base}" in ${record.name}.`);
+      if (!baseTip || !headTip) raise("not_found", `No branch named "${baseTip ? head : base}" in ${record.full_name}.`);
       return cachedChanges(deps, record.id, opened, baseTip, headTip);
     },
 
     async pulls(query) {
       if (!policy.canUseTasks()) raise("sign_in_required", "Sign in to see pull requests.");
       const found = await pulls.listPulls(db, record.id, query.status);
-      return { items: found.items.filter((row) => policy.canOpenPull(record.name, row.task_number)).map(pulls.toPullSummary), counts: found.counts };
+      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, row.task_number)).map(pulls.toPullSummary), counts: found.counts };
     },
 
     async pull(number) {
       const row = await pulls.findPull(db, record.id, number);
-      if (!row || !policy.canOpenPull(record.name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.name}.`);
+      if (!row || !policy.canOpenPull(record.full_name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
       return openPull(deps, policy, row, facts, handle, gitRefs);
     },
 
@@ -506,8 +513,8 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       if (problem) return invalid(problem, tasks.titleError(title) ? "title" : "body");
       if (input.base === input.head) return invalid("Choose two different branches.", "head");
       const task = input.task === null ? null : await tasks.findTaskRecord(db, record.id, input.task);
-      if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.name}.`, "task");
-      if (!policy.canOpenPull(record.name, task?.number ?? null)) return invalid("You can only open pull requests for the task you are working on.", "task");
+      if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.full_name}.`, "task");
+      if (!policy.canOpenPull(record.full_name, task?.number ?? null)) return invalid("You can only open pull requests for the task you are working on.", "task");
       const [opened, refs] = await Promise.all([handle(), gitRefs()]);
       const baseTip = refs.branches.get(input.base);
       const headTip = refs.branches.get(input.head);
@@ -533,7 +540,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
           await source.fork(id, { description: values.description || undefined });
         },
         "repo.forked",
-        { from: record.name },
+        { from: record.full_name },
       );
     },
 
@@ -567,7 +574,7 @@ function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSet
     },
 
     async delete(confirmName) {
-      if (confirmName !== record.name) return invalid("The confirmation didn't match the repository name.", "confirm");
+      if (confirmName !== record.full_name) return invalid("The confirmation didn't match the repository name.", "confirm");
       try {
         await env.ARTIFACTS.delete(record.artifacts_name);
       } catch (error) {
@@ -578,7 +585,7 @@ function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSet
         db.prepare("DELETE FROM events WHERE stream IN (SELECT 'task:' || id FROM tasks WHERE repo_id = ?)").bind(record.id),
         db.prepare("DELETE FROM events WHERE stream IN (SELECT 'pull:' || id FROM pulls WHERE repo_id = ?)").bind(record.id),
         db.prepare("DELETE FROM repos WHERE id = ?").bind(record.id),
-        recordEvent(db, policy.actor, repoStream(record.id), "repo.deleted", { name: record.name }, now()),
+        recordEvent(db, policy.actor, repoStream(record.id), "repo.deleted", { name: record.full_name }, now()),
       ]);
       return ok();
     },
@@ -663,7 +670,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       const target = await visibleRepo(repoName).catch(() => null);
       if (!target) return invalid("Choose a repository.", "repo");
       if (target.id === record.repo_id) return ok({ repo: record.repo_name, number: record.number });
-      return ok(await tasks.transfer(db, actor, record, { id: target.id, name: target.name }));
+      return ok(await tasks.transfer(db, actor, record, { id: target.id, name: target.full_name }));
     },
 
     async setLabels(labels) {

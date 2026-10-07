@@ -17,17 +17,17 @@ import { PullStatusBadge } from "../components/pull-status";
 import { MentionTools, RUN_STATES } from "../components/mentions";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
-import { failed, formText, found, signedIn } from "../lib/session";
+import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [
   {
-    title: `Reasoning · Pull request #${params.number} · ${params.repo} · refs`,
+    title: `Reasoning · Pull request #${params.number} · ${fullName(params)} · refs`,
   },
 ];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const refs = signedIn(context);
-  const repo = await found(refs.repo(params.repo));
+  const repo = await found(refs.repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const [timeline, agents, mentions, threads, branches] = await Promise.all([pull.timeline(), repo.agents(), pull.mentions(), pull.threads(), pull.branches()]);
   const comments = timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread !== undefined);
@@ -42,7 +42,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const repo = await found(signedIn(context).repo(params.repo));
+  const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
@@ -52,7 +52,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   }
   if (intent === "branch") {
     const outcome = await pull.branch({ from: formText(form, "from"), title: formText(form, "title"), instruction: formText(form, "body"), assign: formText(form, "assign") === "1" });
-    return outcome.ok ? redirect(`${pullLink(params.repo, outcome.value.pull)}/reasoning`) : failed(outcome.problem, { intent });
+    return outcome.ok ? redirect(`${pullLink(fullName(params), outcome.value.pull)}/reasoning`) : failed(outcome.problem, { intent });
   }
   if (intent !== "steer") return data({ intent, error: "Unknown action." }, { status: 400 });
   const outcome = await pull.steer({

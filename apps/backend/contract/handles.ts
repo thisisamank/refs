@@ -45,8 +45,11 @@ import type {
  * every permission check happens behind it: a handle only exists if the actor may use it.
  */
 export interface Backend {
-  /** Resolves the request's session cookie or access token, then opens a handle bound to that actor. Anonymous requests get an anonymous handle. */
-  refs(request: Request): Promise<Refs>;
+  /**
+   * Resolves the request's session cookie or access token, then opens a handle bound to that actor. Anonymous requests get an anonymous handle.
+   * Namespace-wide work (repositories, tasks, labels, members) happens in `namespace`, or in the viewer's own namespace when it is omitted.
+   */
+  refs(request: Request, namespace?: string): Promise<Refs>;
   /** Operations that happen before there is a signed-in actor. */
   gate(): Gate;
   /** Serves a Git smart-HTTP request, or returns null when the request is not a Git URL. */

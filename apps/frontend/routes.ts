@@ -16,10 +16,11 @@ export default [
   route("tasks/labels", "routes/labels.tsx"),
   route("settings/tokens", "routes/tokens.tsx"),
   route("settings/members", "routes/members.tsx"),
-  route(":repo/raw/*", "routes/repo-raw.ts"),
-  route(":repo/last-commits/*", "routes/repo-last-commits.ts"),
-  route(":repo/live", "routes/repo-live.ts"),
-  route(":repo", "routes/repo.tsx", [
+  route(":ns", "routes/dashboard.tsx", { id: "namespace" }),
+  route(":ns/:repo/raw/*", "routes/repo-raw.ts"),
+  route(":ns/:repo/last-commits/*", "routes/repo-last-commits.ts"),
+  route(":ns/:repo/live", "routes/repo-live.ts"),
+  route(":ns/:repo", "routes/repo.tsx", [
     index("routes/repo-home.tsx"),
     route("tree/*", "routes/repo-tree.tsx"),
     route("blob/*", "routes/repo-blob.tsx"),

@@ -1,17 +1,17 @@
 import { redirect } from "react-router";
 import type { Route } from "./+types/repo-fork";
 import { RepoForm, readRepoForm } from "../components/repo-form";
-import { failed, found, signedIn } from "../lib/session";
+import { failed, found, signedIn, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `Fork ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `Fork ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const { summary } = await found(signedIn(context).repo(params.repo));
+  const { summary } = await found(signedIn(context).repo(fullName(params)));
   return { source: summary.name, values: { name: `${summary.name}-fork`, description: summary.description, visibility: summary.visibility } };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-  const source = await found(signedIn(context).repo(params.repo));
+  const source = await found(signedIn(context).repo(fullName(params)));
   const values = readRepoForm(await request.formData());
   const outcome = await source.fork(values);
   if (!outcome.ok) return failed(outcome.problem, { values });

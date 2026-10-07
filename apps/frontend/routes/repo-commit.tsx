@@ -3,12 +3,12 @@ import { GitCommitIcon } from "@phosphor-icons/react";
 import { formatDate } from "@refs/design-system";
 import type { Route } from "./+types/repo-commit";
 import { DiffView } from "../components/diff-view";
-import { found, refs } from "../lib/session";
+import { found, refs, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.commit.message.split("\n")[0]} · ${params.repo} · refs` : `Commit · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.commit.message.split("\n")[0]} · ${fullName(params)} · refs` : `Commit · ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const repo = await found(refs(context).repo(params.repo));
+  const repo = await found(refs(context).repo(fullName(params)));
   const commit = await found(repo.commit(params.hash));
   return { repo: repo.summary.name, commit };
 }

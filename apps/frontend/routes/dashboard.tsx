@@ -8,14 +8,16 @@ import type { Route } from "./+types/dashboard";
 import { AppShell, PageHeader } from "../components/shell";
 import { formatAgo } from "@refs/design-system";
 import { taskLink, type RepoSummary, type TaskSummary } from "@refs/backend/contract";
+import { data } from "react-router";
 import { signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = () => [{ title: "Repositories · refs" }];
 
 export async function loader({ context }: Route.LoaderArgs) {
   const refs = signedIn(context);
-  const [repos, assigned] = await Promise.all([refs.repos(), refs.tasks({ status: "open", assignee: "me", page: { limit: 8 } })]);
-  return { repos, tasks: assigned.page.items, now: Math.floor(Date.now() / 1000) };
+  if (!refs.viewer.namespace) throw data(null, { status: 404 });
+  const [repos, assigned] = await Promise.all([refs.repos(), refs.viewer.can.useTasks ? refs.tasks({ status: "open", assignee: "me", page: { limit: 8 } }) : null]);
+  return { repos, tasks: assigned?.page.items ?? [], now: Math.floor(Date.now() / 1000) };
 }
 
 function RepositoryList({ repos, now }: { repos: RepoSummary[]; now: number }) {

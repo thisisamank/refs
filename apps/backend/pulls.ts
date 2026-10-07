@@ -31,7 +31,7 @@ export interface PullRecord {
   comments: number;
 }
 
-const SELECT_PULL = `SELECT p.*, r.name AS repo_name, a.name AS author, t.number AS task_number, t.title AS task_title,
+const SELECT_PULL = `SELECT p.*, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, a.name AS author, t.number AS task_number, t.title AS task_title,
   src.number AS branched_from_number, src.title AS branched_from_title,
   (SELECT count(*) FROM events e WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.commented') AS comments
   FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id LEFT JOIN tasks t ON t.id = p.task_id

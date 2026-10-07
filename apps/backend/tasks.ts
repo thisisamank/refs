@@ -26,7 +26,7 @@ export interface TaskRecord {
 type ListRow = TaskRecord & { comments: number; labels_json: string };
 
 const SELECT_TASK =
-  "SELECT t.*, r.name AS repo_name, a.name AS author, u.name AS assignee FROM tasks t JOIN repos r ON r.id = t.repo_id JOIN users a ON a.id = t.author_id LEFT JOIN users u ON u.id = t.assignee_id";
+  "SELECT t.*, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, a.name AS author, u.name AS assignee FROM tasks t JOIN repos r ON r.id = t.repo_id JOIN users a ON a.id = t.author_id LEFT JOIN users u ON u.id = t.assignee_id";
 
 const SELECT_LIST = SELECT_TASK.replace(
   "SELECT t.*",

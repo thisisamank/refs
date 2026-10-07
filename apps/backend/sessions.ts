@@ -5,7 +5,8 @@ import type { PermissionRequest } from "./contract/views.ts";
 import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
-import { currentNamespace, findRepoRecord, findRepoRecordById, namespacePolicy, repoFacts, type RepoRecord } from "./repos.ts";
+import { Policy } from "./policy.ts";
+import { findRepoRecord, findRepoRecordById, namespacePolicy, repoFacts, type RepoRecord } from "./repos.ts";
 import { deliverMentions } from "./mentions.ts";
 import { commentOnPull, findPull, findThread, mentionText, setThreadStatus, threadMentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
@@ -35,7 +36,7 @@ interface SessionRow extends AgentSessionRow {
   started: number | null;
 }
 
-const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, r.name AS repo_name,
+const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
   u.id AS user_id, u.email, u.name, (SELECT id FROM events WHERE kind = 'session.started' AND session_id = s.id) AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
@@ -62,7 +63,7 @@ function machineName(value: unknown): string | null {
 async function openTask(db: D1Database, repo: RepoRecord, number: unknown): Promise<TaskRecord> {
   if (!Number.isInteger(number) || (number as number) < 1) fail("task must be a task number.");
   const task = await findTaskRecord(db, repo.id, number as number);
-  if (!task || task.repo_id !== repo.id) fail(`No task #${number} in ${repo.name}.`);
+  if (!task || task.repo_id !== repo.id) fail(`No task #${number} in ${repo.full_name}.`);
   if (task.status !== "open") fail(`Task #${task.number} is closed.`);
   return task;
 }
@@ -135,14 +136,13 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
     },
 
     async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown): Promise<string> {
-      if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's name, as in <origin>/<repo>.git.");
+      if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's full name, as in <origin>/<namespace>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
-      const namespace = await currentNamespace(db);
-      const repo = namespace && (await findRepoRecord(db, namespace.id, repoName));
-      const policy = repo && (await namespacePolicy(db, { kind: "human", person: user, via: "token" }, repo.namespace_id));
+      const repo = await findRepoRecord(db, repoName);
+      const policy = repo && (await namespacePolicy(db, new Policy({ kind: "human", person: user, via: "token" }, null), repo.namespace_id));
       if (!repo || !policy || !policy.canSeeRepo(repoFacts(repo))) fail(`No repository named "${repoName}".`);
-      if (!policy.canWriteRepo(repoFacts(repo))) fail(`${user.name} cannot push to ${repo.name}.`);
+      if (!policy.canWriteRepo(repoFacts(repo))) fail(`${user.name} cannot push to ${repo.full_name}.`);
 
       const bound = await current();
       const previous = !live(bound) && typeof resume === "string" && resume ? ((await liveWhere("s.id = ?", resume)) ?? bound) : bound;
@@ -150,7 +150,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         await reattach(previous);
         if (machineName(machine)) await db.prepare("UPDATE agent_sessions SET machine = ? WHERE id = ?").bind(machineName(machine), previous.id).run();
         return [
-          `You are back online on ${repo.name} as session ${previous.id}, ${previous.task_number === null ? "idle" : `holding task #${previous.task_number}`}. Humans can mention you as @agent/${previous.id}.`,
+          `You are back online on ${repo.full_name} as session ${previous.id}, ${previous.task_number === null ? "idle" : `holding task #${previous.task_number}`}. Humans can mention you as @agent/${previous.id}.`,
           "Your git setup is unchanged, and mentions sent to you while you were away are waiting in refs_events.",
           "",
           RULES.replace("<origin>", origin),
@@ -161,12 +161,12 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       const parentRow = typeof parent === "string" && parent ? await liveWhere("s.id = ?", parent) : null;
       if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
       const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
-      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.name, user_id: user.id, email: user.email, name: user.name });
+      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.full_name, user_id: user.id, email: user.email, name: user.name });
       await db.batch([session.insert, recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now())]);
 
-      const remote = `${origin}/${repo.name}.git`;
+      const remote = `${origin}/${repo.full_name}.git`;
       return [
-        `You are online on ${repo.name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`,
+        `You are online on ${repo.full_name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`,
         "",
         "If you are already in a clone of the repository, leave its git configuration alone: refs_take gives you push access when you take a task.",
         "If you have no clone yet, clone it with this session's token:",
@@ -240,7 +240,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
       }
       const repo = (await findRepoRecordById(db, row.repo_id))!;
       const record = await findTaskRecord(db, repo.id, number);
-      if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.name}.`);
+      if (!record || record.repo_id !== repo.id) fail(`Task #${number} no longer exists in ${repo.full_name}.`);
       const actor = agentActor(row);
       const pull = pullNumber === null ? null : await findPull(db, repo.id, pullNumber);
       const thread = pull && threadId !== null ? await findThread(db, pull.id, threadId) : null;
@@ -252,22 +252,22 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
           const commit = await Promise.resolve()
             .then(() => storage.readCommit(addressedIn as string))
             .catch(() => null);
-          if (!commit) fail(`Commit ${addressedIn} is not in ${repo.name}. Push it first.`);
+          if (!commit) fail(`Commit ${addressedIn} is not in ${repo.full_name}. Push it first.`);
         }
         const comment = await commentOnPull(db, actor, pull, text, undefined, thread.id);
         if (addressedIn) await setThreadStatus(db, actor, pull, thread, "addressed", addressedIn as string);
         await deliverMentions(env, actor, record, threadMentionText(pull, origin, thread, text), comment, { pull: pull.number, thread: thread.id });
-        const link = `${origin}/${repo.name}/pulls/${pull.number}`;
+        const link = `${origin}/${repo.full_name}/pulls/${pull.number}`;
         return addressedIn ? `Replied in review thread ${thread.id} and marked it addressed by ${(addressedIn as string).slice(0, 7)}; a human confirms and resolves it: ${link}` : `Replied in review thread ${thread.id}: ${link}`;
       }
       if (pull) {
         const comment = await commentOnPull(db, actor, pull, text);
         await deliverMentions(env, actor, record, mentionText(pull, origin, text), comment, { pull: pull.number });
-        return `Posted your comment on pull request #${pull.number}: ${origin}/${repo.name}/pulls/${pull.number}`;
+        return `Posted your comment on pull request #${pull.number}: ${origin}/${repo.full_name}/pulls/${pull.number}`;
       }
       const comment = await addComment(db, actor, record, text);
       await deliverMentions(env, actor, record, text, comment);
-      return `Posted your comment on task #${record.number}: ${origin}/${repo.name}/tasks/${record.number}`;
+      return `Posted your comment on task #${record.number}: ${origin}/${repo.full_name}/tasks/${record.number}`;
     },
 
     /**
@@ -408,11 +408,11 @@ export async function serveApi(env: Env, ctx: ExecutionContext, request: Request
   const { actor } = await resolveActor(db, ctx, request);
   if (actor.kind !== "human" || actor.via !== "token") return json(401, { error: "Instruct and stop sessions with a personal access token." });
   const target = await db
-    .prepare("SELECT s.id, s.repo_id, s.ended_at, r.name AS repo_name FROM agent_sessions s JOIN repos r ON r.id = s.repo_id WHERE s.id = ?")
+    .prepare("SELECT s.id, s.repo_id, s.ended_at, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name FROM agent_sessions s JOIN repos r ON r.id = s.repo_id WHERE s.id = ?")
     .bind(action[1])
     .first<{ id: string; repo_id: string; ended_at: number | null; repo_name: string }>();
   const repo = target && (await findRepoRecordById(db, target.repo_id));
-  if (!target || !repo || !(await namespacePolicy(db, actor, repo.namespace_id)).canWriteRepo(repoFacts(repo))) return json(404, { error: "No such session." });
+  if (!target || !repo || !(await namespacePolicy(db, new Policy(actor, null), repo.namespace_id)).canWriteRepo(repoFacts(repo))) return json(404, { error: "No such session." });
   if (target.ended_at !== null) return json(409, { error: "This session has already ended." });
 
   const input = (await request.json().catch(() => ({}))) as { body?: unknown; reason?: unknown };

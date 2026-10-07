@@ -6,14 +6,14 @@ import { data } from "react-router";
 import type { Route } from "./+types/repo-blob";
 import { repoLink, splatSegments, type File } from "@refs/backend/contract";
 import { BranchPicker, PathBreadcrumbs } from "@refs/design-system";
-import { found, refs } from "../lib/session";
+import { found, refs, fullName } from "../lib/session";
 
-export const meta: Route.MetaFunction = ({ params }) => [{ title: `${params["*"]} · ${params.repo} · refs` }];
+export const meta: Route.MetaFunction = ({ params }) => [{ title: `${params["*"]} · ${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const segments = splatSegments(params["*"]);
   if (!segments) throw data(null, { status: 404 });
-  const repo = await found(refs(context).repo(params.repo));
+  const repo = await found(refs(context).repo(fullName(params)));
   const [file, refList] = await found(Promise.all([repo.file(segments), repo.refs()]));
   return { repo: repo.summary.name, refs: refList, file };
 }

@@ -24,11 +24,11 @@ function routePath(request: Request): string {
 }
 
 export const middleware: Route.MiddlewareFunction[] = [
-  async ({ request, context }, next) => {
+  async ({ request, params, context }, next) => {
     const path = routePath(request);
     const refs = await context
       .get(requestContext)
-      .backend.refs(request)
+      .backend.refs(request, params.ns)
       .catch((error) => {
         if (refsErrorCode(error) === "setup_required") return null;
         throw error;
@@ -43,9 +43,10 @@ export const middleware: Route.MiddlewareFunction[] = [
 export function loader({ context }: Route.LoaderArgs) {
   const viewer = context.get(refsContext)?.viewer;
   return {
-    org: viewer?.org.name ?? "",
+    org: viewer?.namespace?.name ?? "",
+    namespace: viewer?.namespace?.slug ?? null,
     user: viewer?.person ?? null,
-    can: viewer?.can ?? { createRepos: false, manageMembers: false, manageLabels: false },
+    can: viewer?.can ?? { createRepos: false, manageMembers: false, manageLabels: false, useTasks: false },
     nonce: import.meta.env.DEV ? undefined : context.get(requestContext).nonce,
   };
 }
