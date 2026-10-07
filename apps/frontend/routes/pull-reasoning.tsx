@@ -2,14 +2,14 @@ import { Badge } from "@cloudflare/kumo/components/badge";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Empty } from "@cloudflare/kumo/components/empty";
-import { InputArea } from "@cloudflare/kumo/components/input";
+import { Input, InputArea } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { ArrowBendDownRightIcon, CheckCircleIcon, CompassIcon, GitDiffIcon, LightbulbIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
-import { MAX_BODY_LENGTH, pullLink, type CommitSummary, type OnlineAgent, type ReviewThread } from "@refs/backend/contract";
+import { ArrowBendDownRightIcon, CheckCircleIcon, CompassIcon, GitBranchIcon, GitDiffIcon, LightbulbIcon, WarningIcon, XCircleIcon } from "@phosphor-icons/react";
+import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, type CommitSummary, type OnlineAgent, type ReviewThread } from "@refs/backend/contract";
 import { formatAgo } from "@refs/design-system";
 import { narrative, parseDecisions, type DecisionRecord } from "@refs/protocol";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { data, useFetcher, useRouteLoaderData } from "react-router";
+import { data, redirect, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-reasoning";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
@@ -48,6 +48,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     const outcome = await threadAction(pull, intent, form);
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
   }
+  if (intent === "branch") {
+    const outcome = await pull.branch({ from: formText(form, "from"), title: formText(form, "title"), instruction: formText(form, "body"), assign: formText(form, "assign") === "1" });
+    return outcome.ok ? redirect(`${pullLink(params.repo, outcome.value.pull)}/reasoning`) : failed(outcome.problem, { intent });
+  }
   if (intent !== "steer") return data({ intent, error: "Unknown action." }, { status: 400 });
   const outcome = await pull.steer({
     revision: formText(form, "revision"),
@@ -67,8 +71,8 @@ type Steering = Route.ComponentProps["loaderData"] & {
 };
 const SteeringContext = createContext<Steering | null>(null);
 
-function Steer({ record, draft, onDraft }: { record: DecisionRecord; draft: string | null; onDraft: (draft: string | null) => void }) {
-  const { agents, revision, task, onTask } = useContext(SteeringContext)!;
+function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; before: string; draft: string | null; onDraft: (draft: string | null) => void }) {
+  const { agents, revision, task, onTask, canResolve } = useContext(SteeringContext)!;
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const area = useRef<HTMLDivElement>(null);
@@ -85,8 +89,9 @@ function Steer({ record, draft, onDraft }: { record: DecisionRecord; draft: stri
 
   return (
     <fetcher.Form method="post" className="flex flex-col gap-3 rounded-lg border border-kumo-brand bg-kumo-elevated p-4">
-      <input type="hidden" name="intent" value="steer" />
       <input type="hidden" name="decision" value={record.decisionId} />
+      <input type="hidden" name="from" value={before} />
+      <input type="hidden" name="title" value={`Instead of: ${record.decision}`.slice(0, MAX_TITLE_LENGTH)} />
       <input type="hidden" name="revision" value={revision} />
       <div ref={area}>
         <InputArea
@@ -96,20 +101,68 @@ function Steer({ record, draft, onDraft }: { record: DecisionRecord; draft: stri
           onValueChange={setBody}
           maxLength={MAX_BODY_LENGTH}
           rows={3}
-          description={task === null ? "Link a task to this pull request to reach its agents." : "The agent answers here, and this closes when it pushes a decision that supersedes this one."}
+          description={
+            task === null
+              ? "Link a task to this pull request to reach its agents, or try it on a new branch."
+              : "Steer: the agent answers here, and this closes when it pushes a decision that supersedes this one. Try on a new branch: a new task redoes this step on its own branch, and this one stays as it is."
+          }
         />
       </div>
-      {task !== null && <MentionTools agents={agents} body={body} onBody={setBody} canAssign />}
+      <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
       {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={() => onDraft(null)}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" icon={<CompassIcon size={16} />} disabled={!body.trim()} loading={fetcher.state !== "idle"}>
+        {canResolve && (
+          <Button type="submit" name="intent" value="branch" variant="secondary" icon={<GitBranchIcon size={16} />} disabled={!body.trim()} loading={fetcher.state !== "idle" && fetcher.formData?.get("intent") === "branch"}>
+            Try on a new branch
+          </Button>
+        )}
+        <Button type="submit" name="intent" value="steer" variant="primary" icon={<CompassIcon size={16} />} disabled={!body.trim() || task === null} loading={fetcher.state !== "idle" && fetcher.formData?.get("intent") === "steer"}>
           Steer
         </Button>
       </div>
     </fetcher.Form>
+  );
+}
+
+function BranchFrom({ commit, step, title }: { commit: string; step: number; title: string }) {
+  const { agents, onTask } = useContext(SteeringContext)!;
+  const fetcher = useFetcher<typeof action>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [body, setBody] = useState("");
+  const open = () => {
+    setBody(onTask.map((agent) => `@agent/${agent.session} `).join(""));
+    dialog.current?.showModal();
+  };
+
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" icon={<GitBranchIcon />} onClick={open}>
+        Branch from here
+      </Button>
+      <dialog ref={dialog} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-xl border border-kumo-line bg-kumo-base p-0 text-kumo-default backdrop:bg-black/40">
+        <fetcher.Form method="post" className="flex flex-col gap-3 p-5">
+          <input type="hidden" name="intent" value="branch" />
+          <input type="hidden" name="from" value={commit} />
+          <h2 className="m-0 text-lg font-semibold">Branch from step {step}</h2>
+          <p className="m-0 text-sm text-kumo-subtle">A new task continues from this step on its own branch, with its own pull request. This pull request stays as it is.</p>
+          <Input label="Title" name="title" defaultValue={`${title}: another path from step ${step}`.slice(0, MAX_TITLE_LENGTH)} maxLength={MAX_TITLE_LENGTH} required />
+          <InputArea label="What should the agent try from here?" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={4} />
+          <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
+          {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => dialog.current?.close()}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" icon={<GitBranchIcon size={16} />} disabled={!body.trim()} loading={fetcher.state !== "idle"}>
+              Branch
+            </Button>
+          </div>
+        </fetcher.Form>
+      </dialog>
+    </>
   );
 }
 
@@ -158,7 +211,7 @@ function Pick({ label, onPick }: { label: string; onPick: () => void }) {
   );
 }
 
-function Decision({ record, supersededIn }: { record: DecisionRecord; supersededIn: number | undefined }) {
+function Decision({ record, before, supersededIn }: { record: DecisionRecord; before: string; supersededIn: number | undefined }) {
   const [draft, setDraft] = useState<string | null>(null);
   const notTaken = [...new Set([...record.alternativesConsidered, ...Object.keys(record.rejected)])];
   const superseded = supersededIn !== undefined;
@@ -232,7 +285,7 @@ function Decision({ record, supersededIn }: { record: DecisionRecord; superseded
           </div>
         )}
       </div>
-      <Steer record={record} draft={draft} onDraft={setDraft} />
+      <Steer record={record} before={before} draft={draft} onDraft={setDraft} />
       <Threads decision={record.decisionId} />
     </div>
   );
@@ -287,15 +340,18 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
                       · {commit.author} {formatAgo(commit.committedAt, now)}
                     </span>
                   </span>
-                  <LinkButton variant="ghost" size="sm" icon={<GitDiffIcon />} href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono">
-                    {commit.hash.slice(0, 7)}
-                  </LinkButton>
+                  <span className="flex items-center gap-1">
+                    {loaderData.canResolve && <BranchFrom commit={commit.hash} step={index + 1} title={pull.title} />}
+                    <LinkButton variant="ghost" size="sm" icon={<GitDiffIcon />} href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono">
+                      {commit.hash.slice(0, 7)}
+                    </LinkButton>
+                  </span>
                 </LayerCard.Secondary>
                 {(story || decisions.length > 0) && (
                   <LayerCard.Primary className="flex flex-col gap-4 px-5 py-4">
                     {story && <p className="m-0 whitespace-pre-line text-kumo-default">{story}</p>}
                     {decisions.map((record) => (
-                      <Decision key={record.decisionId} record={record} supersededIn={supersededIn.get(record.decisionId)} />
+                      <Decision key={record.decisionId} record={record} before={index === 0 ? changes.base : steps[index - 1].commit.hash} supersededIn={supersededIn.get(record.decisionId)} />
                     ))}
                   </LayerCard.Primary>
                 )}

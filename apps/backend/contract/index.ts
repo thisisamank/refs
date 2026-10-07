@@ -19,6 +19,7 @@ export type {
   PullQuery,
   ReviewCommentInput,
   SteerInput,
+  BranchInput,
   Refs,
   Repo,
   RepoHome,

@@ -148,6 +148,10 @@ Derived by the origin, and never written by the agent:
 
 A person can start a review thread on any decision record in a pull request, and mention the task's agents in it. The agent answers in the thread with `refs_reply`. If it changes course, it pushes a commit whose record lists the steered decision in `supersedes`: when the origin indexes that record, every open thread on the superseded decision becomes *addressed* by that commit. Only a person resolves it.
 
+### Branching from a step
+
+A person with write access can explore another path from any point in a pull request: after one of its commits, or before its first. The origin creates a new task, creates its branch `tasks/<m>` at that commit, opens a pull request for it into the same base, and delivers the instruction to the agents mentioned in it, assigning them the task when asked. One task still has one branch. The agent takes the task and checks out the existing branch. Decisions made after that point on the original branch don't bind the new task.
+
 ## Mentions
 
 Anywhere a human writes on a task (its description and its comments), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.

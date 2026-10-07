@@ -810,6 +810,31 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       return ok({ thread: created.thread });
     },
 
+    async branch({ from, title, instruction, assign }) {
+      const person = policy.person;
+      if (!canResolve() || !person) return invalid("Only a person with write access can branch from a pull request.");
+      const name = title.trim();
+      const text = instruction.trim();
+      const problem = tasks.titleError(name) ?? (!text ? "Say what to try from here." : tasks.bodyError(text, "Instruction"));
+      if (problem) return invalid(problem, tasks.titleError(name) ? "title" : "instruction");
+      const changes = await pull.changes();
+      const step = changes.commits.findIndex((commit) => commit.hash === from);
+      if (from !== changes.base && step === -1) return invalid(`${from.slice(0, 7)} is not a step of this pull request.`);
+      const point = step === -1 ? `the start of #${row.number}, before its first step` : `step ${step + 1} of #${row.number}, ${from.slice(0, 7)} ${changes.commits[step].title}`;
+      const body = `Branched from ${point}.\n\n${text}`;
+      const created = await tasks.createTaskRecord(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, assigneeId: null, labelIds: [] });
+      const head = `tasks/${created.number}`;
+      const pushed = await pushRef(await handle(), `refs/heads/${head}`, "0".repeat(40), from, []);
+      if (!pushed.ok) return invalid(`Couldn't create ${head}: ${pushed.reason}.`);
+      await recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref: `refs/heads/${head}`, from: null, to: from }] }, now()).run();
+      const number = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: created.id, base: row.base_ref, head });
+      const task = (await tasks.findTaskRecord(db, row.repo_id, created.number))!;
+      const fresh = (await pulls.findPull(db, row.repo_id, number))!;
+      const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this task.`;
+      await deliverMentions(deps.env, actor, task, pulls.mentionText(fresh, deps.origin, briefing), null, { assign, pull: number });
+      return ok({ pull: number, task: created.number });
+    },
+
     async threads() {
       const [records, events] = await Promise.all([pulls.listThreads(db, row.id), readStream(db, pullStream(row.id))]);
       const changes = records.length ? await pull.changes().catch(() => null) : null;

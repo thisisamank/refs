@@ -255,6 +255,15 @@ export interface SteerInput {
   readonly assign?: boolean;
 }
 
+export interface BranchInput {
+  /** The commit the new branch starts at: the pull request's merge base or one of its commits. */
+  readonly from: string;
+  readonly title: string;
+  /** What the agents should try from there. Mentioned agents receive it, and are assigned the new task with `assign`. */
+  readonly instruction: string;
+  readonly assign?: boolean;
+}
+
 export interface Pull {
   readonly detail: PullDetail;
   timeline(): Promise<TimelineItem[]>;
@@ -270,6 +279,11 @@ export interface Pull {
   /** Starts a review thread on one of the decision records in the diff at `revision`. */
   steer(input: SteerInput): Promise<Outcome<{ readonly thread: number }>>;
   threads(): Promise<ReviewThread[]>;
+  /**
+   * Explores another path from a point in this pull request's reasoning: a new task whose branch starts at
+   * `from`, and a pull request for it into the same base. Only people with write access may branch.
+   */
+  branch(input: BranchInput): Promise<Outcome<{ readonly pull: number; readonly task: number }>>;
   /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
   replyToThread(thread: number, body: string, assign?: boolean): Promise<Outcome>;
   mergeability(): Promise<Mergeability>;
