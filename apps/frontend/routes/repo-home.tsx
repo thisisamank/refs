@@ -40,11 +40,11 @@ export default function RepoHome({ loaderData }: Route.ComponentProps) {
     <>
       <RepoTitle repo={summary} signedIn={layout.signedIn} />
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_296px]">
-        {main}
-        <div className="flex flex-col gap-6">
-          <About repo={summary} branches={refs?.branches.length ?? 0} tags={refs?.tags.length ?? 0} hasReadme={loaderData.kind === "tree" && loaderData.tree.readme !== null} agents={loaderData.agents} />
+        <div className="flex min-w-0 flex-col gap-6">
           <PermissionRequests requests={loaderData.permissions} now={loaderData.now} />
+          {main}
         </div>
+        <About repo={summary} branches={refs?.branches.length ?? 0} tags={refs?.tags.length ?? 0} hasReadme={loaderData.kind === "tree" && loaderData.tree.readme !== null} agents={loaderData.agents} />
       </div>
     </>
   );

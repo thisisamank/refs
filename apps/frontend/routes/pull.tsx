@@ -11,7 +11,6 @@ import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
-import { PermissionRequests } from "../components/permission-requests";
 import { MergeBox } from "../components/merge-box";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
@@ -21,15 +20,14 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const refs = signedIn(context);
-  const [timeline, agents, mentions, permissions, threads, mergeability] = await Promise.all([
+  const [timeline, agents, mentions, threads, mergeability] = await Promise.all([
     pull.timeline(),
     repo.agents(),
     pull.mentions(),
-    pull.permissions(),
     pull.threads(),
     pull.detail.status === "open" ? pull.mergeability() : null,
   ]);
-  return { timeline, agents, mentions, permissions, threads, mergeability, canResolve: refs.viewer.agent === null && repo.summary.can.write };
+  return { timeline, agents, mentions, threads, mergeability, canResolve: refs.viewer.agent === null && repo.summary.can.write };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -43,10 +41,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   }
   if (THREAD_INTENTS.has(intent)) {
     const outcome = await threadAction(pull, intent, form);
-    return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
-  }
-  if (intent === "permission") {
-    const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
   }
   if (intent !== "comment") return data({ intent, error: "Unknown action." }, { status: 400 });
@@ -159,7 +153,7 @@ function SidebarSection({ title, children }: { title: string; children: React.Re
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline, agents, mentions, permissions, threads, mergeability, canResolve } = loaderData;
+  const { timeline, agents, mentions, threads, mergeability, canResolve } = loaderData;
   const threadById = new Map(threads.map((thread) => [thread.id, thread]));
   const threadComments = (thread: (typeof threads)[number]) => timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread === thread.id);
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
@@ -199,7 +193,6 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
             <EventRow key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
           ),
         )}
-        <PermissionRequests requests={permissions} now={now} timeline />
         {mergeability && (
           <div className="relative flex gap-3">
             <span className="relative z-1 mt-1 hidden sm:block">

@@ -482,8 +482,20 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
             <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
             {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
           </span>
+          {working.map((agent) => (
+            <span key={agent.session} className="flex items-center gap-1.5 text-sm">
+              <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
+              <span className="font-medium text-kumo-default">{agent.runtime}</span>
+              {agent.machine ? ` on ${agent.machine}` : ""} is working on this
+            </span>
+          ))}
         </div>
       </div>
+      {permissions.length > 0 && (
+        <div className="mb-8">
+          <PermissionRequests requests={permissions} now={current} />
+        </div>
+      )}
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="relative flex flex-col gap-4">
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />
@@ -528,7 +540,6 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
               <EventRow key={event.id} event={event} now={current} />
             ),
           )}
-          <PermissionRequests requests={permissions} now={current} timeline />
           <Composer status={task.status} agents={agents} />
         </div>
         <aside className="flex flex-col gap-4">

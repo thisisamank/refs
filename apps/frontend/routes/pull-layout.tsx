@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Outlet, data, useFetcher, useLocation } from "react-router";
 import { AppLink } from "../components/link";
 import type { Route } from "./+types/pull-layout";
+import { PermissionRequests } from "../components/permission-requests";
 import { PullStatusBadge } from "../components/pull-status";
 import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
@@ -18,12 +19,15 @@ export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: lo
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
-  const changes = await pull.changes().catch((error: unknown) => {
-    if (refsErrorCode(error) === "not_found") return null;
-    throw error;
-  });
+  const [changes, permissions] = await Promise.all([
+    pull.changes().catch((error: unknown) => {
+      if (refsErrorCode(error) === "not_found") return null;
+      throw error;
+    }),
+    pull.permissions(),
+  ]);
   const summary = changes && { ...changes, files: changes.files.map((file) => ({ ...file, before: null, after: null })) };
-  return { pull: pull.detail, changes: summary, now: Math.floor(Date.now() / 1000) };
+  return { pull: pull.detail, changes: summary, permissions, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -31,6 +35,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const pull = await found(repo.pull(Number(params.number)));
   const form = await request.formData();
   const intent = formText(form, "intent");
+  if (intent === "permission") {
+    const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
+    return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
+  }
   if (intent !== "title") return data({ intent, error: "Unknown action." }, { status: 400 });
   const outcome = await pull.rename(formText(form, "title"));
   return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
@@ -81,7 +89,7 @@ function TitleEditor({ title, number, meta }: { title: string; number: number; m
 type Tab = "reasoning" | "conversation" | "commits" | "files";
 
 export default function PullLayout({ loaderData }: Route.ComponentProps) {
-  const { pull, changes, now } = loaderData;
+  const { pull, changes, permissions, now } = loaderData;
   const { pathname } = useLocation();
   const base = pullLink(pull.repo, pull.number);
   const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/commits") ? "commits" : pathname.endsWith("/files") ? "files" : "conversation";
@@ -135,6 +143,11 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
       <div className="mb-6">
         <TitleEditor title={pull.title} number={pull.number} meta={meta} />
       </div>
+      {permissions.length > 0 && (
+        <div className="mb-6">
+          <PermissionRequests requests={permissions} now={now} />
+        </div>
+      )}
       <div className="mb-6 overflow-x-auto border-b border-kumo-line">
         <Tabs
           variant="underline"
