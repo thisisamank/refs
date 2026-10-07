@@ -3,7 +3,7 @@ import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Sidebar, useSidebar } from "@cloudflare/kumo/components/sidebar";
-import { BuildingsIcon, CaretDownIcon, CaretUpDownIcon, CheckSquareIcon, CubeIcon, GitBranchIcon, HourglassIcon, KeyIcon, ListIcon, PlusIcon, TagIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretDownIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, PlusIcon, TagIcon, UserIcon, UsersIcon } from "@phosphor-icons/react";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { useEffect } from "react";
 import { Link } from "../provider";
@@ -146,8 +146,8 @@ function AppSidebar({ state }: { state: ShellState }) {
         </Sidebar.Group>
         <Sidebar.Group>
           <Sidebar.Menu>
-            <Sidebar.MenuButton icon={CubeIcon} href={home} active={inRepositories} tooltip="Repositories">
-              Repositories
+            <Sidebar.MenuButton icon={HouseIcon} href={home} active={inRepositories} tooltip="Overview">
+              Overview
             </Sidebar.MenuButton>
             <Sidebar.MenuButton icon={CheckSquareIcon} href="/tasks" active={inTasks} tooltip="Tasks">
               Tasks

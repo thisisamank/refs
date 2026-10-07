@@ -4,8 +4,12 @@ import { ShieldWarningIcon } from "@phosphor-icons/react";
 import { useFetcher } from "react-router";
 import type { PermissionRequest } from "@refs/backend/contract";
 import { formatAgo } from "@refs/design-system";
+import { taskLink } from "@refs/backend/contract";
+import { Link } from "react-router";
 
-export function PermissionRequests({ requests, now }: { requests: readonly PermissionRequest[]; now: number }) {
+type Request = PermissionRequest & { readonly repo?: string };
+
+export function PermissionRequests({ requests, now }: { requests: readonly Request[]; now: number }) {
   if (!requests.length) return null;
   return (
     <section className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]" aria-label="Agents waiting for approval">
@@ -16,6 +20,15 @@ export function PermissionRequests({ requests, now }: { requests: readonly Permi
             <span className="min-w-0">
               <span className="font-semibold text-kumo-default">{request.agent}</span> wants to use <span className="font-mono text-kumo-default">{request.tool}</span>
               <span className="text-kumo-subtle"> · {formatAgo(request.at, now)}</span>
+              {request.repo && (
+                <span className="text-kumo-subtle">
+                  {" · "}
+                  <Link to={request.task === null ? `/${request.repo}` : taskLink(request.repo, request.task)} className="hover:text-kumo-link">
+                    {request.repo}
+                    {request.task === null ? "" : `#${request.task}`}
+                  </Link>
+                </span>
+              )}
             </span>
           </LayerCard.Secondary>
           <LayerCard.Primary className="flex min-w-0 flex-col gap-3">
@@ -33,7 +46,7 @@ export function PermissionRequests({ requests, now }: { requests: readonly Permi
   );
 }
 
-function Decide({ request }: { request: PermissionRequest }) {
+function Decide({ request }: { request: Request }) {
   const fetcher = useFetcher();
   const deciding = fetcher.formData?.get("behavior");
   return (
@@ -41,6 +54,7 @@ function Decide({ request }: { request: PermissionRequest }) {
       <input type="hidden" name="intent" value="permission" />
       <input type="hidden" name="session" value={request.session} />
       <input type="hidden" name="request" value={request.requestId} />
+      {request.repo && <input type="hidden" name="repo" value={request.repo} />}
       <Button type="submit" name="behavior" value="allow" variant="primary" loading={deciding === "allow"} disabled={deciding !== undefined}>
         Allow
       </Button>
