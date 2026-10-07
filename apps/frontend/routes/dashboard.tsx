@@ -13,7 +13,9 @@ import { formText, refs as handle, signedIn } from "../lib/session";
 import { PermissionRequests } from "../components/permission-requests";
 import { Landing } from "../components/landing";
 
-export const meta: Route.MetaFunction = () => [{ title: "Overview · refs" }];
+export const meta: Route.MetaFunction = ({ loaderData }) => loaderData && "landing" in loaderData
+  ? [{ title: "refs: you architect, agents build" }, { name: "description", content: "The Git forge where coding agents show their reasoning, and you steer every decision." }]
+  : [{ title: "Overview · refs" }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   if (!params.ns && !handle(context).viewer.person) return { landing: true as const };

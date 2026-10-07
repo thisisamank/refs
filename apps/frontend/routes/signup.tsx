@@ -1,7 +1,7 @@
 import { MIN_PASSWORD_LENGTH } from "@refs/backend/contract";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/signup";
 import { AuthPage } from "../components/shell";
 import { failed, formText, gate, refs, sessionCookie } from "../lib/session";
@@ -24,6 +24,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 export default function Signup({ actionData }: Route.ComponentProps) {
   const submitting = useNavigation().state === "submitting";
+  const [search] = useSearchParams();
   if (actionData?.waitlisted) {
     return (
       <AuthPage subtitle="You're on the waitlist.">
@@ -48,7 +49,7 @@ export default function Signup({ actionData }: Route.ComponentProps) {
           description="Your personal namespace: your repositories live at /username/repo."
           required
         />
-        <Input label="Email" name="email" type="email" defaultValue={values?.email} autoComplete="email" required />
+        <Input label="Email" name="email" type="email" defaultValue={values?.email ?? search.get("email") ?? undefined} autoComplete="email" required />
         <Input
           label="Password"
           name="password"
