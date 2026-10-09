@@ -47,7 +47,7 @@ const TOOLS: readonly Tool[] = [
     name: "refs_release",
     description: "Release your current task or branch. You stay online, idle, and can be given new work.",
     inputSchema: NO_ARGS,
-    run: (sessions, args) => sessions.release(args.credentials),
+    run: (sessions) => sessions.release(),
   },
   {
     name: "refs_events",

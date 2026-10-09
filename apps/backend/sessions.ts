@@ -258,16 +258,14 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       return { text, refs: { remote, token } };
     },
 
-    async release(credentials?: unknown): Promise<string | Answer> {
+    async release(): Promise<string> {
       const row = await active();
       if (row.branch === null && row.task_number === null) return "You have no branch or task.";
       await db.batch([
         db.prepare("UPDATE agent_sessions SET task_id = NULL, branch = NULL WHERE id = ?").bind(row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: null, branch: null }, now()),
       ]);
-      const remote = `${origin}/${row.repo_name}.git`;
-      const git = credentials === "helper" ? "git in this clone is back on your human's credentials." : `Give git back the human's credentials: \`git config --unset-all http.${remote}.extraHeader\`.`;
-      return { text: `Released ${working(row)}. You are still online on ${row.repo_name}, idle.\n${git}`, refs: { remote } };
+      return `Released ${working(row)}. You are still online on ${row.repo_name}, with no branch. git in this clone still pushes as this session: push a new branch to claim it, or take work with refs_take.`;
     },
 
     /**

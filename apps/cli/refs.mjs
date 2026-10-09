@@ -122,7 +122,7 @@ function holdCredential(name, helper, result, cwd) {
   if (!refs.token) return dropCredentialHelper(cwd, refs.remote);
   if (!helper) return;
   saveGitToken(refs.remote, refs.token);
-  if (name === "refs_take") useCredentialHelper(cwd, refs.remote);
+  if (name === "refs_take" || name === "refs_connect") useCredentialHelper(cwd, refs.remote);
 }
 
 function credentials() {

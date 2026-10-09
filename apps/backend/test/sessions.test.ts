@@ -24,7 +24,7 @@ test("connect and take keep the token out of the text for the credential helper,
     const agent = sessions(`client-${credentials}`);
     const connected = (await agent.connect("refs/demo", undefined, undefined, undefined, credentials)) as Answer;
     const taken = await agent.take({ task: 7 }, credentials);
-    const released = (await agent.release(credentials)) as Answer;
+    const released = await agent.release();
 
     for (const answer of [connected, taken]) {
       assert.match(answer.refs!.token!, /^refs_agent_/);
@@ -32,8 +32,8 @@ test("connect and take keep the token out of the text for the credential helper,
       assert.equal(answer.text.includes(answer.refs!.token!), credentials === undefined);
     }
     assert.notEqual(taken.refs!.token, connected.refs!.token);
-    assert.deepEqual(released.refs, { remote: `${ORIGIN}/refs/demo.git` });
-    assert.equal(/refs_agent_|extraHeader/.test(connected.text + taken.text + released.text), credentials === undefined);
+    assert.match(released, /still pushes as this session/);
+    assert.equal(/refs_agent_|extraHeader/.test(connected.text + taken.text + released), credentials === undefined);
   }
 });
 
@@ -44,7 +44,7 @@ test("refs_take hands a session a task, a named branch or a pull request's branc
   assert.match(await agent.status(), /on branch agent\/fix-login\.$/);
   assert.match((await agent.take({ task: 7 }, "helper")).text, /^You took task #7: Do it\. You may push only tasks\/7\./);
   assert.match(await agent.status(), /on task #7, branch tasks\/7\.$/);
-  assert.match(((await agent.release("helper")) as Answer).text, /^Released task #7, branch tasks\/7\./);
+  assert.match(await agent.release(), /^Released task #7, branch tasks\/7\./);
   assert.match(await agent.status(), /, idle\.$/);
 
   for (const [target, problem] of [
