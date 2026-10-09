@@ -25,6 +25,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
 import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import * as mail from "./mail.ts";
+import { captureAccountEvent } from "./analytics.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs, type RefUpdate } from "./git.ts";
@@ -127,12 +128,17 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
         return problem("conflict", "That email or handle was just taken. Try again.");
       }
       if (!adminEmails(env).has(email)) {
+        captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "waitlist" });
         mail.send(env, ctx, mail.waitlisted(env.PUBLIC_ORIGIN, email, handle));
         for (const admin of adminEmails(env)) mail.send(env, ctx, mail.newSignup(env.PUBLIC_ORIGIN, admin, { name: input.name, email, handle }));
         return ok({ session: null });
       }
       await db.batch(activateUser(db, id, at));
-      return ok({ session: session(await createSession(db, id)) });
+      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "admin" });
+      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "admin" });
+      const token = await createSession(db, id);
+      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: id });
+      return ok({ session: session(token) });
     },
 
     async signIn(input) {
@@ -142,7 +148,9 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const valid = await verifyPassword(input.password, user?.password_hash);
       if (!user || !valid) return invalid("Incorrect email or password.");
       if (user.status !== "active") return invalid("You're on the waitlist. You can sign in once your account is approved.");
-      return ok(session(await createSession(db, user.id)));
+      const token = await createSession(db, user.id);
+      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: user.id });
+      return ok(session(token));
     },
 
     async signOut(token) {
@@ -1128,6 +1136,7 @@ function openWaitlist(env: Env, ctx: ExecutionContext): Waitlist {
       } catch {
         return problem("conflict", "Someone already has this person's handle. Ask them to sign up again with another one.");
       }
+      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "waitlist" });
       const person = await db.prepare("SELECT email, handle FROM users WHERE id = ?").bind(id).first<{ email: string; handle: string }>();
       if (person) mail.send(env, ctx, mail.approved(env.PUBLIC_ORIGIN, person.email, person.handle));
       return ok();
@@ -1201,4 +1210,3 @@ function openMembers(deps: Deps, policy: Policy, namespace: Namespace): Members 
     },
   };
 }
-
