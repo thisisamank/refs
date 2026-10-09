@@ -48,23 +48,17 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   if (!record || !actor) return false;
   await recordEvent(env.DB, actor, repoStream(record.id), "repo.pushed", { updates: message.updates }, message.at, null, pushedKey(message.updates)).run();
   await detectMerges(env, ctx, actor, record, message.updates);
-  const task = pushedTask(actor, message.updates);
-  if (task) await indexPush(env, actor, task.number, record, task.updates);
+  await indexPush(env, actor, pushedTask(actor, message.updates), record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
   return true;
 }
 
-function pushedTask(actor: Recorder, updates: readonly RefUpdate[]): { number: number; updates: readonly RefUpdate[] } | null {
-  if (actor.kind === "agent") {
-    const number = actor.grant.tasks === "all" ? null : actor.grant.tasks[0]?.number;
-    return number ? { number, updates } : null;
-  }
-  if (actor.kind !== "system") return null;
-  for (const update of updates) {
-    const match = update.ref.match(/^refs\/heads\/tasks\/(\d+)$/);
-    if (match) return { number: Number(match[1]), updates: [update] };
-  }
-  return null;
+/** The task a push works on: the one its agent held, or for a push refs found itself, the task its `tasks/<n>` branch names. */
+function pushedTask(actor: Recorder, updates: readonly RefUpdate[]): number | null {
+  if (actor.kind === "agent") return actor.grant.tasks === "all" ? null : (actor.grant.tasks[0]?.number ?? null);
+  if (actor.kind !== "system" || updates.length !== 1) return null;
+  const match = updates[0].ref.match(/^refs\/heads\/tasks\/(\d+)$/);
+  return match ? Number(match[1]) : null;
 }
 
 /** Marks each ref as processed through its new tip, unless a push accepted later already moved the mark. */

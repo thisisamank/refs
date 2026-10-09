@@ -69,14 +69,14 @@ test("rejects tabs, unclosed blocks and mixed nesting", () => {
   assert.match(parseDecisions("```decision\nreason:\ndecision: x\n```\n", SHA).problems[0].message, /reason has no value/);
 });
 
-test("checks task, duplicates and supersedes across a push", () => {
+test("checks duplicates and supersedes across a push", () => {
   const record = parseDecisions(message, SHA).decisions[0];
-  assert.deepEqual(checkDecisions([record], { task: 52, known: new Set([B]) }), []);
+  assert.deepEqual(checkDecisions([record], { known: new Set([B]) }), []);
 
-  const problems = checkDecisions([record, record], { task: 53, known: new Set() });
+  const problems = checkDecisions([record, record], { known: new Set() });
   assert.deepEqual(
     problems.map((problem) => problem.field),
-    ["task", "supersedes", "task", "decision_id", "supersedes"],
+    ["supersedes", "decision_id", "supersedes"],
   );
 });
 
@@ -127,9 +127,12 @@ test("supersedes names a decision by id, or by its commit and block number", () 
   assert.deepEqual(problems.map((problem) => problem.field), ["supersedes"]);
 });
 
-test("a record that names another task is rejected", () => {
+test("a record keeps the task it names, and without a task held or named it links to none", () => {
   const other = "x\n\n```decision\ntask: 9\ndecision: a\nreason:\n  - r\n```\n";
-  assert.deepEqual(reviewCommits([{ hash: SHA, message: other }], { task: 52, known: new Set() }).problems.map((problem) => problem.message), [`${decisionIdFor(SHA, 0)} is for task 9, but this session works on task 52.`]);
+  const bare = "x\n\n```decision\ndecision: a\nreason:\n  - r\n```\n";
+  const review = reviewCommits([{ hash: SHA, message: other }], { task: 52, known: new Set() });
+  assert.deepEqual([review.problems, review.records.map(({ record }) => record.task)], [[], [9]]);
+  assert.deepEqual(reviewCommits([{ hash: SHA, message: bare }], { task: null, known: new Set() }).records.map(({ record }) => record.task), [null]);
 });
 
 test("narrative keeps the body and drops the subject and decision blocks", () => {

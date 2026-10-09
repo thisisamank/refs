@@ -1,6 +1,6 @@
 export interface DecisionRecord {
   readonly decisionId: string;
-  /** The task the record names, or null when it leaves the task to the branch it was pushed to. */
+  /** The task the record links to, or null when it names none and the pusher held no task. */
   readonly task: number | null;
   readonly decision: string;
   readonly reason: readonly string[];
@@ -23,7 +23,7 @@ export interface PushProblem {
   /** Position of the offending record in the list passed to `checkDecisions`. */
   readonly index: number;
   readonly decisionId: string;
-  readonly field: "task" | "decision_id" | "supersedes";
+  readonly field: "decision_id" | "supersedes";
   readonly message: string;
 }
 
@@ -92,14 +92,13 @@ export function narrative(message: string): string {
 }
 
 /**
- * Checks every decision in a push, in commit order, against the session's task and the decision ids
- * the origin already holds. A decision may supersede one made earlier in the same push.
+ * Checks every decision in a push, in commit order, against the decision ids the origin already holds.
+ * A decision may supersede one made earlier in the same push.
  */
-export function checkDecisions(decisions: readonly DecisionRecord[], context: { readonly task: number; readonly known: ReadonlySet<string> }): PushProblem[] {
+export function checkDecisions(decisions: readonly DecisionRecord[], context: { readonly known: ReadonlySet<string> }): PushProblem[] {
   const problems: PushProblem[] = [];
   const seen = new Set<string>();
-  decisions.forEach(({ decisionId, task, supersedes }, index) => {
-    if (task !== null && task !== context.task) problems.push({ index, decisionId, field: "task", message: `${decisionId} is for task ${task}, but this session works on task ${context.task}.` });
+  decisions.forEach(({ decisionId, supersedes }, index) => {
     if (context.known.has(decisionId) || seen.has(decisionId)) problems.push({ index, decisionId, field: "decision_id", message: `${decisionId} already exists.` });
     for (const id of supersedes) {
       if (!context.known.has(id) && !seen.has(id)) problems.push({ index, decisionId, field: "supersedes", message: `${decisionId} supersedes ${id}, which does not exist.` });
@@ -232,10 +231,10 @@ export const MISSING_RECORD = 'has no decision record. Add a decision block, or 
 
 /**
  * Reads the decision records in an agent's newly pushed commits, oldest first. Valid records are
- * returned for indexing, with the task filled in from the branch; anything else is a problem that
- * rejects the push. Every commit except a merge must carry a record or `Decision: none`.
+ * returned for indexing, with a missing task filled in from the pusher's task, if any; anything else is a
+ * problem that rejects the push. Every commit except a merge must carry a record or `Decision: none`.
  */
-export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly task: number; readonly known: ReadonlySet<string> }): CommitReview {
+export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly task: number | null; readonly known: ReadonlySet<string> }): CommitReview {
   const parsed = commits.map((commit) => ({ commit, ...parseDecisions(commit.message, commit.hash) }));
   const problems = parsed.flatMap(({ commit, decisions, problems }) => [
     ...problems.map((problem) => ({ commit: commit.hash, message: describe(problem) })),

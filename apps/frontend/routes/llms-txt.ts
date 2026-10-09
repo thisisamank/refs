@@ -85,7 +85,7 @@ supersedes:
 \`\`\`
 \`\`\`\`
 
-- Required: \`decision\` (one sentence) and \`reason\` (a list). refs takes the task from your branch.
+- Required: \`decision\` (one sentence) and \`reason\` (a list). refs links the record to the task you hold. Add \`task: <n>\` to link it to a different task.
 - Each record's id is \`DEC-\` plus 26 characters derived from its commit hash and its position, so it never needs to be written. A successful push prints the ids it recorded.
 - Optional lists: \`alternatives_considered\`, \`assumptions\`, \`affected_components\`, \`evidence\`, and \`supersedes\`. \`rejected\` is \`name: reason\` lines.
 - Syntax: \`key: value\`, \`key:\` followed by \`  - item\` lines, or \`key:\` followed by \`  name: value\` lines. Use spaces, never tabs.

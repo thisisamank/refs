@@ -37,7 +37,7 @@ function setup() {
   `);
   let failures = 0;
   const handle = {
-    log: async ({ ref }: { ref: string }) => log(ref),
+    log: async ({ ref }: { ref: string }) => log(ref === "main" ? merge : ref),
     readCommit: async (hash: string) => commits.get(hash) ?? null,
     info: async () => ({ remote: "https://artifacts.test/refs-art" }),
     createToken: async () => ({ plaintext: "t" }),
@@ -132,6 +132,16 @@ test("a human push that lands a task's pull request is captured once as landed w
       assert.deepEqual({ repo_id, task_number, merge_method, $groups }, { repo_id: "repo", task_number: 7, merge_method: "push", $groups: { workspace: "ns" } });
     }
   }
+});
+
+test("a human push to any branch indexes its decisions, linked to the task each one names", async () => {
+  const { sqlite, env } = setup();
+  const human: PushMessage = { repoId: "repo", actor: { kind: "human", person: "u1", via: "session" }, updates: [{ ref: "refs/heads/fix-queue", from: base, to: broken }], at: 100 };
+  assert.equal(await deliver(env, human), "ack");
+  assert.deepEqual({ ...sqlite.prepare("SELECT task_id, session_id FROM decisions").get() }, { task_id: 1, session_id: null });
+  sqlite.exec("DELETE FROM decisions; DELETE FROM tasks");
+  assert.equal(await deliver(env, { ...human, at: 101 }), "ack");
+  assert.deepEqual({ ...sqlite.prepare("SELECT task_id FROM decisions").get() }, { task_id: null });
 });
 
 function sweepable(seeded: boolean) {

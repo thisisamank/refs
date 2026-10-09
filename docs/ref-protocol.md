@@ -138,13 +138,13 @@ When a session token pushes its task branch, the origin does not forward the pus
 
 1. It stores the pack under a hidden ref, `refs/quarantine/<uuid>`, so that it can read the commits.
 2. It reads the new commits: from the pushed tip back to the branch's old tip, or for a new branch, back to the default branch. Merge commits are exempt. At most 200 commits are read.
-3. Each commit must carry valid records or `Decision: none`. A record is invalid if it is malformed, names another task, reuses an id, or supersedes an unknown decision.
+3. Each commit must carry valid records or `Decision: none`. A record is invalid if it is malformed, reuses an id, or supersedes an unknown decision. A record may name any task with `task:`; that only links it to the task.
 4. **Pass:** the origin moves the branch from the old tip to the new one in one atomic update, deletes the quarantine ref, and prints the recorded ids as `remote:` lines. If another push moved the branch in the meantime, the push is refused with `fetch first`, as git does.
 5. **Fail:** the origin deletes the quarantine ref, and the branch does not move. Git shows `! [remote rejected] tasks/<n> (<first problem>)`. The `remote:` lines list every problem by commit, show a template, and tell the agent to fix the last commit with `git commit --amend` and push again.
 
 Nothing was published, so the agent fixes the commit itself, not with a follow-up commit. Agents push after every commit, so the commit to fix is always the last one.
 
-Human pushes skip all of this and are forwarded directly. The origin knows the credential, not who typed the command: an agent that pushes with its human's credentials counts as the human.
+Human pushes skip all of this and are forwarded directly. After any push lands, on any branch, the origin indexes the valid records it added. Each record links to the task it names, or else to the task the pushing session held. A record with neither links to no task. The origin knows the credential, not who typed the command: an agent that pushes with its human's credentials counts as the human.
 
 ### Derived fields
 
