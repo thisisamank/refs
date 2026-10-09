@@ -15,7 +15,15 @@ function pkt(line: string): string {
   return (line.length + 4).toString(16).padStart(4, "0") + line;
 }
 
-function setup(message: string, refuseBranch: string | null = null) {
+type Commit = { hash: string; parents: string[]; message: string };
+
+function firstParents(history: ReadonlyMap<string, Commit>, ref: string): Commit[] {
+  const seen: Commit[] = [];
+  for (let commit = history.get(ref); commit; commit = history.get(commit.parents[0])) seen.push(commit);
+  return seen;
+}
+
+function setup(message: string, refuseBranch: string | null = null, history = new Map<string, Commit>([[head, { hash: head, parents: [base], message }], [base, { hash: base, parents: [], message: "Start" }]]), update = { from: base, to: head }) {
   const requests: string[] = [];
   mock.method(globalThis, "fetch", async (_url: string, init: { body: ReadableStream<Uint8Array> }) => {
     const body = Buffer.from(await new Response(init.body).arrayBuffer()).toString("latin1");
@@ -26,15 +34,12 @@ function setup(message: string, refuseBranch: string | null = null) {
   const handle = {
     info: async () => ({ remote: "https://artifacts.test/refs-art" }),
     createToken: async () => ({ plaintext: "t" }),
-    log: async () => [
-      { hash: head, parents: [base], message },
-      { hash: base, parents: [], message: "Start" },
-    ],
+    log: async ({ ref }: { ref: string }) => firstParents(history, ref),
     [Symbol.dispose]() {},
   };
   const env = { DB: d1(migrated()), ARTIFACTS: { get: async () => handle } } as unknown as Env;
   const repo = { id: "repo", artifacts_name: "refs-art", default_branch: "main" } as RepoRecord;
-  const commands: ReceiveCommands = { updates: [{ ref: branch, from: base, to: head }], capabilities: ["report-status", "side-band-64k", "agent=git/2"], length: 10 };
+  const commands: ReceiveCommands = { updates: [{ ref: branch, ...update }], capabilities: ["report-status", "side-band-64k", "agent=git/2"], length: 10 };
   const body = new Response("COMMANDS..PACKDATA").body!;
   return { requests, admit: () => admitAgentPush(env, 7, repo, commands, body) };
 }
@@ -64,6 +69,21 @@ test("a commit with a record, or Decision: none, lands and its ids are reported"
 
   const none = setup("Fix typo\n\nDecision: none\n");
   assert.equal((await none.admit()).landed, true);
+});
+
+test("a push after the task branch was merged checks only its new commits, not the default branch's history", async () => {
+  const root = "a".repeat(40);
+  const merge = "c".repeat(40);
+  const next = "d".repeat(40);
+  const history = new Map<string, Commit>([
+    [root, { hash: root, parents: [], message: "Initial commit\n" }],
+    [base, { hash: base, parents: [root], message: "Earlier task work\n\nDecision: none\n" }],
+    [merge, { hash: merge, parents: [root, base], message: "Merge pull request #1 from tasks/7\n" }],
+    [next, { hash: next, parents: [merge], message: "More task work\n\nDecision: none\n" }],
+  ]);
+  const { admit } = setup("", null, history, { from: base, to: next });
+  const { response, landed } = await admit();
+  assert.equal(landed, true, await response.text());
 });
 
 test("a branch that moved during the check refuses the push and still releases the quarantine", async () => {

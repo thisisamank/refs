@@ -8,10 +8,10 @@ import type { RepoRecord } from "./repos.ts";
 
 const MAX_COMMITS_PER_UPDATE = 200;
 
-/** Commits an update added to its branch, oldest first: back to `from`, or for a new branch, back to the default branch. */
+/** Commits an update added to its branch, oldest first: back to the history of `from`, or for a new branch, of the default branch. */
 async function addedCommits(repo: ArtifactsRepo, update: RefUpdate, defaultBranch: string): Promise<ReviewedCommit[]> {
   if (!update.to) return [];
-  const base = update.from ? new Set([update.from]) : new Set((await repo.log({ ref: defaultBranch, limit: 1000 })).map((commit) => commit.hash));
+  const base = new Set((await repo.log({ ref: update.from ?? defaultBranch, limit: 1000 })).map((commit) => commit.hash));
   const added: ReviewedCommit[] = [];
   for (const commit of await repo.log({ ref: update.to, limit: MAX_COMMITS_PER_UPDATE })) {
     if (base.has(commit.hash)) break;
