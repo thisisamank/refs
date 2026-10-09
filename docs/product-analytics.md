@@ -96,10 +96,27 @@ Task text, branch names, commit content, and runtime names do not leave the back
 Use a test account when possible. Mark its identity for exclusion from pilot metrics.
 Do not create test repositories or accounts automatically in production.
 
+## Pilot dashboard
+
+The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/2192239) dashboard in the `ref` project has six tiles:
+
+| Tile | Type | Measures |
+| --- | --- | --- |
+| Work-cycle reach (90 days) | SQL | People who reached each step, from signup to `work.landed` |
+| Activated people per week | Trend | Unique people with `work.landed` |
+| Repeated landed work | Retention | People who land work again in later weeks |
+| Signups by entry path | Trend | `account.signed_up` by `entry_path` |
+| Repository adoption by path | Trend | Repository events, including provisioning failures |
+| Agent work volume | Trend | Agent connections, tasks taken, and accepted pushes |
+
+The reach tile is SQL because agent events use `agent:<session>` identities. It counts agent steps for the human in `owner_id`.
+The reach tile counts each step independently, not in strict order. Accounts created before collection started have no signup step.
+The trend and retention tiles apply the project test-account filter. The SQL tile does not apply that filter.
+
 ## Next implementation sets
 
 1. Add safe browser navigation and anonymous attribution, after deciding consent and retention rules.
-2. Add cohort definitions, activation funnels, and repeated-work dashboards.
+2. Add solo and team cohorts from `namespace_kind` after the pilot has enough accounts.
 3. Add application errors and restricted replay after privacy review.
 
 Measure solo developers and small teams separately. Exclude internal, demo, and assisted work when testing unassisted adoption.
