@@ -10,7 +10,7 @@ function sessions(clientSession: string) {
   sqlite.exec("INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'refs', 'refs', 'org', 0); INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@refs.test', 'Aman', '', 0); INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES ('ns', 'u1', 'owner', 0)");
   sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('r1', 'ns', 'demo', 'private', 'demo', 'u1', 0)");
   sqlite.exec("INSERT INTO tasks (id, repo_id, number, title, author_id, created_at, updated_at) VALUES (1, 'r1', 7, 'Do it', 'u1', 0, 0)");
-  return agentSessions({ DB: d1(sqlite) } as Env, "u1", "mcp-1", "claude-code", ORIGIN, clientSession);
+  return agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "mcp-1", "claude-code", ORIGIN, clientSession);
 }
 
 test("connect and take keep the token out of the text for the credential helper, and in it for clients without one", async () => {

@@ -1,3 +1,4 @@
+import { captureWorkEvent } from "./analytics.ts";
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
@@ -21,7 +22,7 @@ export function mentionedSessions(text: string): string[] {
  * With `pull`, the mention was made on that pull request, and the agent's reply goes back there; with `thread`,
  * into that review thread.
  */
-export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean; pull?: number; thread?: number } = {}): Promise<void> {
+export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean; pull?: number; thread?: number } = {}): Promise<void> {
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
@@ -55,7 +56,11 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
-  const repo = await db.prepare("SELECT n.slug || '/' || r.name AS name FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(task.repo_id).first<string>("name");
+  const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(task.repo_id).first<{ name: string; namespace_id: string }>())!;
+  if (actor.kind === "human") {
+    const channel = options.thread ? "thread" : options.pull ? "pull" : "task";
+    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: task.repo_id, namespaceId: repo.namespace_id, taskNumber: task.number, channel, assigned: assign });
+  }
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {
       const mention = written[index].meta.last_row_id;
@@ -63,7 +68,7 @@ export async function deliverMentions(env: Env, actor: Actor, task: TaskRecord, 
         type: "run",
         parent: session,
         mention: String(mention),
-        repo: repo!,
+        repo: repo.name,
         task: task.number,
         title: task.title,
         body: text.slice(0, MAX_MENTION_BODY),

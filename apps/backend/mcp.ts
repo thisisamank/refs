@@ -116,7 +116,7 @@ export const mcpApi = {
     const origin = new URL(request.url).origin;
 
     if (request.method === "DELETE") {
-      if (connection) await agentSessions(env, userId, connection, runtimeOf(connection), origin).detach();
+      if (connection) await agentSessions(env, ctx, userId, connection, runtimeOf(connection), origin).detach();
       return new Response(null, { status: 204 });
     }
     if (request.method !== "POST") return new Response("Method not allowed\n", { status: 405, headers: { allow: "POST, DELETE" } });
@@ -153,7 +153,7 @@ export const mcpApi = {
         if (!connection) return result({ content: [{ type: "text", text: "This client did not send an Mcp-Session-Id. Reconnect the refs MCP server." }], isError: true });
         const args = (params.arguments ?? {}) as Json;
         const clientSession = typeof args.client_session === "string" && args.client_session ? args.client_session.slice(0, 128) : null;
-        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin, clientSession, ctx);
+        const sessions = agentSessions(env, ctx, userId, connection, runtimeOf(connection), origin, clientSession);
         try {
           const answer = await tool.run(sessions, args);
           const { text, refs } = typeof answer === "string" ? { text: answer, refs: undefined } : answer;

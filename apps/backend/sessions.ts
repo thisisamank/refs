@@ -94,7 +94,7 @@ export interface Answer {
  * client over OAuth, on one repository, and outlives the connection: it belongs to the client's
  * conversation (`clientSession`, sent by Claude Code's hooks), so a reconnect picks it back up.
  */
-export function agentSessions(env: Env, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null, ctx?: Pick<ExecutionContext, "waitUntil">) {
+export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null) {
   const db = env.DB;
 
   function live(row: SessionRow | null): row is SessionRow {
@@ -182,7 +182,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now()),
         db.prepare("UPDATE agent_sessions SET started_event = (SELECT max(id) FROM events WHERE stream = ?1 AND kind = 'session.started' AND session_id = ?2) WHERE id = ?2").bind(repoStream(repo.id), session.id),
       ]);
-      if (ctx) captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id, namespaceId: repo.namespace_id });
+      captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id, namespaceId: repo.namespace_id });
 
       const remote = `${origin}/${repo.full_name}.git`;
       const git =
@@ -206,7 +206,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(record.id, row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: record.number }, now()),
       ]);
-      if (ctx) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: record.number });
+      captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: record.number });
       const branch = taskBranch(record.number);
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;
@@ -284,17 +284,17 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         }
         const comment = await commentOnPull(db, actor, pull, text, undefined, thread.id);
         if (addressedIn) await setThreadStatus(db, actor, pull, thread, "addressed", addressedIn as string);
-        await deliverMentions(env, actor, record, threadMentionText(pull, origin, thread, text), comment, { pull: pull.number, thread: thread.id });
+        await deliverMentions(env, ctx, actor, record, threadMentionText(pull, origin, thread, text), comment, { pull: pull.number, thread: thread.id });
         const link = `${origin}/${repo.full_name}/pulls/${pull.number}`;
         return addressedIn ? `Replied in review thread ${thread.id} and marked it addressed by ${(addressedIn as string).slice(0, 7)}; a human confirms and resolves it: ${link}` : `Replied in review thread ${thread.id}: ${link}`;
       }
       if (pull) {
         const comment = await commentOnPull(db, actor, pull, text);
-        await deliverMentions(env, actor, record, mentionText(pull, origin, text), comment, { pull: pull.number });
+        await deliverMentions(env, ctx, actor, record, mentionText(pull, origin, text), comment, { pull: pull.number });
         return `Posted your comment on pull request #${pull.number}: ${origin}/${repo.full_name}/pulls/${pull.number}`;
       }
       const comment = await addComment(db, actor, record, text);
-      await deliverMentions(env, actor, record, text, comment);
+      await deliverMentions(env, ctx, actor, record, text, comment);
       return `Posted your comment on task #${record.number}: ${origin}/${repo.full_name}/tasks/${record.number}`;
     },
 

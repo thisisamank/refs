@@ -29,7 +29,7 @@ function seeded(): DatabaseSync {
 test("consecutive MCP calls within a minute write last_seen_at once", async () => {
   const sqlite = seeded();
   const writes = counting(sqlite, "agent_sessions");
-  const sessions = agentSessions({ DB: d1(sqlite) } as Env, "u1", "mcp", "claude-code", "https://x");
+  const sessions = agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "mcp", "claude-code", "https://x");
   for (let i = 0; i < 5; i++) await sessions.touch();
   assert.equal(writes(), 1);
 });
@@ -58,14 +58,14 @@ test("a mention asks the hub, not the machines projection, whether the machine i
   const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
   const task = { id: 1, repo_id: "repo", number: 7, title: "t", status: "open" } as TaskRecord;
 
-  await deliverMentions(env, actor, task, `@agent/${SESSION} look`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, task, `@agent/${SESSION} look`, null);
 
   assert.deepEqual(dispatched, []);
   const { data } = sqlite.prepare("SELECT data FROM events WHERE kind = 'agent.mentioned'").get() as { data: string };
   assert.equal(JSON.parse(data).run, false);
 
   hub.connected = async () => ["laptop"];
-  await deliverMentions(env, actor, task, `@agent/${SESSION} again`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, task, `@agent/${SESSION} again`, null);
   assert.deepEqual(dispatched, ["laptop"]);
 });
 
@@ -73,7 +73,7 @@ test("the SessionEnd hook takes the conversation's session offline without endin
   const sqlite = seeded();
   sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'public', 'refs', 'u1', 0)");
   sqlite.prepare("UPDATE agent_sessions SET client_session = 'conv' WHERE id = ?").run(SESSION);
-  const sessions = agentSessions({ DB: d1(sqlite) } as Env, "u1", "hook", "claude-code", "https://x", "conv");
+  const sessions = agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "hook", "claude-code", "https://x", "conv");
 
   assert.equal(await sessions.events("SessionEnd"), "");
 

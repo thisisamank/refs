@@ -79,6 +79,10 @@ No event in this set proves that GitHub was replaced, that review happened, or t
 | `task.taken` | `refs_take` assigns a task to the session | Agent |
 | `agent.push_accepted` | refs accepts an agent push to its task branch | Agent |
 | `work.landed` | A person merges a pull request that is linked to a task | Human |
+| `agent.directed` | A person mentions or assigns a live agent on a task, pull request, or review thread | Human |
+| `review.thread_resolved` | A person resolves a review thread on a task-linked pull request | Human |
+| `work.corrected` | A person pushes to an existing `tasks/<n>` branch | Human |
+| `work.rejected` | A person closes a task-linked pull request without a merge | Human |
 
 All work events include `repo_id` and `namespace_id`. Task events include `task_number`, which is unique within its repository.
 `work.landed` includes `merge_method`: `web` for the merge button, or `push` for a merge that a person pushed.
@@ -89,6 +93,19 @@ Queue retries do not repeat `work.landed`, because a merged pull request is no l
 `work.landed` is the activation event: a person reviewed and landed task work.
 A task-linked pull request does not prove that an agent wrote every commit. Join on `repo_id` and `task_number` with agent events to confirm agent work.
 Task text, branch names, commit content, and runtime names do not leave the backend.
+
+## Reading a work cycle
+
+A work cycle is the work on one task: `repo_id` with `task_number`. Order its events by timestamp.
+- Review rounds: `agent.directed` events after the first `agent.push_accepted`.
+- Human intervention: `work.corrected` events and resolved threads.
+- Outcome: `work.landed` or `work.rejected`. A reopened pull request sends no event, so a later `work.landed` overrides a rejection.
+
+`agent.directed` includes `channel`: `task`, `pull`, or `thread`, and `assigned`. The first direction on a task is usually the assignment, not a redirect.
+It sends no event when the mention names no live agent session. Mention and comment text never leave the backend.
+`work.corrected` counts a push, not the amount of rewritten code. A person can also push to a task branch that no agent touched, so join with agent events.
+`work.rejected` means closed without a merge. The reason can be a duplicate or superseded work, so confirm rejections with the pilot member.
+Instructions sent through the session API are not captured in this set.
 
 ## Live testing after deployment
 

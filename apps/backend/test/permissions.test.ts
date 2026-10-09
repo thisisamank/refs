@@ -39,7 +39,7 @@ test("refs_approve returns the decision recorded in permission_requests", async 
   const sqlite = seeded();
   request(sqlite, "q1");
   sqlite.exec("UPDATE permission_requests SET behavior = 'deny', decided_at = 1");
-  const agent = agentSessions({ DB: d1(sqlite) } as Env, "u1", "m1", "claude-code", "https://x");
+  const agent = agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "m1", "claude-code", "https://x");
   assert.equal(JSON.parse(await agent.approve("Bash", {}, "q1")).behavior, "deny");
   assert.equal(await agent.approve("Bash", {}, "q2", true), "Withdrawn.");
   assert.equal(sqlite.prepare("SELECT behavior FROM permission_requests WHERE request_id = 'q2'").get(), undefined);
@@ -49,7 +49,7 @@ test("a verdict given while the waiter was gone reaches the retry, and only for 
   const sqlite = seeded();
   const db = d1(sqlite);
   const evicted = { idFromName: () => "r1", get: () => ({ awaitDecision: () => Promise.reject(new Error("evicted")) }) };
-  const agent = agentSessions({ DB: db, REPO_HUB: evicted } as unknown as Env, "u1", "m1", "claude-code", "https://x");
+  const agent = agentSessions({ DB: db, REPO_HUB: evicted } as unknown as Env, { waitUntil() {} }, "u1", "m1", "claude-code", "https://x");
   await assert.rejects(agent.approve("Bash", { command: "ls" }, "q1"));
   assert.equal(await decidePermission(db, human, "r1", "s1", "q1", "allow"), true);
 
@@ -73,13 +73,13 @@ test("expiry denies approvals past their window once, drops them from the portal
   assert.deepEqual((await pendingPermissions(db, "r1", "u1")).map((p) => p.requestId), ["new"]);
   assert.equal(await decidePermission(db, human, "r1", "s1", "old", "allow"), false);
 
-  const agent = agentSessions({ DB: db } as Env, "u1", "m1", "claude-code", "https://x");
+  const agent = agentSessions({ DB: db } as Env, { waitUntil() {} }, "u1", "m1", "claude-code", "https://x");
   assert.deepEqual(JSON.parse(await agent.approve("Bash", {}, "old")), { behavior: "deny", message: "No one answered this approval on refs in time.", expired: true });
 });
 
 test("connect records the session's start event on the session", async () => {
   const sqlite = seeded();
-  const agent = agentSessions({ DB: d1(sqlite) } as Env, "u1", "m2", "claude-code", "https://x");
+  const agent = agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "m2", "claude-code", "https://x");
   await agent.connect("refs/refs");
   const row = sqlite.prepare("SELECT s.started_event, e.kind FROM agent_sessions s JOIN events e ON e.id = s.started_event WHERE s.mcp_session = 'm2'").get();
   assert.equal(row?.kind, "session.started");
@@ -91,7 +91,7 @@ test("no hot session or approval query scans a table", async () => {
   const db = d1(sqlite, seen);
   request(sqlite, "q1");
   sqlite.exec("UPDATE permission_requests SET behavior = 'allow', decided_at = 1");
-  const agent = agentSessions({ DB: db } as Env, "u1", "m1", "claude-code", "https://x");
+  const agent = agentSessions({ DB: db } as Env, { waitUntil() {} }, "u1", "m1", "claude-code", "https://x");
   await agent.status();
   await agent.events("UserPromptSubmit");
   await agent.approve("Bash", {}, "q1");

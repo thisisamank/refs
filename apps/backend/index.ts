@@ -253,7 +253,15 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   }
 
   const response = await proxyGit(new Request(request, { body: forwarded }), env.ARTIFACTS, record!.artifacts_name, route);
-  if (response.ok) ctx.waitUntil(commands.then(({ updates }) => queuePush(env, record!.id, actor, updates)));
+  if (response.ok) {
+    ctx.waitUntil(
+      commands.then(({ updates }) => {
+        const corrected = updates.find((update) => update.from !== null && update.to !== null && /^refs\/heads\/tasks\/\d+$/.test(update.ref));
+        if (corrected) captureWorkEvent(env, ctx, actor, { name: "work.corrected", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: Number(corrected.ref.slice("refs/heads/tasks/".length)) });
+        return queuePush(env, record!.id, actor, updates);
+      }),
+    );
+  }
   return response;
 }
 
@@ -440,7 +448,7 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
 
       const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
       const record = (await tasks.findTaskRecord(db, repo.id, created.number))!;
-      await deliverMentions(env, actor, record, body, null, { assign: input.assign });
+      await deliverMentions(env, deps.ctx, actor, record, body, null, { assign: input.assign });
       const extras = await tasks.taskExtras(db, record.id);
       return ok(tasks.toSummary(record, extras.labels, extras.comments));
     },
@@ -738,7 +746,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       const bodyProblem = tasks.bodyError(text, "Comment");
       if (bodyProblem) return invalid(bodyProblem, "body");
       const comment = await tasks.addComment(db, actor, record, text, then);
-      await deliverMentions(deps.env, actor, record, text, comment, { assign });
+      await deliverMentions(deps.env, deps.ctx, actor, record, text, comment, { assign });
       return ok();
     },
 
@@ -764,7 +772,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       const bodyProblem = tasks.bodyError(text);
       if (bodyProblem) return invalid(bodyProblem, "body");
       await tasks.describe(db, record, text);
-      await deliverMentions(deps.env, actor, record, text, null, { before: record.body, assign });
+      await deliverMentions(deps.env, deps.ctx, actor, record, text, null, { before: record.body, assign });
       return ok();
     },
 
@@ -797,7 +805,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
       if (bodyProblem) return invalid(bodyProblem, "body");
       const before = await db.prepare("SELECT json_extract(data, '$.body') AS body FROM events WHERE id = ? AND stream = ?").bind(Number(comment), taskStream(record.id)).first<string>("body");
       if (!(await tasks.editComment(db, record, Number(comment), person.id, text))) raise("not_found", "No such comment, or it isn't yours.");
-      await deliverMentions(deps.env, actor, record, text, Number(comment), { before: before ?? "" });
+      await deliverMentions(deps.env, deps.ctx, actor, record, text, Number(comment), { before: before ?? "" });
       return ok();
     },
 
@@ -830,6 +838,9 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
   const mentionTask = async (text: string) => (mentionedSessions(text).length ? ((await linkedTask()) ?? false) : null);
   const NEEDS_TASK = "Agents work on tasks: link this pull request to a task to mention one.";
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
+  const captureReview = (name: "work.rejected" | "review.thread_resolved") => {
+    if (actor.kind === "human" && row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, taskNumber: row.task_number });
+  };
 
   /** What merging would produce right now: the tips it was computed from and the merged tree, or why it can't. */
   async function planMerge() {
@@ -885,10 +896,12 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const change = then && then !== row.status ? { status: then, tips: then === "closed" ? await liveTips() : null } : undefined;
       if (!text) {
         if (change) await pulls.setPullStatus(db, actor, row, change.status, change.tips);
+        if (change?.status === "closed") captureReview("work.rejected");
         return ok();
       }
       const comment = await pulls.commentOnPull(db, actor, row, text, change);
-      if (task) await deliverMentions(deps.env, actor, task, pulls.mentionText(row, deps.origin, text), comment, { assign, pull: row.number });
+      if (change?.status === "closed") captureReview("work.rejected");
+      if (task) await deliverMentions(deps.env, deps.ctx, actor, task, pulls.mentionText(row, deps.origin, text), comment, { assign, pull: row.number });
       return ok();
     },
 
@@ -897,6 +910,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const problem = status === "open" || row.status === "merged" ? await reopenProblem() : null;
       if (problem) return problem;
       await pulls.setPullStatus(db, actor, row, status, status === "closed" ? await liveTips() : null);
+      if (status === "closed") captureReview("work.rejected");
       return ok();
     },
 
@@ -921,7 +935,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       if (!rows?.length) return invalid(`Those lines are not part of the diff of ${path}.`);
       const created = await pulls.startThread(db, actor, row, { path, range, revision, code: rows.map((line) => line.text).join("\n"), body: text });
       const thread = (await pulls.findThread(db, row.id, created.thread))!;
-      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
+      if (task) await deliverMentions(deps.env, deps.ctx, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
       return ok({ thread: created.thread });
     },
 
@@ -937,7 +951,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       if (!record) return invalid(`${decision} is not a decision on ${row.head_ref}.`);
       const created = await pulls.startThread(db, actor, row, { decision, revision, code: record.decision, body: text });
       const thread = (await pulls.findThread(db, row.id, created.thread))!;
-      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
+      if (task) await deliverMentions(deps.env, deps.ctx, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, pull: row.number, thread: thread.id });
       return ok({ thread: created.thread });
     },
 
@@ -962,7 +976,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const task = (await tasks.findTaskRecord(db, row.repo_id, created.number))!;
       const fresh = (await pulls.findPull(db, row.repo_id, number))!;
       const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this task.`;
-      await deliverMentions(deps.env, actor, task, pulls.mentionText(fresh, deps.origin, briefing), null, { assign, pull: number });
+      await deliverMentions(deps.env, deps.ctx, actor, task, pulls.mentionText(fresh, deps.origin, briefing), null, { assign, pull: number });
       return ok({ pull: number, task: created.number });
     },
 
@@ -1011,7 +1025,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const task = await mentionTask(text);
       if (task === false) return invalid(NEEDS_TASK, "body");
       const comment = await pulls.commentOnPull(db, actor, row, text, undefined, thread.id);
-      if (task) await deliverMentions(deps.env, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, pull: row.number, thread: thread.id });
+      if (task) await deliverMentions(deps.env, deps.ctx, actor, task, pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, pull: row.number, thread: thread.id });
       return ok();
     },
 
@@ -1046,7 +1060,10 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       if (!canResolve()) return invalid("Only a person with write access can resolve a review thread.");
       const thread = await pulls.findThread(db, row.id, id);
       if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
-      if (thread.status !== "resolved") await pulls.setThreadStatus(db, actor, row, thread, "resolved");
+      if (thread.status !== "resolved") {
+        await pulls.setThreadStatus(db, actor, row, thread, "resolved");
+        captureReview("review.thread_resolved");
+      }
       return ok();
     },
 
