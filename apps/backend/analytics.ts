@@ -1,3 +1,4 @@
+import { sha256 } from "./auth.ts";
 import type { Actor, Role } from "./contract/actor.ts";
 import type { Visibility } from "./contract/views.ts";
 
@@ -24,13 +25,15 @@ type RepositoryEvent = {
   | { readonly name: "repo.provision_failed"; readonly reason: "conflict" | "storage_unavailable" }
 );
 
+/** Work on a branch, with the task it is linked to, if any. The branch name itself never leaves the backend. */
+type Work = { readonly taskNumber: number | null; readonly branch: string | null };
+
 type WorkEvent = { readonly repoId: string; readonly namespaceId: string } & (
   | { readonly name: "agent.connected" }
-  | { readonly name: "task.taken" | "work.rejected" | "work.corrected" | "review.thread_resolved"; readonly taskNumber: number }
-  | { readonly name: "agent.push_accepted"; readonly taskNumber: number | null }
-  | { readonly name: "agent.directed"; readonly taskNumber: number | null; readonly channel: "task" | "pull" | "thread"; readonly assigned: boolean }
-  | { readonly name: "commits.recorded"; readonly taskNumber: number | null; readonly commitCount: number; readonly decisionCount: number }
-  | { readonly name: "work.landed"; readonly taskNumber: number; readonly mergeMethod: "web" | "push" }
+  | ({ readonly name: "task.taken" | "work.rejected" | "work.corrected" | "review.thread_resolved" | "agent.push_accepted" } & Work)
+  | ({ readonly name: "agent.directed"; readonly channel: "task" | "pull" | "thread"; readonly assigned: boolean } & Work)
+  | ({ readonly name: "commits.recorded"; readonly commitCount: number; readonly decisionCount: number } & Work)
+  | ({ readonly name: "work.landed"; readonly mergeMethod: "web" | "push" } & Work)
 );
 
 type EventName = AccountEvent["name"] | RepositoryEvent["name"] | WorkEvent["name"] | "$groupidentify";
@@ -64,20 +67,26 @@ export function captureRepositoryEvent(config: AnalyticsConfig, ctx: Pick<Execut
 }
 
 export function captureWorkEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, event: WorkEvent): void {
-  captureActorEvent(config, ctx, actor, event.name, event.namespaceId, {
+  const base = {
     namespace_id: event.namespaceId,
     repo_id: event.repoId,
-    ...(event.name === "agent.connected" ? {} : { task_number: event.taskNumber }),
     ...(event.name === "work.landed" ? { merge_method: event.mergeMethod } : {}),
     ...(event.name === "agent.directed" ? { channel: event.channel, assigned: event.assigned } : {}),
     ...(event.name === "commits.recorded" ? { commit_count: event.commitCount, decision_count: event.decisionCount } : {}),
-  });
+  };
+  const properties = event.name === "agent.connected" ? base : workKey(event.repoId, event.branch).then((work_key) => ({ ...base, task_number: event.taskNumber, work_key }));
+  captureActorEvent(config, ctx, actor, event.name, event.namespaceId, properties);
 }
 
-function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, name: EventName, workspaceId: string, properties: object): void {
+/** A stable key for the work on one branch of one repository, so a work cycle can be followed without its branch name. */
+export async function workKey(repoId: string, branch: string | null): Promise<string | null> {
+  return branch === null ? null : (await sha256(`${repoId}\n${branch}`)).slice(0, 16);
+}
+
+function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, name: EventName, workspaceId: string, pending: object | Promise<object>): void {
   if (actor.kind === "anonymous") return;
   const identity = actor.kind === "human" ? `human:${actor.person.id}` : `agent:${actor.sessionId}`;
-  capture(config, ctx, identity, name, {
+  const complete = (properties: object) => ({
     actor_kind: actor.kind,
     subject_kind: actor.kind,
     is_user_activity: actor.kind === "human",
@@ -86,6 +95,7 @@ function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, 
     $groups: { workspace: workspaceId },
     ...(actor.kind === "agent" ? { owner_id: `human:${actor.onBehalfOf.id}`, $process_person_profile: false } : {}),
   });
+  capture(config, ctx, identity, name, pending instanceof Promise ? pending.then(complete) : complete(pending));
 }
 
 function importProvider(url: string | undefined): "github" | "gitlab" | "bitbucket" | "other" {
@@ -98,19 +108,13 @@ function importProvider(url: string | undefined): "github" | "gitlab" | "bitbuck
   return "other";
 }
 
-function capture(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, identity: string, name: EventName, properties: object): void {
+function capture(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, identity: string, name: EventName, properties: object | Promise<object>): void {
   const host = config.POSTHOG_HOST;
-  if (config.POSTHOG_ENABLED !== "true" || !config.POSTHOG_PROJECT_TOKEN || !host || !HOSTS.has(host)) return;
-  const payload = {
-    api_key: config.POSTHOG_PROJECT_TOKEN,
-    distinct_id: identity,
-    event: name,
-    uuid: crypto.randomUUID(),
-    timestamp: new Date().toISOString(),
-    properties: { schema_version: 1, $geoip_disable: true, ...properties },
-  };
-
-  ctx.waitUntil(deliver(`${host}/i/v0/e/`, payload));
+  const token = config.POSTHOG_PROJECT_TOKEN;
+  if (config.POSTHOG_ENABLED !== "true" || !token || !host || !HOSTS.has(host)) return;
+  const envelope = { api_key: token, distinct_id: identity, event: name, uuid: crypto.randomUUID(), timestamp: new Date().toISOString() };
+  const send = (resolved: object) => deliver(`${host}/i/v0/e/`, { ...envelope, properties: { schema_version: 1, $geoip_disable: true, ...resolved } });
+  ctx.waitUntil(properties instanceof Promise ? properties.then(send) : send(properties));
 }
 
 async function deliver(url: string, payload: object): Promise<void> {

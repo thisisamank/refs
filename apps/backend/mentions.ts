@@ -76,7 +76,7 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   const written = await db.batch(statements);
   if (actor.kind === "human") {
     const channel = options.thread ? "thread" : pull ? "pull" : "task";
-    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, taskNumber: task?.number ?? null, channel, assigned: assign });
+    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, taskNumber: task?.number ?? null, branch: subject.branch ?? (task ? taskBranch(task.number) : null), channel, assigned: assign });
   }
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {

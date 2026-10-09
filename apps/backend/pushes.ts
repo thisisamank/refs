@@ -52,7 +52,8 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   const indexed = await indexPush(env, actor, task, record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
   if (indexed.commits && actor.kind !== "system") {
-    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, taskNumber: task, commitCount: indexed.commits, decisionCount: indexed.decisions });
+    const branch = message.updates.find((update) => update.ref.startsWith("refs/heads/"))?.ref.slice("refs/heads/".length) ?? null;
+    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, taskNumber: task, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });
   }
   return true;
 }
@@ -168,5 +169,5 @@ async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   const closes = await Promise.all(merged.map(({ pull }) => pulls.closeOnMerge(env.DB, actor, pull, at)));
   await env.DB.batch(merged.flatMap(({ pull, tips }, index) => [...pulls.markMerged(env.DB, actor, pull, tips, at), ...closes[index]]));
   if (actor.kind !== "human") return;
-  for (const { pull } of merged) if (pull.task_number !== null) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, taskNumber: pull.task_number, mergeMethod: "push" });
+  for (const { pull } of merged) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, taskNumber: pull.task_number, branch: pull.head_ref, mergeMethod: "push" });
 }

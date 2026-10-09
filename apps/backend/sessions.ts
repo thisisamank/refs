@@ -237,7 +237,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
         db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.task?.id ?? null, work.branch, row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: work.task?.number ?? null, branch: work.branch }, now()),
       ]);
-      if (work.task) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: work.task.number });
+      captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: work.task?.number ?? null, branch: work.branch });
       const { branch } = work;
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;

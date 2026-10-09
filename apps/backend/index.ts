@@ -250,7 +250,7 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
     if (admitted.landed && claim) await claimBranch(env.DB, actor, record!.id, claim);
     if (admitted.landed) {
       ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
-      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: task?.number ?? null });
+      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: task?.number ?? null, branch: claim ?? branch });
     }
     return admitted.response;
   }
@@ -258,14 +258,27 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   const response = await proxyGit(new Request(request, { body: forwarded }), env.ARTIFACTS, record!.artifacts_name, route);
   if (response.ok) {
     ctx.waitUntil(
-      commands.then(({ updates }) => {
-        const corrected = updates.find((update) => update.from !== null && update.to !== null && /^refs\/heads\/tasks\/\d+$/.test(update.ref));
-        if (corrected) captureWorkEvent(env, ctx, actor, { name: "work.corrected", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: Number(corrected.ref.slice("refs/heads/tasks/".length)) });
+      commands.then(async ({ updates }) => {
+        const corrected = await agentBranch(env.DB, record!.id, updates);
+        if (corrected) captureWorkEvent(env, ctx, actor, { name: "work.corrected", repoId: record!.id, namespaceId: record!.namespace_id, ...corrected });
         return queuePush(env, record!.id, actor, updates);
       }),
     );
   }
   return response;
+}
+
+/** The agent work a person's push changed: an existing `tasks/<n>` branch, or an existing branch a live agent session works on. */
+async function agentBranch(db: D1Database, repoId: string, updates: readonly RefUpdate[]): Promise<{ taskNumber: number | null; branch: string } | null> {
+  const branches = updates.flatMap((update) => (update.from !== null && update.to !== null && update.ref.startsWith("refs/heads/") ? [update.ref.slice("refs/heads/".length)] : []));
+  const task = branches.find((name) => /^tasks\/\d+$/.test(name));
+  if (task) return { taskNumber: Number(task.slice("tasks/".length)), branch: task };
+  if (!branches.length) return null;
+  const row = await db
+    .prepare("SELECT s.branch, t.number FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id WHERE s.repo_id = ? AND s.ended_at IS NULL AND s.branch IN (SELECT value FROM json_each(?)) LIMIT 1")
+    .bind(repoId, JSON.stringify(branches))
+    .first<{ branch: string; number: number | null }>();
+  return row && { taskNumber: row.number, branch: row.branch };
 }
 
 /** Makes the branch an agent just created by pushing it the session's branch, unless the session claimed another one meanwhile. */
@@ -856,7 +869,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
   }
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
   const captureReview = (name: "work.rejected" | "review.thread_resolved") => {
-    if (actor.kind === "human" && row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, taskNumber: row.task_number });
+    if (actor.kind === "human") captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, taskNumber: row.task_number, branch: row.head_ref });
   };
 
   /** What merging would produce right now: the tips it was computed from and the merged tree, or why it can't. */
@@ -1055,7 +1068,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
       await db.batch([...pulls.markMerged(db, actor, row, tips, at), ...(await pulls.closeOnMerge(db, actor, row, at)), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
-      if (row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, taskNumber: row.task_number, mergeMethod: "web" });
+      captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, taskNumber: row.task_number, branch: row.head_ref, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },
 

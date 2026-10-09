@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Actor } from "../contract/actor.ts";
+import { workKey } from "../analytics.ts";
 import { deliverMentions, onPull, onTask } from "../mentions.ts";
 import type { TaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
@@ -29,14 +30,16 @@ test("a person directing a live agent is captured once per mention, without the 
     return new Response(null, { status: 204 });
   });
   const { env, ctx, pending } = setup();
-  await deliverMentions(env, ctx, human, onPull({ repo_id: "repo", number: 2, title: "Private title", head_ref: "tasks/7" }, task), `@agent/${SESSION} private instruction`, 3, { thread: 5 });
+  await deliverMentions(env, ctx, human, onPull({ repo_id: "repo", number: 2, title: "Private title", head_ref: "private-branch" }, task), `@agent/${SESSION} private instruction`, 3, { thread: 5 });
   await deliverMentions(env, ctx, human, onTask(task), "no agent named here", 4);
   await Promise.all(pending);
   assert.equal(payloads.length, 1);
   const { event, distinct_id, properties } = payloads[0];
   assert.deepEqual({ event, distinct_id }, { event: "agent.directed", distinct_id: "human:u1" });
   assert.deepEqual({ channel: properties.channel, assigned: properties.assigned, task_number: properties.task_number, $groups: properties.$groups }, { channel: "thread", assigned: false, task_number: 7, $groups: { workspace: "ns" } });
-  assert.doesNotMatch(JSON.stringify(payloads), /private instruction|Private title|Aman|a@x/);
+  assert.equal(properties.work_key, await workKey("repo", "private-branch"));
+  assert.match(String(properties.work_key), /^[0-9a-f]{16}$/);
+  assert.doesNotMatch(JSON.stringify(payloads), /private instruction|Private title|private-branch|Aman|a@x/);
 });
 
 test("an agent mentioning another agent is not human direction", async (t) => {
