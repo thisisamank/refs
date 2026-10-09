@@ -22,7 +22,11 @@ export type Delivery =
   | {
       readonly type: "mention";
       readonly id: string;
-      readonly task: number;
+      /** The task the mention was made on, or the pull request's linked task; null for a pull request without one. */
+      readonly task: number | null;
+      /** The pull request the mention was made on, if any. */
+      readonly pull: number | null;
+      /** The title of the pull request, or else of the task. */
       readonly title: string;
       readonly body: string;
       /** True when the mention also handed the agent the task. */
@@ -63,11 +67,13 @@ export function describeDelivery(delivery: Delivery): string {
       return `Your commit ${short(delivery.commit)} has an invalid decision record, so it was not indexed: ${delivery.message} Fix it with a follow-up commit that carries a corrected record.`;
     case "instruction":
       return `Instruction from ${delivery.by.person}: ${delivery.body}`;
-    case "mention":
-      if (delivery.run) return `${delivery.by.person} mentioned you on task #${delivery.task} "${delivery.title}": "${delivery.body}" A sub-agent on your machine is handling it (mention ${delivery.id}); you'll hear when it finishes.`;
+    case "mention": {
+      const place = delivery.pull !== null ? `pull request #${delivery.pull}` : `task #${delivery.task}`;
+      if (delivery.run) return `${delivery.by.person} mentioned you on ${place} "${delivery.title}": "${delivery.body}" A sub-agent on your machine is handling it (mention ${delivery.id}); you'll hear when it finishes.`;
       return delivery.assigned
-        ? `${delivery.by.person} assigned you task #${delivery.task} "${delivery.title}" and wrote: "${delivery.body}" You now hold the task. Call refs_take with task ${delivery.task} to get push access, then do the whole task: implement it, commit with decision records, push to tasks/${delivery.task}, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
-        : `${delivery.by.person} mentioned you on task #${delivery.task} "${delivery.title}": "${delivery.body}" Answer with refs_reply (mention ${delivery.id}).`;
+        ? `${delivery.by.person} assigned you task #${delivery.task}${delivery.pull !== null ? ` from pull request #${delivery.pull}` : ""} "${delivery.title}" and wrote: "${delivery.body}" You now hold the task. Call refs_take with task ${delivery.task} to get push access, then do the whole task: implement it, commit with decision records, push to tasks/${delivery.task}, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
+        : `${delivery.by.person} mentioned you on ${place} "${delivery.title}": "${delivery.body}" Answer with refs_reply (mention ${delivery.id}).`;
+    }
     case "run":
       return `Your sub-agent ${delivery.ok ? "finished" : "stopped without finishing"}${delivery.mention ? ` mention ${delivery.mention}` : ""}: ${delivery.summary || "no summary."}`;
     case "stop":

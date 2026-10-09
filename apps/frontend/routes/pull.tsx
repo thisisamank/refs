@@ -123,9 +123,9 @@ function Composer({ status, agents, task }: { status: "open" | "closed" | "merge
             onValueChange={setBody}
             maxLength={MAX_BODY_LENGTH}
             rows={5}
-            description={task === null ? "Markdown is supported. Link a task to mention agents." : `Markdown is supported. Mentioned agents receive it through task #${task}.`}
+            description={task === null ? "Markdown is supported. Mentioned agents receive it here." : `Markdown is supported. Mentioned agents receive it here, and can be assigned task #${task}.`}
           />
-          {task !== null && <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />}
+          <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open" && task !== null} />
           {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
           <div className="flex flex-wrap justify-end gap-2">
             {status !== "merged" && (

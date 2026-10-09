@@ -103,14 +103,10 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
           onValueChange={setBody}
           maxLength={MAX_BODY_LENGTH}
           rows={3}
-          description={
-            task === null
-              ? "Link a task to this pull request to reach its agents, or try it on a new branch."
-              : "Steer: the agent answers here, and this closes when it pushes a decision that supersedes this one. Try on a new branch: a new task redoes this step on its own branch, and this one stays as it is."
-          }
+          description="Steer: the agent answers here, and this closes when it pushes a decision that supersedes this one. Try on a new branch: a new task redoes this step on its own branch, and this one stays as it is."
         />
       </div>
-      <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
+      <MentionTools agents={agents} body={body} onBody={setBody} canAssign={task !== null} />
       {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={() => onDraft(null)}>
@@ -121,7 +117,7 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
             Try on a new branch
           </Button>
         )}
-        <Button type="submit" name="intent" value="steer" variant="primary" icon={<CompassIcon size={16} />} disabled={!body.trim() || task === null} loading={fetcher.state !== "idle" && fetcher.formData?.get("intent") === "steer"}>
+        <Button type="submit" name="intent" value="steer" variant="primary" icon={<CompassIcon size={16} />} disabled={!body.trim()} loading={fetcher.state !== "idle" && fetcher.formData?.get("intent") === "steer"}>
           Steer
         </Button>
       </div>

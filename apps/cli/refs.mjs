@@ -330,7 +330,7 @@ async function wakeOpenCode(wake, log) {
     method: "POST",
     headers: { authorization: service.authorization, "content-type": "application/json" },
     body: JSON.stringify({
-      text: `[refs] ${wake.by} mentioned you on task #${wake.task} "${wake.title}" while you were away (mention ${wake.mention}). Your refs updates below have it; answer with refs_reply.`,
+      text: `[refs] ${wake.by} mentioned you on ${mentionPlace(wake)} "${wake.title}" while you were away (mention ${wake.mention}). Your refs updates below have it; answer with refs_reply.`,
       delivery: "queue",
     }),
   });
@@ -422,12 +422,16 @@ function readRuns() {
   }
 }
 
+function mentionPlace(mention) {
+  return mention.pull != null ? `pull request #${mention.pull}` : `task #${mention.task}`;
+}
+
 function subAgentPrompt(run) {
   const job = run.assigned
     ? `This mention assigned you the task. Call refs_take with task ${run.task}, check out the branch it names in this directory, and do the whole task: implement it, commit with a decision record (or the trailer "Decision: none") in every commit, and push tasks/${run.task} after each commit. Then answer with refs_reply (mention ${run.mention}) summarising what you did, and call refs_release.`
     : `Answer with refs_reply (mention ${run.mention}). The repository is checked out in the current directory if you need it.`;
   return [
-    `Your human mentioned their agent on refs while away from it, and you are answering for that agent. Mention ${run.mention} on task #${run.task} "${run.title}":`,
+    `Your human mentioned their agent on refs while away from it, and you are answering for that agent. Mention ${run.mention} on ${mentionPlace(run)} "${run.title}":`,
     "",
     run.body,
     "",
@@ -446,7 +450,7 @@ async function runSubAgent(run, log) {
   const known = runs[run.parent];
   const conversation = known?.conversation ?? randomUUID();
   const dir = known?.dir ?? path.join(WORK, run.repo, run.parent.slice(0, 8));
-  log(`mention ${run.mention} on ${run.repo}#${run.task}: starting a sub-agent`);
+  log(`mention ${run.mention} on ${run.repo} ${mentionPlace(run)}: starting a sub-agent`);
 
   const init = await mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code" }, capabilities: {} } });
   const connection = init.headers.get("mcp-session-id");

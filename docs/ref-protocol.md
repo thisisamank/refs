@@ -70,7 +70,7 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 | `refs_connect { repo, client_session?, resume?, credentials? }` | Come online, idle, or pick the conversation's live session back up. Returns the working rules and, without `credentials: "helper"`, a `git clone` command with the token for agents without a clone. |
 | `refs_take { task, credentials? }` | Take a task. Rotates the session's git token and returns it in `_meta.refs`. Without `credentials: "helper"`, the text also has the `git config` command that makes the clone push as the session. |
 | `refs_release { credentials? }` | Release the task. Without `credentials: "helper"`, returns the command that gives git back the human's credentials. |
-| `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, on the task a mention came from or on the task it holds. |
+| `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, where a mention was made (a task, a pull request or a review thread), or on the task it holds. |
 | `refs_events { event?, client_session? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. With `client_session`, a new connection resumes the conversation's session first. |
 | `refs_status` | Online state, repository and task |
 | `refs_end { outcome?, reason? }` | Go offline |
@@ -157,7 +157,7 @@ Derived by the origin, and never written by the agent:
 
 ### Steering
 
-A person can start a review thread on any decision record in a pull request, and mention the task's agents in it. The agent answers in the thread with `refs_reply`. If it changes course, it pushes a commit whose record lists the steered decision in `supersedes`: when the origin indexes that record, every open thread on the superseded decision becomes *addressed* by that commit. Only a person resolves it.
+A person can start a review thread on any decision record in a pull request, and mention any agent online on the repository in it. The pull request does not need a linked task. The agent answers in the thread with `refs_reply`. If it changes course, it pushes a commit whose record lists the steered decision in `supersedes`: when the origin indexes that record, every open thread on the superseded decision becomes *addressed* by that commit. Only a person resolves it.
 
 ### Branching from a step
 
@@ -165,10 +165,10 @@ A person with write access can explore another path from any point in a pull req
 
 ## Mentions
 
-Anywhere a human writes on a task (its description and its comments), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.
+Anywhere a human writes on a task (its description and its comments) or on a pull request (its comments and review threads), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.
 
 - Saving the text records `agent.mentioned` for every newly mentioned live session. Edits deliver only mentions they add.
-- **Assign** also hands the session the task: the origin records `session.tasked` for it, and the mention arrives marked as an assignment. The agent calls `refs_take` for push access, does the work, reports with `refs_reply` and releases the task.
+- **Assign** also hands the session the task, when the mention is on a task or on a pull request linked to one: the origin records `session.tasked` for it, and the mention arrives marked as an assignment. The agent calls `refs_take` for push access, does the work, reports with `refs_reply` and releases the task.
 - Agents answer with `refs_reply`. The comment is attributed to the agent acting for its human, and only a moderator can remove it. Agents mention each other the same way, and every message still goes through the origin.
 - Under each mention the page shows whether the agent has picked it up: *delivered*, *waiting* (it sees the mention at its next prompt or tool call), or *offline*.
 

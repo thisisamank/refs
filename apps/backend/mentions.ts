@@ -4,7 +4,19 @@ import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { escapeHtml } from "./markdown.ts";
+import type { PullRecord } from "./pulls.ts";
 import type { TaskRecord } from "./tasks.ts";
+
+/** Where a mention was made: a task, a pull request, or a pull request linked to a task. */
+export interface MentionSubject {
+  readonly repoId: string;
+  readonly title: string;
+  readonly task: TaskRecord | null;
+  readonly pull: number | null;
+}
+
+export const onTask = (task: TaskRecord): MentionSubject => ({ repoId: task.repo_id, title: task.title, task, pull: null });
+export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number">, task: TaskRecord | null): MentionSubject => ({ repoId: pull.repo_id, title: pull.title, task, pull: pull.number });
 
 const MENTION = /@agent\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const MAX_MENTION_BODY = 4000;
@@ -15,14 +27,14 @@ export function mentionedSessions(text: string): string[] {
 }
 
 /**
- * Delivers `text` to every live session it newly mentions on the task's repository, skipping sessions
- * `before` already mentioned. With `assign`, each of them also takes the task. When a human mentions
+ * Delivers `text` to every live session it newly mentions on the subject's repository, skipping sessions
+ * `before` already mentioned. With `assign` and an open task, each of them also takes the task. When a human mentions
  * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
  * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
- * With `pull`, the mention was made on that pull request, and the agent's reply goes back there; with `thread`,
- * into that review thread.
+ * On a pull request, the agent's reply goes back there; with `thread`, into that review thread.
  */
-export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, task: TaskRecord, text: string, comment: number | null, options: { before?: string; assign?: boolean; pull?: number; thread?: number } = {}): Promise<void> {
+export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: { before?: string; assign?: boolean; thread?: number } = {}): Promise<void> {
+  const { task, pull } = subject;
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
@@ -34,11 +46,11 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
        FROM agent_sessions s
        WHERE s.id IN (SELECT value FROM json_each(?)) AND s.repo_id = ? AND s.ended_at IS NULL AND s.expires_at > ?`,
     )
-    .bind(JSON.stringify(fresh), task.repo_id, now())
+    .bind(JSON.stringify(fresh), subject.repoId, now())
     .all<{ id: string; user_id: string; machine: string | null; runtime: string; client_session: string | null; top: number }>();
   const at = now();
-  const stream = repoStream(task.repo_id);
-  const assign = Boolean(options.assign) && task.status === "open";
+  const stream = repoStream(subject.repoId);
+  const assign = Boolean(options.assign) && task?.status === "open";
   const owner = actor.kind === "human" ? actor.person.id : null;
   const ours = (session: (typeof results)[number]) => session.user_id === owner && Boolean(session.top) && session.machine !== null;
   const online = owner && results.some(ours) ? new Set(await env.USER_HUB.get(env.USER_HUB.idFromName(owner)).connected()) : new Set<string>();
@@ -48,18 +60,18 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   for (const session of results) {
     const reachable = ours(session) && online.has(session.machine!);
     const run = reachable && session.runtime === "claude-code";
-    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task.number }, at));
+    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task!.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task!.number }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
     const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
-    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task.number, title: task.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), ...(options.pull ? { pull: options.pull } : {}), ...(options.thread ? { thread: options.thread } : {}) }, at));
+    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task?.number ?? null, title: subject.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), ...(pull ? { pull } : {}), ...(options.thread ? { thread: options.thread } : {}) }, at));
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
-  const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(task.repo_id).first<{ name: string; namespace_id: string }>())!;
+  const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(subject.repoId).first<{ name: string; namespace_id: string }>())!;
   if (actor.kind === "human") {
-    const channel = options.thread ? "thread" : options.pull ? "pull" : "task";
-    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: task.repo_id, namespaceId: repo.namespace_id, taskNumber: task.number, channel, assigned: assign });
+    const channel = options.thread ? "thread" : pull ? "pull" : "task";
+    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, taskNumber: task?.number ?? null, channel, assigned: assign });
   }
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {
@@ -69,8 +81,9 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
         parent: session,
         mention: String(mention),
         repo: repo.name,
-        task: task.number,
-        title: task.title,
+        task: task?.number ?? null,
+        pull,
+        title: subject.title,
         body: text.slice(0, MAX_MENTION_BODY),
         assigned: assign,
       });
@@ -82,8 +95,9 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
         type: "wake",
         session: clientSession,
         mention: String(mention),
-        task: task.number,
-        title: task.title,
+        task: task?.number ?? null,
+        pull,
+        title: subject.title,
         by: actor.kind === "human" ? actor.person.name : "someone",
       });
       if (!dispatched) await db.prepare("UPDATE events SET data = json_remove(data, '$.wake') WHERE id = ?").bind(mention).run();
@@ -115,10 +129,10 @@ export async function decorateMentions(db: D1Database, html: string): Promise<st
 }
 
 /**
- * Where each mention on the task stands: picked up by the agent, or, when a sub-agent answers it, how
- * that run is going. `comment` is null for the description.
+ * Where each mention on a task or a pull request stands: picked up by the agent, or, when a sub-agent answers it,
+ * how that run is going. `comment` is null for the description.
  */
-export async function mentionStates(db: D1Database, task: TaskRecord): Promise<MentionState[]> {
+export async function mentionStates(db: D1Database, repoId: string, on: { readonly task: number } | { readonly pull: number }): Promise<MentionState[]> {
   const { results } = await db
     .prepare(
       `SELECT e.id, json_extract(e.data, '$.comment') AS comment, s.id AS session, s.runtime, u.name AS person, s.delivered_through, (s.ended_at IS NULL AND s.expires_at > ?) AS live,
@@ -128,9 +142,9 @@ export async function mentionStates(db: D1Database, task: TaskRecord): Promise<M
          EXISTS (SELECT 1 FROM permission_requests p JOIN agent_sessions c ON c.id = p.session_id
                  WHERE p.repo_id = s.repo_id AND p.decided_at IS NULL AND p.created_at >= e.created_at AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
-       WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.task') = ? ORDER BY e.id`,
+       WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, ?) = ? ORDER BY e.id`,
     )
-    .bind(now(), repoStream(task.repo_id), task.number)
+    .bind(now(), repoStream(repoId), "task" in on ? "$.task" : "$.pull", "task" in on ? on.task : on.pull)
     .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number; run: number; finished: number | null; summary: string | null; asking: number }>();
   return results.map((row) => ({
     comment: row.comment === null ? null : String(row.comment),

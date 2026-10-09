@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Actor } from "../contract/actor.ts";
-import { deliverMentions } from "../mentions.ts";
+import { deliverMentions, onPull, onTask } from "../mentions.ts";
 import type { TaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -29,8 +29,8 @@ test("a person directing a live agent is captured once per mention, without the 
     return new Response(null, { status: 204 });
   });
   const { env, ctx, pending } = setup();
-  await deliverMentions(env, ctx, human, task, `@agent/${SESSION} private instruction`, 3, { pull: 2, thread: 5 });
-  await deliverMentions(env, ctx, human, task, "no agent named here", 4);
+  await deliverMentions(env, ctx, human, onPull({ repo_id: "repo", number: 2, title: "Private title" }, task), `@agent/${SESSION} private instruction`, 3, { thread: 5 });
+  await deliverMentions(env, ctx, human, onTask(task), "no agent named here", 4);
   await Promise.all(pending);
   assert.equal(payloads.length, 1);
   const { event, distinct_id, properties } = payloads[0];
@@ -43,7 +43,7 @@ test("an agent mentioning another agent is not human direction", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
   const { env, ctx, pending } = setup();
   const agent: Actor = { kind: "agent", agent: { id: "other", name: "codex", runtime: "codex" }, onBehalfOf: human.person, sessionId: "other", grant: { repos: "all", tasks: "all", org: "none" } };
-  await deliverMentions(env, ctx, agent, task, `@agent/${SESSION} look`, null);
+  await deliverMentions(env, ctx, agent, onTask(task), `@agent/${SESSION} look`, null);
   await Promise.all(pending);
   assert.equal(fetch.mock.callCount(), 0);
 });

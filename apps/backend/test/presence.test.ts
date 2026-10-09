@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { sha256 } from "../auth.ts";
 import type { Actor } from "../contract/actor.ts";
 import { resolveActor } from "../identity.ts";
-import { deliverMentions } from "../mentions.ts";
+import { deliverMentions, onPull, onTask } from "../mentions.ts";
 import { agentSessions } from "../sessions.ts";
 import type { TaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
@@ -58,15 +58,28 @@ test("a mention asks the hub, not the machines projection, whether the machine i
   const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
   const task = { id: 1, repo_id: "repo", number: 7, title: "t", status: "open" } as TaskRecord;
 
-  await deliverMentions(env, { waitUntil() {} }, actor, task, `@agent/${SESSION} look`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} look`, null);
 
   assert.deepEqual(dispatched, []);
   const { data } = sqlite.prepare("SELECT data FROM events WHERE kind = 'agent.mentioned'").get() as { data: string };
   assert.equal(JSON.parse(data).run, false);
 
   hub.connected = async () => ["laptop"];
-  await deliverMentions(env, { waitUntil() {} }, actor, task, `@agent/${SESSION} again`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} again`, null);
   assert.deepEqual(dispatched, ["laptop"]);
+});
+
+test("a mention on a pull request without a task reaches the agent, and can't assign it a task", async () => {
+  const sqlite = seeded();
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'public', 'refs', 'u1', 0)");
+  const env = { DB: d1(sqlite), USER_HUB: { idFromName: (name: string) => name, get: () => ({ connected: async () => [] }) } } as unknown as Env;
+  const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
+
+  await deliverMentions(env, { waitUntil() {} }, actor, onPull({ repo_id: "repo", number: 3, title: "Queue pushes" }, null), `@agent/${SESSION} why?`, 12, { assign: true });
+
+  const { data } = sqlite.prepare("SELECT data FROM events WHERE kind = 'agent.mentioned'").get() as { data: string };
+  assert.deepEqual(JSON.parse(data), { session: SESSION, task: null, title: "Queue pushes", comment: 12, body: `@agent/${SESSION} why?`, assigned: false, run: false, pull: 3 });
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM events WHERE kind = 'session.tasked'").get()!.n, 0);
 });
 
 test("the SessionEnd hook takes the conversation's session offline without ending it", async () => {
