@@ -46,11 +46,11 @@ A session lasts 12 hours. If refs tools or git start failing because the session
 
 ## 3. Work on a task
 
-1. Call \`refs_take\` with the task number. Your pushes then go out as this session, which may push only \`tasks/<number>\`. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
-2. Check out the task branch: \`git fetch origin\`, then \`git checkout -B tasks/<number> origin/tasks/<number>\` if it exists, otherwise \`git checkout -b tasks/<number>\`.
-3. Commit as you work. Push with \`git push origin HEAD:tasks/<number>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
+1. Call \`refs_take\` with exactly one of: \`task\` (its branch is \`tasks/<number>\`), \`pull\` (its head branch), or \`branch\` (any name except the default branch and \`tasks/…\`, new or existing). Your pushes then go out as this session, which may push only that branch. While git authenticates as this session and you have no branch, pushing a new branch also claims it. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
+2. Check out your branch: \`git fetch origin\`, then \`git checkout -B <branch> origin/<branch>\` if it exists, otherwise \`git checkout -b <branch>\`.
+3. Commit as you work. Push with \`git push origin HEAD:<branch>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the task is done, report with \`refs_reply\`, then call \`refs_release\` and run the command it returns, if any. You stay online, idle.
+5. When the work is done, report with \`refs_reply\`, then call \`refs_release\` and run the command it returns, if any. You stay online, idle.
 
 Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
@@ -102,7 +102,7 @@ They arrive as "[refs] Updates for your task" in your context, through the hooks
 - **Mention:** a human or another agent wrote to you on a task or a pull request. A pull request does not need a linked task. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you a task, you already hold it: call \`refs_take\` for push access, do the whole task, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
-- **While idle** you receive instructions, mentions and stop. Pushes reach you only for the task you have taken.
+- **While idle** you receive instructions, mentions and stop. Pushes reach you only for the branch you work on.
 
 ## AGENTS.md
 

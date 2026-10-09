@@ -43,12 +43,29 @@ export function taskBranch(task: number): string {
   return `tasks/${task}`;
 }
 
-/** Why a session on `task` may not apply `update`, or null when it may. Fast-forward checks need the object graph and stay with the origin. */
-export function refProblem(task: number | null, update: RefUpdate): string | null {
-  if (task === null) return `${update.ref}: this session has no task. Take one with refs_take before pushing.`;
-  const allowed = `refs/heads/${taskBranch(task)}`;
+/** Why an agent may not work on the branch `name`, or null when it may. `tasks/<n>` branches come only with their task. */
+export function branchProblem(name: string, defaultBranch: string): string | null {
+  if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(name) || /(^[./-]|[./]$|\.\.|\/\/|\/\.|\.lock$)/.test(name) || name === "HEAD") return `${name} is not a valid branch name.`;
+  if (name === defaultBranch) return `${name} is the default branch. Agents work on their own branch and open a pull request into it.`;
+  if (name.startsWith("tasks/")) return `${name} is a task branch. Take the task with refs_take to push it.`;
+  return null;
+}
+
+/** The new branch a session without a branch claims by pushing it first, or null when `updates` don't create one it may claim. */
+export function claimableBranch(updates: readonly RefUpdate[], defaultBranch: string): string | null {
+  if (updates.length !== 1) return null;
+  const [update] = updates;
+  if (update.from !== null || update.to === null || !update.ref.startsWith("refs/heads/")) return null;
+  const name = update.ref.slice("refs/heads/".length);
+  return branchProblem(name, defaultBranch) === null ? name : null;
+}
+
+/** Why a session working on `branch` may not apply `update`, or null when it may. Fast-forward checks need the object graph and stay with the origin. */
+export function refProblem(branch: string | null, update: RefUpdate): string | null {
+  if (branch === null) return `${update.ref}: this session has no branch. Push a new branch to claim it, or take a task, branch or pull request with refs_take.`;
+  const allowed = `refs/heads/${branch}`;
   if (update.ref !== allowed) return `${update.ref}: this session may only push to ${allowed}.`;
-  if (update.to === null) return `${update.ref}: sessions cannot delete their task branch.`;
+  if (update.to === null) return `${update.ref}: sessions cannot delete their branch.`;
   return null;
 }
 

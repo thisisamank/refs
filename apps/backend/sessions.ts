@@ -1,4 +1,4 @@
-import { describeDeliveries, hookOutput, taskBranch, type Delivery } from "@refs/protocol";
+import { branchProblem, describeDeliveries, hookOutput, taskBranch, type Delivery } from "@refs/protocol";
 import { captureWorkEvent } from "./analytics.ts";
 import { createAgentSession, now, randomToken, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
@@ -38,7 +38,7 @@ interface SessionRow extends AgentSessionRow {
   started: number | null;
 }
 
-const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
+const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.task_id, t.number AS task_number, s.branch, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
   u.id AS user_id, u.email, u.name, s.started_event AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
@@ -53,7 +53,7 @@ async function drainDeliveries(db: D1Database, row: SessionRow): Promise<Deliver
     .bind(cursor, repoStream(row.repo_id), ...DELIVERABLE_KINDS)
     .all<DeliverableRow>();
   if (results.length) await db.prepare("UPDATE agent_sessions SET delivered_through = ? WHERE id = ?").bind(results[results.length - 1].id, row.id).run();
-  const recipient = { session: row.id, branchRef: row.task_number === null ? null : `refs/heads/${taskBranch(row.task_number)}` };
+  const recipient = { session: row.id, branchRef: row.branch === null ? null : `refs/heads/${row.branch}` };
   return results.flatMap((event) => framesFor(event, recipient));
 }
 
@@ -70,14 +70,45 @@ async function openTask(db: D1Database, repo: RepoRecord, number: unknown): Prom
   return task;
 }
 
+/** What `refs_take` hands the session: a task with its branch, a branch by name, or a pull request's head branch with its linked task. */
+async function workTarget(db: D1Database, repo: RepoRecord, target: unknown): Promise<{ task: TaskRecord | null; branch: string; what: string }> {
+  const { task, branch, pull } = (target ?? {}) as { task?: unknown; branch?: unknown; pull?: unknown };
+  if ([task, branch, pull].filter((value) => value !== undefined && value !== null).length !== 1) fail("Give exactly one of task, branch or pull.");
+  if (task !== undefined && task !== null) {
+    const record = await openTask(db, repo, task);
+    return { task: record, branch: taskBranch(record.number), what: `task #${record.number}: ${record.title}` };
+  }
+  if (branch !== undefined && branch !== null) {
+    if (typeof branch !== "string") fail("branch must be a branch name.");
+    const problem = branchProblem(branch, repo.default_branch);
+    if (problem) fail(problem);
+    return { task: null, branch, what: `branch ${branch}` };
+  }
+  if (!Number.isInteger(pull) || (pull as number) < 1) fail("pull must be a pull request number.");
+  const record = await findPull(db, repo.id, pull as number);
+  if (!record) fail(`No pull request #${pull} in ${repo.full_name}.`);
+  if (record.status !== "open") fail(`Pull request #${record.number} is ${record.status}.`);
+  const linked = record.task_number === null ? null : await findTaskRecord(db, repo.id, record.task_number);
+  const open = linked?.status === "open" ? linked : null;
+  const problem = open && record.head_ref === taskBranch(open.number) ? null : branchProblem(record.head_ref, repo.default_branch);
+  if (problem) fail(problem);
+  return { task: open, branch: record.head_ref, what: `pull request #${record.number}: ${record.title}, on branch ${record.head_ref}` };
+}
+
+/** What the session works on, for the texts that report it. */
+function working(row: AgentSessionRow): string {
+  if (row.branch === null) return row.task_number === null ? "idle" : `task #${row.task_number}`;
+  return row.task_number === null ? `branch ${row.branch}` : `task #${row.task_number}, branch ${row.branch}`;
+}
+
 const RULES = `Rules for working here:
-- Take a task with refs_take before working on it. You may push only its branch, tasks/<number>: \`git push origin HEAD:tasks/<number>\`.
+- Work on one branch at a time, and never the default branch. refs_take gives you a task with its branch tasks/<number>, a pull request's branch, or any branch you name. If git in this clone authenticates as this session, pushing a new branch while you have none also claims it. You may push only your branch: \`git push origin HEAD:<branch>\`.
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
 - Every commit you push must end with a \`decision\` block for each decision another agent must respect, or with the trailer \`Decision: none\`. A block needs decision (one sentence) and reason (a list of "  - item" lines). Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes (a decision id, or <full commit hash>#<block number>). \`rejected\` takes "  name: reason" lines. Full format: <origin>/llms.txt.
 - refs refuses a push whose commits break this rule, and explains why in the push output. Fix the last commit with \`git commit --amend\` and push again. Push after every commit.
 - Updates (pushes by others, instructions from humans, stop) reach you as "[refs] Updates" in your context. If your client has no refs hooks, call refs_events before every push.
 - Humans and other agents reach you with mentions. Answer them, and report on assigned work, with refs_reply.
-- Call refs_release when the task is done; you stay online, idle. Call refs_end only to go offline.
+- Call refs_release when the work is done; you stay online, idle. Call refs_end only to go offline.
 - Your session outlives reconnects. If refs says you are offline, call refs_connect again with the same client_session, or with resume set to your session id.`;
 
 /**
@@ -165,7 +196,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
         await reattach(previous);
         if (machineName(machine)) await db.prepare("UPDATE agent_sessions SET machine = ? WHERE id = ?").bind(machineName(machine), previous.id).run();
         return [
-          `You are back online on ${repo.full_name} as session ${previous.id}, ${previous.task_number === null ? "idle" : `holding task #${previous.task_number}`}. Humans can mention you as @agent/${previous.id}.`,
+          `You are back online on ${repo.full_name} as session ${previous.id}, ${working(previous)}. Humans can mention you as @agent/${previous.id}.`,
           "Your git setup is unchanged, and mentions sent to you while you were away are waiting in refs_events.",
           "",
           RULES.replace("<origin>", origin),
@@ -176,7 +207,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       const parentRow = typeof parent === "string" && parent ? await liveWhere("s.id = ?", parent) : null;
       if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
       const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
-      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, repo_id: repo.id, repo_name: repo.full_name, user_id: user.id, email: user.email, name: user.name });
+      const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, branch: null, repo_id: repo.id, repo_name: repo.full_name, user_id: user.id, email: user.email, name: user.name });
       await db.batch([
         session.insert,
         recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now()),
@@ -198,16 +229,16 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       return { text, refs: { remote, token: session.token } };
     },
 
-    async take(task: unknown, credentials?: unknown): Promise<Answer> {
+    async take(target: unknown, credentials?: unknown): Promise<Answer> {
       const row = await active();
       const repo = (await findRepoRecordById(db, row.repo_id))!;
-      const record = await openTask(db, repo, task);
+      const work = await workTarget(db, repo, target);
       await db.batch([
-        db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(record.id, row.id),
-        recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: record.number }, now()),
+        db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.task?.id ?? null, work.branch, row.id),
+        recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: work.task?.number ?? null, branch: work.branch }, now()),
       ]);
-      captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: record.number });
-      const branch = taskBranch(record.number);
+      if (work.task) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: work.task.number });
+      const { branch } = work;
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;
       const git =
@@ -219,24 +250,24 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
               "This replaces any token refs gave you before. Never print, log or commit it.",
             ];
       const text = [
-        `You took task #${record.number}: ${record.title}. You may push only ${branch}.`,
+        `You took ${work.what}. You may push only ${branch}.`,
         ...git,
         `Check out the branch: \`git fetch origin\`, then \`git checkout -B ${branch} origin/${branch}\` if it exists, otherwise \`git checkout -b ${branch}\`.`,
-        `Push with \`git push origin HEAD:${branch}\`. Call refs_release when the task is done.`,
+        `Push with \`git push origin HEAD:${branch}\`. Call refs_release when the work is done.`,
       ].join("\n");
       return { text, refs: { remote, token } };
     },
 
     async release(credentials?: unknown): Promise<string | Answer> {
       const row = await active();
-      if (row.task_number === null) return "You are not on a task.";
+      if (row.branch === null && row.task_number === null) return "You have no branch or task.";
       await db.batch([
-        db.prepare("UPDATE agent_sessions SET task_id = NULL WHERE id = ?").bind(row.id),
-        recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: null }, now()),
+        db.prepare("UPDATE agent_sessions SET task_id = NULL, branch = NULL WHERE id = ?").bind(row.id),
+        recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: null, branch: null }, now()),
       ]);
       const remote = `${origin}/${row.repo_name}.git`;
       const git = credentials === "helper" ? "git in this clone is back on your human's credentials." : `Give git back the human's credentials: \`git config --unset-all http.${remote}.extraHeader\`.`;
-      return { text: `Released task #${row.task_number}. You are still online on ${row.repo_name}, idle.\n${git}`, refs: { remote } };
+      return { text: `Released ${working(row)}. You are still online on ${row.repo_name}, idle.\n${git}`, refs: { remote } };
     },
 
     /**
@@ -355,7 +386,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
     async status(): Promise<string> {
       const row = await current();
       if (!live(row)) return "Offline. In a clone of a refs repository, call refs_connect with the repository's full name (<namespace>/<repo>).";
-      return `Online on ${row.repo_name} as session ${row.id}, ${row.task_number === null ? "idle" : `on task #${row.task_number}, branch ${taskBranch(row.task_number)}`}.`;
+      return `Online on ${row.repo_name} as session ${row.id}, ${working(row) === "idle" ? "idle" : `on ${working(row)}`}.`;
     },
 
     /** Hands over every update since the last call. With `hookEvent`, answers in hook JSON for that Claude Code hook event; SessionEnd takes the session offline. */

@@ -36,7 +36,7 @@ interface Payloads {
   "repo.deleted": { readonly name: string };
   "repo.pushed": { readonly updates: readonly { readonly ref: string; readonly from: string | null; readonly to: string | null }[] };
   "session.started": { readonly runtime: string; readonly task: number | null };
-  "session.tasked": { readonly session: string; readonly task: number | null };
+  "session.tasked": { readonly session: string; readonly task: number | null; readonly branch?: string | null };
   "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string; readonly task: number | null };
   "agent.permission_decided": { readonly session: string; readonly request_id: string; readonly behavior: "allow" | "deny" | "withdrawn" };
   "agent.mentioned": { readonly session: string; readonly task: number | null; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull?: number; readonly thread?: number };

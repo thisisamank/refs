@@ -1,4 +1,3 @@
-import { taskBranch } from "@refs/protocol";
 import { AGENT_TOKEN_PREFIX, SESSION_COOKIE, accessTokenUser, agentSession, now, sessionUser, type AgentSessionRow, type User } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 
@@ -26,7 +25,7 @@ export function bearerSecret(request: Request): string | null {
   }
 }
 
-/** A session token reads its repository as its human, and writes only its current task's branch. An idle session writes nothing. */
+/** A session token reads its repository as its human, and writes only its current branch. A session without one may claim a new branch by pushing it. */
 export function agentActor(session: AgentSessionRow): Actor {
   return {
     kind: "agent",
@@ -34,7 +33,7 @@ export function agentActor(session: AgentSessionRow): Actor {
     onBehalfOf: { id: session.user_id, name: session.name, email: session.email },
     sessionId: session.id,
     grant: {
-      repos: [{ name: session.repo_name, access: "write", branches: session.task_number === null ? [] : [taskBranch(session.task_number)] }],
+      repos: [{ name: session.repo_name, access: "write", branches: session.branch === null ? [] : [session.branch] }],
       tasks: session.task_number === null ? [] : [{ repo: session.repo_name, number: session.task_number }],
       org: "none",
       expiresAt: session.expires_at,

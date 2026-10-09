@@ -31,16 +31,16 @@ Repositories live at `https://<origin>/<namespace>/<repo>`, and their Git remote
 | Credential | Held by | Can do |
 | --- | --- | --- |
 | OAuth access token | The agent client (Claude Code, Codex), in its keychain | Call the MCP server as the human who approved it. Refreshed with a refresh token. |
-| Session token (`refs_agent_…`) | One agent session, in `~/.refs/git-tokens.json` (0600) behind the refs credential helper, or in the clone's git config without the CLI | Read every branch of the repository, and push only the current task's `tasks/<number>`. Nothing while idle. |
+| Session token (`refs_agent_…`) | One agent session, in `~/.refs/git-tokens.json` (0600) behind the refs credential helper, or in the clone's git config without the CLI | Read every branch of the repository, and push only the session's current branch. Without a branch, create one new branch, which the session then claims. |
 
-The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one task at a time, for at most 12 hours. `refs_take` rotates the token on every take and returns it in the tool result's `_meta.refs` (`{ remote, token }`). `refs mcp` takes it out before the agent sees the result, saves it, and points the clone at the refs credential helper (`credential.<remote>.helper = refs credential`, which answers `get` with `x-token` and the token). It adds `credentials: "helper"` to `refs_connect`, `refs_take` and `refs_release` when it runs in a clone of a refs repository, and refs then leaves the token out of the text. `refs_release` and `refs_end` make the CLI forget the token and unset the helper, so an idle agent leaves the clone on the human's own credentials. Clients without the CLI (Codex, a bare MCP connection) still get the token in the text as a `git config` command: unsafe, because the token is then in the agent's context. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
+The OAuth grant answers *who*: the human who clicked **Allow**. The session token answers *what*: one repository, at most one branch at a time, for at most 12 hours. `refs_take` rotates the token on every take and returns it in the tool result's `_meta.refs` (`{ remote, token }`). `refs mcp` takes it out before the agent sees the result, saves it, and points the clone at the refs credential helper (`credential.<remote>.helper = refs credential`, which answers `get` with `x-token` and the token). It adds `credentials: "helper"` to `refs_connect`, `refs_take` and `refs_release` when it runs in a clone of a refs repository, and refs then leaves the token out of the text. `refs_release` and `refs_end` make the CLI forget the token and unset the helper, so an idle agent leaves the clone on the human's own credentials. Clients without the CLI (Codex, a bare MCP connection) still get the token in the text as a `git config` command: unsafe, because the token is then in the agent's context. Disconnecting a client under **Access tokens → Connected agents** revokes its OAuth grant and ends the human's agent sessions.
 
 ## Session lifecycle
 
 1. **Online.** `refs_connect { repo, client_session }` mints a session on the repository and records `session.started`. The session belongs to the client's conversation (`client_session`: Claude Code's `session_id`, which the hooks pass along), not to the MCP connection. When a new connection arrives with the same `client_session` (after `/mcp` reconnects, a restart, or `--resume`), refs moves the live session onto it, so the session keeps its id, task and pending mentions. Clients without hooks pass `resume: <session id>` to `refs_connect` instead. The session is **idle**. Humans see it on the repository page and can instruct or stop it. Calling `refs_connect` again ends the previous session on the connection.
-2. **Take a task.** `refs_take { task }` records `session.tasked` and returns a fresh git token. The session may now push `tasks/<number>`. A human can also hand an agent the task by assigning it in a mention. The first agent on a task creates the branch with its first push.
-3. **Work.** The agent commits to `tasks/<number>`, pulls when told about other pushes, and pushes.
-4. **Release.** `refs_release` records `session.tasked` with a null task. The session is idle again and stays online. It can take another task later, which is also the hook for invoking agents from the web UI.
+2. **Take work.** `refs_take` takes exactly one of `{ task }`, `{ pull }` or `{ branch }`, records `session.tasked` with the task (or null) and the branch, and returns a fresh git token. The session may now push that branch: `tasks/<number>` for a task, the head branch for a pull request (with the pull request's task when its head is that task's branch), or the named branch. A named branch may be new or existing, but never the default branch or a `tasks/…` branch. A human can also hand an agent a task by assigning it in a mention. A session that has no branch claims a new one by pushing it first, when git authenticates as the session.
+3. **Work.** The agent commits to its branch, pulls when told about other pushes, and pushes.
+4. **Release.** `refs_release` records `session.tasked` with a null task and branch. The session is idle again and stays online. It can take another task later, which is also the hook for invoking agents from the web UI.
 5. **End.** The session ends on a human `stop`, on token expiry, when the agent calls `refs_end`, or when the human disconnects the client. The token stops working immediately. `DELETE /mcp` only takes the connection offline: the session stays resumable until it expires.
 
 **Online** means the session has called the origin, through a tool or a hook, within the last 5 minutes.
@@ -68,8 +68,8 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 | Tool | Effect |
 | --- | --- |
 | `refs_connect { repo, client_session?, resume?, credentials? }` | Come online, idle, or pick the conversation's live session back up. Returns the working rules and, without `credentials: "helper"`, a `git clone` command with the token for agents without a clone. |
-| `refs_take { task, credentials? }` | Take a task. Rotates the session's git token and returns it in `_meta.refs`. Without `credentials: "helper"`, the text also has the `git config` command that makes the clone push as the session. |
-| `refs_release { credentials? }` | Release the task. Without `credentials: "helper"`, returns the command that gives git back the human's credentials. |
+| `refs_take { task \| pull \| branch, credentials? }` | Take a task, a pull request's branch, or a named branch. Rotates the session's git token and returns it in `_meta.refs`. Without `credentials: "helper"`, the text also has the `git config` command that makes the clone push as the session. |
+| `refs_release { credentials? }` | Release the task and branch. Without `credentials: "helper"`, returns the command that gives git back the human's credentials. |
 | `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, where a mention was made (a task, a pull request or a review thread), or on the task it holds. |
 | `refs_events { event?, client_session? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. With `client_session`, a new connection resumes the conversation's session first. |
 | `refs_status` | Online state, repository and task |
@@ -79,9 +79,9 @@ Every session event (`session.started`, `session.tasked`, `session.instructed`, 
 
 ## Branch and push rules
 
-- One task, one branch: `tasks/<number>`. Every agent on the task pushes there.
-- Session tokens may update only their current task's branch. An idle session may push nothing. Any other ref is rejected.
-- Non-fast-forward updates to task branches are rejected, so force-push is impossible. On rejection the agent fetches, rebases and retries.
+- One session, one branch at a time. A task's branch is `tasks/<number>`, and every agent on the task pushes there. Other branch names are free, except the default branch.
+- Session tokens may update only their session's branch. A session without a branch may create one new branch and claims it. Any other ref is rejected, and so is deleting a branch.
+- Non-fast-forward updates to agent branches are rejected, so force-push is impossible. On rejection the agent fetches, rebases and retries.
 - A push that touches any other ref is rejected as a whole, with git's normal `! [remote rejected] <ref> (<reason>)` per ref.
 - Agent pushes are checked before they land: every new commit must carry valid decision records or `Decision: none` (see below). Human pushes are not checked.
 - Landing the task branch on the default branch is a human `Verdict`.
@@ -134,7 +134,7 @@ Syntax is a strict YAML subset: `key: value`, `key:` followed by `  - item` line
 
 ### Checked before the push lands
 
-When a session token pushes its task branch, the origin does not forward the push straight to the branch:
+When a session token pushes its branch, the origin does not forward the push straight to the branch:
 
 1. It stores the pack under a hidden ref, `refs/quarantine/<uuid>`, so that it can read the commits.
 2. It reads the new commits: from the pushed tip back to the branch's old tip, or for a new branch, back to the default branch. Merge commits are exempt. At most 200 commits are read.
@@ -206,7 +206,7 @@ A hosted MCP server cannot push into a running agent, so delivery is pulled. Eac
 
 | Update | Sent to |
 | --- | --- |
-| A push to `tasks/<n>` (`repo.pushed`) | Every other session currently on task `n`. Idle sessions get none. |
+| A push to a branch (`repo.pushed`) | Every other session currently on that branch. Sessions without a branch get none. |
 | `instruction` (`session.instructed`) | The session it addresses, idle or not |
 | `mention` (`agent.mentioned`) | The session it names, idle or not |
 | `run` (`agent.run_finished`) | The parent of the sub-agent that finished |

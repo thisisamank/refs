@@ -26,7 +26,8 @@ type RepositoryEvent = {
 
 type WorkEvent = { readonly repoId: string; readonly namespaceId: string } & (
   | { readonly name: "agent.connected" }
-  | { readonly name: "task.taken" | "agent.push_accepted" | "work.rejected" | "work.corrected" | "review.thread_resolved"; readonly taskNumber: number }
+  | { readonly name: "task.taken" | "work.rejected" | "work.corrected" | "review.thread_resolved"; readonly taskNumber: number }
+  | { readonly name: "agent.push_accepted"; readonly taskNumber: number | null }
   | { readonly name: "agent.directed"; readonly taskNumber: number | null; readonly channel: "task" | "pull" | "thread"; readonly assigned: boolean }
   | { readonly name: "work.landed"; readonly taskNumber: number; readonly mergeMethod: "web" | "push" }
 );

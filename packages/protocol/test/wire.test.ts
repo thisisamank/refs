@@ -1,14 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeDeliveries, describeDelivery, hookOutput, refProblem } from "../wire.ts";
+import { branchProblem, claimableBranch, describeDeliveries, describeDelivery, hookOutput, refProblem } from "../wire.ts";
 
 const push = { type: "event", id: "40", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a".repeat(40), to: "b".repeat(40), by: { session: "s2", actor: "codex" } } as const;
 
-test("sessions may only update their own task branch", () => {
-  assert.equal(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: "b" }), null);
-  assert.match(refProblem(52, { ref: "refs/heads/main", from: "a", to: "b" })!, /only push to refs\/heads\/tasks\/52/);
-  assert.match(refProblem(52, { ref: "refs/heads/tasks/52", from: "a", to: null })!, /cannot delete/);
-  assert.match(refProblem(null, { ref: "refs/heads/tasks/52", from: "a", to: "b" })!, /no task/);
+test("sessions may only update their own branch", () => {
+  assert.equal(refProblem("tasks/52", { ref: "refs/heads/tasks/52", from: "a", to: "b" }), null);
+  assert.equal(refProblem("fix-login", { ref: "refs/heads/fix-login", from: "a", to: "b" }), null);
+  assert.match(refProblem("tasks/52", { ref: "refs/heads/main", from: "a", to: "b" })!, /only push to refs\/heads\/tasks\/52/);
+  assert.match(refProblem("tasks/52", { ref: "refs/heads/tasks/52", from: "a", to: null })!, /cannot delete/);
+  assert.match(refProblem(null, { ref: "refs/heads/tasks/52", from: "a", to: "b" })!, /no branch/);
+});
+
+test("a session without a branch claims a new one by pushing it, but never the default or a task branch", () => {
+  const create = (ref: string) => [{ ref, from: null, to: "b" }];
+  assert.equal(claimableBranch(create("refs/heads/agent/fix-login"), "main"), "agent/fix-login");
+  assert.equal(claimableBranch(create("refs/heads/main"), "main"), null);
+  assert.equal(claimableBranch(create("refs/heads/tasks/9"), "main"), null);
+  assert.equal(claimableBranch(create("refs/tags/v1"), "main"), null);
+  assert.equal(claimableBranch([{ ref: "refs/heads/fix", from: "a", to: "b" }], "main"), null);
+  assert.equal(claimableBranch([...create("refs/heads/a"), ...create("refs/heads/b")], "main"), null);
+  for (const bad of ["../x", "a..b", "x.lock", "a//b", "/a", "a/", "a b", "-x", "a/.b", "HEAD"]) assert.match(branchProblem(bad, "main")!, /not a valid branch name/);
 });
 
 test("describes each delivery as an instruction the agent can act on", () => {

@@ -3,6 +3,7 @@ import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
 import { recordEvent, repoStream } from "./events.ts";
+import { taskBranch } from "@refs/protocol";
 import { escapeHtml } from "./markdown.ts";
 import type { PullRecord } from "./pulls.ts";
 import type { TaskRecord } from "./tasks.ts";
@@ -60,7 +61,7 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   for (const session of results) {
     const reachable = ours(session) && online.has(session.machine!);
     const run = reachable && session.runtime === "claude-code";
-    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(task!.id, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task!.number }, at));
+    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(task!.id, taskBranch(task!.number), session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task!.number, branch: taskBranch(task!.number) }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
     const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });

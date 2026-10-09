@@ -32,19 +32,26 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_take",
-    description: "Take a task in the connected repository. You may then push only its branch, tasks/<number>. Call it before working on a task.",
-    inputSchema: { type: "object", properties: { task: { type: "integer", minimum: 1, description: "Task number" } }, required: ["task"] },
-    run: (sessions, args) => sessions.take(args.task, args.credentials),
+    description: "Take work in the connected repository: a task (its branch is tasks/<number>), a pull request (its head branch), or any branch by name except the default branch. Give exactly one. You may then push only that branch.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task: { type: "integer", minimum: 1, description: "Task number" },
+        pull: { type: "integer", minimum: 1, description: "Pull request number" },
+        branch: { type: "string", description: "Branch name, new or existing" },
+      },
+    },
+    run: (sessions, args) => sessions.take({ task: args.task, pull: args.pull, branch: args.branch }, args.credentials),
   },
   {
     name: "refs_release",
-    description: "Release your current task. You stay online, idle, and can be given new work.",
+    description: "Release your current task or branch. You stay online, idle, and can be given new work.",
     inputSchema: NO_ARGS,
     run: (sessions, args) => sessions.release(args.credentials),
   },
   {
     name: "refs_events",
-    description: "Read updates: pushes to your task's branch by others, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
+    description: "Read updates: pushes to your branch by others, instructions and mentions from humans and agents, and stop. Call it before every push if your client has no refs hooks.",
     inputSchema: {
       type: "object",
       properties: {

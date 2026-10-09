@@ -42,7 +42,7 @@ import { AGENT_IDLE_SECONDS, AGENT_ONLINE_SECONDS, decidePermission, pendingPerm
 import * as pulls from "./pulls.ts";
 import { pusher, type PushMessage } from "./pushes.ts";
 import * as tasks from "./tasks.ts";
-import { parseDecisions, refProblem } from "@refs/protocol";
+import { claimableBranch, parseDecisions, refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -235,19 +235,22 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
   if (actor.kind === "agent") {
     const received = await commands;
     const task = actor.grant.tasks === "all" ? undefined : actor.grant.tasks[0];
+    const branch = actor.grant.repos === "all" ? null : (actor.grant.repos[0]?.branches?.[0] ?? null);
+    const claim = branch === null ? claimableBranch(received.updates, record!.default_branch) : null;
     const reasons = new Map<string, string>();
     for (const update of received.updates) {
-      const reason = refProblem(task?.number ?? null, update);
+      const reason = claim ? null : refProblem(branch, update);
       if (reason) reasons.set(update.ref, reason);
     }
     if (reasons.size) {
       ctx.waitUntil(forwarded.cancel());
       return rejectPush(received, reasons);
     }
-    const admitted = await admitAgentPush(env, task!.number, record!, received, forwarded);
+    const admitted = await admitAgentPush(env, task?.number ?? null, record!, received, forwarded);
+    if (admitted.landed && claim) await claimBranch(env.DB, actor, record!.id, claim);
     if (admitted.landed) {
       ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
-      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: task!.number });
+      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: task?.number ?? null });
     }
     return admitted.response;
   }
@@ -263,6 +266,12 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
     );
   }
   return response;
+}
+
+/** Makes the branch an agent just created by pushing it the session's branch, unless the session claimed another one meanwhile. */
+async function claimBranch(db: D1Database, actor: Extract<Actor, { kind: "agent" }>, repoId: string, branch: string): Promise<void> {
+  const { meta } = await db.prepare("UPDATE agent_sessions SET branch = ? WHERE id = ? AND branch IS NULL AND ended_at IS NULL").bind(branch, actor.sessionId).run();
+  if (meta.changes) await recordEvent(db, actor, repoStream(repoId), "session.tasked", { session: actor.sessionId, task: null, branch }, now()).run();
 }
 
 async function queuePush(env: Env, repoId: string, actor: Actor, updates: RefUpdate[]): Promise<void> {
@@ -615,12 +624,12 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
     async pulls(query) {
       if (!policy.canUseTasks()) raise("sign_in_required", "Sign in to see pull requests.");
       const found = await pulls.listPulls(db, record.id, query.status);
-      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, row.task_number)).map(pulls.toPullSummary), counts: found.counts };
+      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })).map(pulls.toPullSummary), counts: found.counts };
     },
 
     async pull(number) {
       const row = await pulls.findPull(db, record.id, number);
-      if (!row || !policy.canOpenPull(record.full_name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
+      if (!row || !policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
       return openPull(deps, policy, row, facts, record.namespace_id, handle, gitRefs);
     },
 
@@ -633,7 +642,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
       if (input.base === input.head) return invalid("Choose two different branches.", "head");
       const task = input.task === null ? null : await tasks.findTaskRecord(db, record.id, input.task);
       if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.full_name}.`, "task");
-      if (!policy.canOpenPull(record.full_name, task?.number ?? null)) return invalid("You can only open pull requests for the task you are working on.", "task");
+      if (!policy.canOpenPull(record.full_name, { task: task?.number ?? null, head: input.head })) return invalid("You can only open pull requests for your task or from your branch.", "task");
       const [opened, refs] = await Promise.all([handle(), gitRefs()]);
       const baseTip = refs.branches.get(input.base);
       const headTip = refs.branches.get(input.head);
