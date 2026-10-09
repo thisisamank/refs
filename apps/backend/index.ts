@@ -25,7 +25,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
 import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import * as mail from "./mail.ts";
-import { captureAccountEvent } from "./analytics.ts";
+import { captureAccountEvent, captureRepositoryEvent } from "./analytics.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs, type RefUpdate } from "./git.ts";
@@ -302,8 +302,20 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
     if (nameProblem) return invalid(nameProblem, repoNameError(input.name) ? "name" : "description");
 
     const created = await provisionRepo(db, actor, target.id, input, create);
-    if ("error" in created) return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
+    const entryPath: "import" | "fork" | "new_project" = event === "repo.imported" ? "import" : event === "repo.forked" ? "fork" : "new_project";
+    const measurement = {
+      namespaceId: target.id,
+      namespaceKind: target.kind,
+      visibility: input.visibility,
+      entryPath,
+      importUrl: input.importUrl,
+    };
+    if ("error" in created) {
+      captureRepositoryEvent(env, deps.ctx, actor, { ...measurement, name: "repo.provision_failed", reason: created.conflict ? "conflict" : "storage_unavailable" });
+      return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
+    }
     await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
+    captureRepositoryEvent(env, deps.ctx, actor, { ...measurement, name: event, repoId: created.id });
     return ok(repoSummary((await findRepoRecordById(db, created.id))!, targetPolicy, deps.origin));
   }
 
