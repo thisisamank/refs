@@ -69,6 +69,8 @@ Repository, work, and `member.joined` events carry `$groups: { workspace: <names
 A successful repository event also sends `$groupidentify`, which sets the group property `kind`: `user` or `org`.
 The group carries no name, slug, or handle. Map workspace IDs to pilot members outside PostHog.
 The north-star count is unique workspaces with `work.landed` per week. Agent events count toward their workspace, not toward human activity.
+Group analytics is a paid PostHog add-on. Without it, PostHog ignores `$groups`, so `$group_0` stays empty.
+The dashboard counts workspaces with `namespace_id` instead. The groups start to work if the add-on is enabled.
 No event in this set proves that GitHub was replaced, that review happened, or that the user returned.
 
 ## Agent work-cycle events
@@ -122,20 +124,24 @@ Do not create test repositories or accounts automatically in production.
 
 ## Pilot dashboard
 
-The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/2192239) dashboard in the `ref` project has six tiles:
+The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/2192239) dashboard in the `ref` project has nine tiles:
 
 | Tile | Type | Measures |
 | --- | --- | --- |
 | Work-cycle reach (90 days) | SQL | People who reached each step, from signup to `work.landed` |
-| Activated people per week | Trend | Unique people with `work.landed` |
+| Activated workspaces and people per week | Trend | North star: unique `namespace_id` values with `work.landed`, and the people who landed it |
 | Repeated landed work | Retention | People who land work again in later weeks |
 | Signups by entry path | Trend | `account.signed_up` by `entry_path` |
 | Repository adoption by path | Trend | Repository events, including provisioning failures |
 | Agent work volume | Trend | Agent connections, tasks taken, and accepted pushes |
+| Workspace history | SQL table | Per workspace: kind, hours to first landed work, landed and rejected cycles, directions, corrections, weeks with landed work |
+| Work-cycle history | SQL table | Per task: outcome, agent pushes, redirects, corrections, resolved threads, hours from first push to outcome |
+| Work after import | SQL table | Per imported repository: agent pushes and landed work after the import |
 
 The reach tile is SQL because agent events use `agent:<session>` identities. It counts agent steps for the human in `owner_id`.
 The reach tile counts each step independently, not in strict order. Accounts created before collection started have no signup step.
-The trend and retention tiles apply the project test-account filter. The SQL tile does not apply that filter.
+The trend and retention tiles apply the project test-account filter. The SQL tiles do not apply that filter.
+With a small pilot, read the history tables as counts and per-workspace stories, not as rates.
 
 ## Next implementation sets
 
