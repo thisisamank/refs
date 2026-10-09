@@ -182,7 +182,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now()),
         db.prepare("UPDATE agent_sessions SET started_event = (SELECT max(id) FROM events WHERE stream = ?1 AND kind = 'session.started' AND session_id = ?2) WHERE id = ?2").bind(repoStream(repo.id), session.id),
       ]);
-      if (ctx) captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id });
+      if (ctx) captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id, namespaceId: repo.namespace_id });
 
       const remote = `${origin}/${repo.full_name}.git`;
       const git =
@@ -206,7 +206,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(record.id, row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: record.number }, now()),
       ]);
-      if (ctx) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, taskNumber: record.number });
+      if (ctx) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, taskNumber: record.number });
       const branch = taskBranch(record.number);
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;

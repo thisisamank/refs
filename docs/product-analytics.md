@@ -61,7 +61,14 @@ Agent events set `is_user_activity` and `$process_person_profile` to `false`.
 Do not count agent activity as human engagement. Agent identity is session-level, not a persistent agent identity.
 
 A personal namespace does not prove solo use. An organization namespace does not prove team adoption.
-Namespace IDs permit later correlation with work-cycle events. PostHog group creation remains a later step.
+
+## Workspace groups
+
+Each namespace is a PostHog group of type `workspace`, keyed by the namespace ID.
+Repository, work, and `member.joined` events carry `$groups: { workspace: <namespace ID> }`.
+A successful repository event also sends `$groupidentify`, which sets the group property `kind`: `user` or `org`.
+The group carries no name, slug, or handle. Map workspace IDs to pilot members outside PostHog.
+The north-star count is unique workspaces with `work.landed` per week. Agent events count toward their workspace, not toward human activity.
 No event in this set proves that GitHub was replaced, that review happened, or that the user returned.
 
 ## Agent work-cycle events
@@ -73,7 +80,7 @@ No event in this set proves that GitHub was replaced, that review happened, or t
 | `agent.push_accepted` | refs accepts an agent push to its task branch | Agent |
 | `work.landed` | A person merges a pull request that is linked to a task | Human |
 
-All work events include `repo_id`. Task events include `task_number`, which is unique within its repository.
+All work events include `repo_id` and `namespace_id`. Task events include `task_number`, which is unique within its repository.
 `work.landed` includes `merge_method`: `web` for the merge button, or `push` for a merge that a person pushed.
 A reconnect to a live session does not send `agent.connected`.
 A merge that refs finds through its reconciliation sweep has no known person, so it sends no event.

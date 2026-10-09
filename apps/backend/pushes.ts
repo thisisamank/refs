@@ -169,5 +169,5 @@ async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   if (!merged.length) return;
   await env.DB.batch(merged.flatMap(({ pull, tips }) => pulls.markMerged(env.DB, actor, pull, tips, at)));
   if (actor.kind !== "human") return;
-  for (const { pull } of merged) if (pull.task_number !== null) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, taskNumber: pull.task_number, mergeMethod: "push" });
+  for (const { pull } of merged) if (pull.task_number !== null) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, taskNumber: pull.task_number, mergeMethod: "push" });
 }

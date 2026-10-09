@@ -247,7 +247,7 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
     const admitted = await admitAgentPush(env, task!.number, record!, received, forwarded);
     if (admitted.landed) {
       ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
-      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, taskNumber: task!.number });
+      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, taskNumber: task!.number });
     }
     return admitted.response;
   }
@@ -613,7 +613,7 @@ function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Pro
     async pull(number) {
       const row = await pulls.findPull(db, record.id, number);
       if (!row || !policy.canOpenPull(record.full_name, row.task_number)) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
-      return openPull(deps, policy, row, facts, handle, gitRefs);
+      return openPull(deps, policy, row, facts, record.namespace_id, handle, gitRefs);
     },
 
     async openPull(input) {
@@ -808,7 +808,7 @@ async function openTask(deps: Deps, policy: Policy, record: tasks.TaskRecord, vi
   };
 }
 
-function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: RepoFacts, handle: () => Promise<ArtifactsRepo>, gitRefs: () => Promise<GitRefs>): Pull {
+function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: RepoFacts, namespaceId: string, handle: () => Promise<ArtifactsRepo>, gitRefs: () => Promise<GitRefs>): Pull {
   const db = deps.env.DB;
   const actor = policy.actor;
 
@@ -1038,7 +1038,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
       await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
-      if (row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, taskNumber: row.task_number, mergeMethod: "web" });
+      if (row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, taskNumber: row.task_number, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },
 

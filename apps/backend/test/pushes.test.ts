@@ -128,7 +128,8 @@ test("a human push that lands a task's pull request is captured once as landed w
     assert.equal(landed.length, expected);
     if (expected) {
       assert.equal(landed[0].distinct_id, "human:u1");
-      assert.deepEqual({ repo_id: landed[0].properties.repo_id, task_number: landed[0].properties.task_number, merge_method: landed[0].properties.merge_method }, { repo_id: "repo", task_number: 7, merge_method: "push" });
+      const { repo_id, task_number, merge_method, $groups } = landed[0].properties;
+      assert.deepEqual({ repo_id, task_number, merge_method, $groups }, { repo_id: "repo", task_number: 7, merge_method: "push", $groups: { workspace: "ns" } });
     }
   }
 });

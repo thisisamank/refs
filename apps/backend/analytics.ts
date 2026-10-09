@@ -24,13 +24,13 @@ type RepositoryEvent = {
   | { readonly name: "repo.provision_failed"; readonly reason: "conflict" | "storage_unavailable" }
 );
 
-type WorkEvent = { readonly repoId: string } & (
+type WorkEvent = { readonly repoId: string; readonly namespaceId: string } & (
   | { readonly name: "agent.connected" }
   | { readonly name: "task.taken" | "agent.push_accepted"; readonly taskNumber: number }
   | { readonly name: "work.landed"; readonly taskNumber: number; readonly mergeMethod: "web" | "push" }
 );
 
-type EventName = AccountEvent["name"] | RepositoryEvent["name"] | WorkEvent["name"];
+type EventName = AccountEvent["name"] | RepositoryEvent["name"] | WorkEvent["name"] | "$groupidentify";
 
 const HOSTS = new Set(["https://us.i.posthog.com", "https://eu.i.posthog.com"]);
 
@@ -40,14 +40,17 @@ export function captureAccountEvent(config: AnalyticsConfig, ctx: Pick<Execution
     is_user_activity: event.name !== "account.approved",
     ...(event.name === "account.signed_up" ? { entry_path: event.entryPath } : {}),
     ...(event.name === "account.approved" ? { approval_path: event.approvalPath } : {}),
-    ...(event.name === "member.joined" ? { namespace_id: event.namespaceId, role: event.role, join_path: event.joinPath } : {}),
+    ...(event.name === "member.joined" ? { namespace_id: event.namespaceId, role: event.role, join_path: event.joinPath, $groups: { workspace: event.namespaceId } } : {}),
   };
   if (!event.userId) return;
   capture(config, ctx, `human:${event.userId}`, event.name, properties);
 }
 
 export function captureRepositoryEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, event: RepositoryEvent): void {
-  captureActorEvent(config, ctx, actor, event.name, {
+  if (event.name !== "repo.provision_failed") {
+    captureActorEvent(config, ctx, actor, "$groupidentify", event.namespaceId, { $group_type: "workspace", $group_key: event.namespaceId, $group_set: { kind: event.namespaceKind } });
+  }
+  captureActorEvent(config, ctx, actor, event.name, event.namespaceId, {
     namespace_id: event.namespaceId,
     namespace_kind: event.namespaceKind,
     visibility: event.visibility,
@@ -58,14 +61,15 @@ export function captureRepositoryEvent(config: AnalyticsConfig, ctx: Pick<Execut
 }
 
 export function captureWorkEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, event: WorkEvent): void {
-  captureActorEvent(config, ctx, actor, event.name, {
+  captureActorEvent(config, ctx, actor, event.name, event.namespaceId, {
+    namespace_id: event.namespaceId,
     repo_id: event.repoId,
     ...(event.name === "agent.connected" ? {} : { task_number: event.taskNumber }),
     ...(event.name === "work.landed" ? { merge_method: event.mergeMethod } : {}),
   });
 }
 
-function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, name: EventName, properties: object): void {
+function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, name: EventName, workspaceId: string, properties: object): void {
   if (actor.kind === "anonymous") return;
   const identity = actor.kind === "human" ? `human:${actor.person.id}` : `agent:${actor.sessionId}`;
   capture(config, ctx, identity, name, {
@@ -74,6 +78,7 @@ function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, 
     is_user_activity: actor.kind === "human",
     auth_method: actor.kind === "human" ? actor.via : "agent",
     ...properties,
+    $groups: { workspace: workspaceId },
     ...(actor.kind === "agent" ? { owner_id: `human:${actor.onBehalfOf.id}`, $process_person_profile: false } : {}),
   });
 }

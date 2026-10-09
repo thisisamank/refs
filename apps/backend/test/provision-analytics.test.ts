@@ -107,8 +107,11 @@ test("a name conflict emits a conflict outcome without a second success", async 
   assert.equal((await first).ok, true);
   assert.equal((await fixture.refs.createRepo(input)).ok, false);
   await Promise.all(fixture.pending);
-  assert.deepEqual(payloads.map((payload) => payload.event), ["repo.created", "repo.provision_failed"]);
-  assert.equal(payloads[1].properties.failure_reason, "conflict");
+  assert.deepEqual(payloads.map((payload) => payload.event), ["$groupidentify", "repo.created", "repo.provision_failed"]);
+  assert.deepEqual(payloads[0].properties.$group_set, { kind: "user" });
+  assert.equal(payloads[0].properties.$group_key, "namespace-id");
+  assert.deepEqual(payloads[2].properties.$groups, { workspace: "namespace-id" });
+  assert.equal(payloads[2].properties.failure_reason, "conflict");
   assert.equal(fixture.sqlite.prepare("SELECT count(*) AS n FROM repos").get()!.n, 1);
   fixture.sqlite.close();
 });

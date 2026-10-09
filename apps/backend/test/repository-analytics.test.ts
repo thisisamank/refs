@@ -8,7 +8,7 @@ const human: Actor = { kind: "human", person: { id: "user-id", name: "Private na
 const repository = { namespaceId: "namespace-id", namespaceKind: "user", visibility: "private", entryPath: "import" } as const;
 
 test("repository imports classify the provider without sending source URLs or account details", async (t) => {
-  const payloads: { distinct_id: string; properties: Record<string, unknown> }[] = [];
+  const payloads: { event: string; distinct_id: string; properties: Record<string, unknown> }[] = [];
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     payloads.push(JSON.parse(String(init.body)));
     assert.doesNotMatch(String(init.body), /private@example|Private name|private-repo|secret-query|github\.com/);
@@ -28,8 +28,9 @@ test("repository imports classify the provider without sending source URLs or ac
     assert.equal(payloads.at(-1)?.properties.import_provider, provider);
   }
   await Promise.all(pending);
-  assert.deepEqual(payloads[0], {
-    ...payloads[0],
+  const [imported] = payloads.filter((payload) => payload.event === "repo.imported");
+  assert.deepEqual(imported, {
+    ...imported,
     distinct_id: "human:user-id",
     properties: {
       schema_version: 1,
@@ -44,6 +45,7 @@ test("repository imports classify the provider without sending source URLs or ac
       entry_path: "import",
       import_provider: "github",
       repo_id: "repo-id",
+      $groups: { workspace: "namespace-id" },
     },
   });
 });
