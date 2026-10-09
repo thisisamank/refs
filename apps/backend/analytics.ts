@@ -29,6 +29,7 @@ type WorkEvent = { readonly repoId: string; readonly namespaceId: string } & (
   | { readonly name: "task.taken" | "work.rejected" | "work.corrected" | "review.thread_resolved"; readonly taskNumber: number }
   | { readonly name: "agent.push_accepted"; readonly taskNumber: number | null }
   | { readonly name: "agent.directed"; readonly taskNumber: number | null; readonly channel: "task" | "pull" | "thread"; readonly assigned: boolean }
+  | { readonly name: "commits.recorded"; readonly taskNumber: number | null; readonly commitCount: number; readonly decisionCount: number }
   | { readonly name: "work.landed"; readonly taskNumber: number; readonly mergeMethod: "web" | "push" }
 );
 
@@ -69,6 +70,7 @@ export function captureWorkEvent(config: AnalyticsConfig, ctx: Pick<ExecutionCon
     ...(event.name === "agent.connected" ? {} : { task_number: event.taskNumber }),
     ...(event.name === "work.landed" ? { merge_method: event.mergeMethod } : {}),
     ...(event.name === "agent.directed" ? { channel: event.channel, assigned: event.assigned } : {}),
+    ...(event.name === "commits.recorded" ? { commit_count: event.commitCount, decision_count: event.decisionCount } : {}),
   });
 }
 

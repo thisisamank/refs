@@ -85,6 +85,7 @@ No event in this set proves that GitHub was replaced, that review happened, or t
 | `review.thread_resolved` | A person resolves a review thread on a task-linked pull request | Human |
 | `work.corrected` | A person pushes to an existing `tasks/<n>` branch | Human |
 | `work.rejected` | A person closes a task-linked pull request without a merge | Human |
+| `commits.recorded` | refs finishes processing a push that added commits to a branch | Human or agent |
 
 All work events include `repo_id` and `namespace_id`. Task events include `task_number`, which is unique within its repository.
 `work.landed` includes `merge_method`: `web` for the merge button, or `push` for a merge that a person pushed.
@@ -95,6 +96,10 @@ Queue retries do not repeat `work.landed`, because a merged pull request is no l
 `work.landed` is the activation event: a person reviewed and landed task work.
 A task-linked pull request does not prove that an agent wrote every commit. Join on `repo_id` and `task_number` with agent events to confirm agent work.
 Task text, branch names, commit content, and runtime names do not leave the backend.
+
+`commits.recorded` includes `commit_count` and `decision_count`: the commits the push added, and the valid decision records in them.
+The counts come from the commits, not from new database rows, so a queue retry after a partial failure sends one event with the same counts.
+A queue that delivers a fully processed push twice sends the event twice. Pushes that refs finds through its sweep send no event.
 
 ## Reading a work cycle
 
@@ -124,7 +129,7 @@ Do not create test repositories or accounts automatically in production.
 
 ## Pilot dashboard
 
-The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/2192239) dashboard in the `ref` project has nine tiles:
+The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/2192239) dashboard in the `ref` project has ten tiles:
 
 | Tile | Type | Measures |
 | --- | --- | --- |
@@ -134,6 +139,7 @@ The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/219223
 | Signups by entry path | Trend | `account.signed_up` by `entry_path` |
 | Repository adoption by path | Trend | Repository events, including provisioning failures |
 | Agent work volume | Trend | Agent connections, tasks taken, and accepted pushes |
+| Commits and decisions per week | Trend | Sum of `commit_count` against sum of `decision_count` |
 | Workspace history | SQL table | Per workspace: kind, hours to first landed work, landed and rejected cycles, directions, corrections, weeks with landed work |
 | Work-cycle history | SQL table | Per task: outcome, agent pushes, redirects, corrections, resolved threads, hours from first push to outcome |
 | Work after import | SQL table | Per imported repository: agent pushes and landed work after the import |

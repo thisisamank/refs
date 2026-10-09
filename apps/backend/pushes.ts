@@ -48,8 +48,12 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   if (!record || !actor) return false;
   await recordEvent(env.DB, actor, repoStream(record.id), "repo.pushed", { updates: message.updates }, message.at, null, pushedKey(message.updates)).run();
   await detectMerges(env, ctx, actor, record, message.updates);
-  await indexPush(env, actor, pushedTask(actor, message.updates), record, message.updates);
+  const task = pushedTask(actor, message.updates);
+  const indexed = await indexPush(env, actor, task, record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
+  if (indexed.commits && actor.kind !== "system") {
+    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, taskNumber: task, commitCount: indexed.commits, decisionCount: indexed.decisions });
+  }
   return true;
 }
 

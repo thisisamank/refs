@@ -37,16 +37,17 @@ async function knownDecisions(db: D1Database, commits: readonly ReviewedCommit[]
  * Records belong to the pushing agent's session, or to no session otherwise.
  * Safe to repeat for the same push: a record is not a duplicate of itself from the same commit.
  */
-export async function indexPush(env: Env, actor: Recorder, task: number | null, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
+export async function indexPush(env: Env, actor: Recorder, task: number | null, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<{ commits: number; decisions: number }> {
   const db = env.DB;
   const branches = updates.filter((update) => update.ref.startsWith("refs/heads/"));
-  if (!branches.length) return;
+  if (!branches.length) return { commits: 0, decisions: 0 };
   using artifacts = await env.ARTIFACTS.get(repo.artifacts_name);
   const commits = (await Promise.all(branches.map((update) => addedCommits(artifacts, update, repo.default_branch)))).flat();
-  if (!commits.length) return;
+  if (!commits.length) return { commits: 0, decisions: 0 };
 
   const review = reviewCommits(commits, { task, known: await knownDecisions(db, commits) });
-  if (!review.records.length) return;
+  const indexed = { commits: commits.length, decisions: review.records.length };
+  if (!review.records.length) return indexed;
   const named = [...new Set(review.records.flatMap(({ record }) => (record.task === null ? [] : [record.task])))];
   const { results } = await db.prepare("SELECT id, number FROM tasks WHERE repo_id = ? AND number IN (SELECT value FROM json_each(?))").bind(repo.id, JSON.stringify(named)).all<{ id: number; number: number }>();
   const taskIds = new Map(results.map((row) => [row.number, row.id]));
@@ -58,6 +59,7 @@ export async function indexPush(env: Env, actor: Recorder, task: number | null, 
     ]),
   );
   await addressSteers(db, actor, repo, review.records);
+  return indexed;
 }
 
 const TEMPLATE = ["```decision", "decision: <one sentence: what you chose>", "reason:", "  - <why>", "```"];

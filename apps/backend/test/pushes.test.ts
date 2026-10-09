@@ -135,6 +135,33 @@ test("a human push that lands a task's pull request is captured once as landed w
   }
 });
 
+test("an indexed push is captured with its commit and decision counts, and a push refs found is not", async (t) => {
+  const gitResponse = await (await fetch("https://artifacts.test")).text();
+  const captured: { event: string; distinct_id: string; properties: Record<string, unknown> }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("https://us.i.posthog.com/")) {
+      captured.push(JSON.parse(String(init!.body)));
+      return new Response(null, { status: 204 });
+    }
+    return new Response(gitResponse);
+  });
+  for (const [actor, expected] of [[push.actor, 1], [{ kind: "system" }, 0]] as const) {
+    const { env } = setup();
+    Object.assign(env, { POSTHOG_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "project-token", POSTHOG_HOST: "https://us.i.posthog.com" });
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (promise: Promise<unknown>) => void pending.push(promise) };
+    const before = captured.length;
+    assert.equal(await deliver(env, { ...push, actor }, 1, ctx), "ack");
+    await Promise.all(pending);
+    const recorded = captured.slice(before).filter((payload) => payload.event === "commits.recorded");
+    assert.equal(recorded.length, expected);
+    if (expected) {
+      const { commit_count, decision_count, task_number, $groups } = recorded[0].properties;
+      assert.deepEqual({ distinct_id: recorded[0].distinct_id, commit_count, decision_count, task_number, $groups }, { distinct_id: "agent:s1", commit_count: 3, decision_count: 1, task_number: 7, $groups: { workspace: "ns" } });
+    }
+  }
+});
+
 test("a human push to any branch indexes its decisions, linked to the task each one names", async () => {
   const { sqlite, env } = setup();
   const human: PushMessage = { repoId: "repo", actor: { kind: "human", person: "u1", via: "session" }, updates: [{ ref: "refs/heads/fix-queue", from: base, to: broken }], at: 100 };
