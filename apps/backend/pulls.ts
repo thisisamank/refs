@@ -1,7 +1,7 @@
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { LineRange, PullCounts, PullDetail, PullStatus, PullSummary } from "./contract/views.ts";
-import { pullStream, recordEvent, type Recorder } from "./events.ts";
+import { pullStream, recordEvent, taskStream, type Recorder } from "./events.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 export interface PullRecord {
@@ -140,6 +140,31 @@ export function markMerged(db: D1Database, actor: Recorder, pull: PullRecord, ti
     db.prepare("UPDATE pulls SET status = 'merged', closed_at = ?, base_sha = ?, head_sha = ?, updated_at = ? WHERE id = ? AND status = 'open'").bind(at, tips.base, tips.head, at, pull.id),
     recordEvent(db, actor, pullStream(pull.id), "pull.merged", { head: tips.head }, at),
   ];
+}
+
+const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
+
+/** The task numbers a text closes with GitHub's keywords: "Closes #12", "fixes: #3", "Resolved #7". */
+export function closingTasks(text: string): number[] {
+  return [...new Set([...text.matchAll(CLOSING)].map((match) => Number(match[1])))];
+}
+
+/**
+ * Closes, with the merge, the open tasks a pull request into the default branch is linked to:
+ * its task, and every task its title or body names with a closing keyword.
+ */
+export async function closeOnMerge(db: D1Database, actor: Recorder, pull: PullRecord, at: number): Promise<D1PreparedStatement[]> {
+  const repo = await db.prepare("SELECT default_branch FROM repos WHERE id = ?").bind(pull.repo_id).first<string>("default_branch");
+  if (pull.base_ref !== repo) return [];
+  const numbers = [...new Set([...(pull.task_number === null ? [] : [pull.task_number]), ...closingTasks(`${pull.title}\n${pull.body}`)])];
+  const { results } = await db
+    .prepare("SELECT id FROM tasks WHERE repo_id = ? AND status = 'open' AND number IN (SELECT value FROM json_each(?))")
+    .bind(pull.repo_id, JSON.stringify(numbers))
+    .all<{ id: number }>();
+  return results.flatMap(({ id }) => [
+    db.prepare("UPDATE tasks SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").bind(at, at, id),
+    recordEvent(db, actor, taskStream(id), "task.closed", { pull: pull.number }, at),
+  ]);
 }
 
 /** What an agent mentioned on a pull request receives: the comment, with where it was made. */

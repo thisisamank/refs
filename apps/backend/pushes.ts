@@ -161,7 +161,8 @@ async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
     else if (reached.size >= MAX_ANCESTORS) console.warn(`merge check for pull ${pull.number} in repo ${record.id} gave up after ${MAX_ANCESTORS} commits of ${pull.base_ref} at ${base.to} without reaching ${head}`);
   }
   if (!merged.length) return;
-  await env.DB.batch(merged.flatMap(({ pull, tips }) => pulls.markMerged(env.DB, actor, pull, tips, at)));
+  const closes = await Promise.all(merged.map(({ pull }) => pulls.closeOnMerge(env.DB, actor, pull, at)));
+  await env.DB.batch(merged.flatMap(({ pull, tips }, index) => [...pulls.markMerged(env.DB, actor, pull, tips, at), ...closes[index]]));
   if (actor.kind !== "human") return;
   for (const { pull } of merged) if (pull.task_number !== null) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, taskNumber: pull.task_number, mergeMethod: "push" });
 }

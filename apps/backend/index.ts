@@ -1046,7 +1046,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const ref = `refs/heads/${row.base_ref}`;
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
-      await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
+      await db.batch([...pulls.markMerged(db, actor, row, tips, at), ...(await pulls.closeOnMerge(db, actor, row, at)), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
       if (row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, taskNumber: row.task_number, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },

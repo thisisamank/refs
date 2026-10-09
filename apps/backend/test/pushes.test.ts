@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { closingTasks } from "../pulls.ts";
 import { consumePushes, reconcilePushes, type PushMessage } from "../pushes.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -142,6 +143,33 @@ test("a human push to any branch indexes its decisions, linked to the task each 
   sqlite.exec("DELETE FROM decisions; DELETE FROM tasks");
   assert.equal(await deliver(env, { ...human, at: 101 }), "ack");
   assert.deepEqual({ ...sqlite.prepare("SELECT task_id FROM decisions").get() }, { task_id: null });
+});
+
+test("a merge into the default branch closes the pull request's task and the tasks it names with closing keywords", async () => {
+  const { sqlite, env } = setup();
+  sqlite.exec("INSERT INTO tasks (id, repo_id, number, title, author_id, created_at, updated_at) VALUES (2, 'repo', 8, 't', 'u1', 0, 0), (3, 'repo', 9, 't', 'u1', 0, 0); UPDATE pulls SET task_id = 1, body = 'Fixes #8 and resolves: #99'");
+  assert.equal(await deliver(env, push), "ack");
+  assert.deepEqual(
+    sqlite.prepare("SELECT number, status FROM tasks ORDER BY number").all().map((row) => ({ ...row })),
+    [
+      { number: 7, status: "closed" },
+      { number: 8, status: "closed" },
+      { number: 9, status: "open" },
+    ],
+  );
+  assert.equal(count(sqlite, "SELECT count(*) AS n FROM events WHERE kind = 'task.closed' AND json_extract(data, '$.pull') = 1"), 2);
+});
+
+test("closing keywords follow GitHub's", () => {
+  assert.deepEqual(closingTasks("Closes #1, fixes: #2\nRESOLVED #3. Fix #2 again. close #4"), [1, 2, 3, 4]);
+  assert.deepEqual(closingTasks("See #5, closing #6, prefix#7, closes#8, enclosed #9"), []);
+});
+
+test("a merge into another branch closes no task", async () => {
+  const { sqlite, env } = setup();
+  sqlite.exec("UPDATE repos SET default_branch = 'trunk'; UPDATE pulls SET task_id = 1, body = 'Closes #7'");
+  assert.equal(await deliver(env, push), "ack");
+  assert.equal(count(sqlite, "SELECT count(*) AS n FROM tasks WHERE status = 'closed'"), 0);
 });
 
 function sweepable(seeded: boolean) {

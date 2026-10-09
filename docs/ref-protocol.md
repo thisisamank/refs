@@ -84,7 +84,8 @@ Every session event (`session.started`, `session.tasked`, `session.instructed`, 
 - Non-fast-forward updates to agent branches are rejected, so force-push is impossible. On rejection the agent fetches, rebases and retries.
 - A push that touches any other ref is rejected as a whole, with git's normal `! [remote rejected] <ref> (<reason>)` per ref.
 - Agent pushes are checked before they land: every new commit must carry valid decision records or `Decision: none` (see below). Human pushes are not checked.
-- Landing the task branch on the default branch is a human `Verdict`.
+- Landing an agent branch on the default branch is a human `Verdict`.
+- When a pull request merges into the default branch, the origin closes its linked task and every open task its title or body names with a closing keyword (`close`, `fix` or `resolve` in any form, as in `Closes #12`). Each close records `task.closed` with the pull request number. A merge into any other branch closes nothing.
 
 ## Decision records
 

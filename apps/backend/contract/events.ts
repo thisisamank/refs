@@ -11,7 +11,7 @@ export type Stream = "org" | `repo:${string}` | `task:${number}` | `pull:${numbe
 interface Payloads {
   "task.opened": { readonly title: string };
   "task.commented": { readonly body: string; readonly html: string; readonly editedAt: Timestamp | null };
-  "task.closed": Record<string, never>;
+  "task.closed": { readonly pull?: number };
   "task.reopened": Record<string, never>;
   "task.renamed": { readonly from: string; readonly to: string };
   "task.assigned": { readonly assignee: PersonRef };
