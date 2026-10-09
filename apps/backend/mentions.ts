@@ -3,7 +3,7 @@ import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
 import { recordEvent, repoStream } from "./events.ts";
-import { taskBranch } from "@refs/protocol";
+import { branchProblem, taskBranch } from "@refs/protocol";
 import { escapeHtml } from "./markdown.ts";
 import type { PullRecord } from "./pulls.ts";
 import type { TaskRecord } from "./tasks.ts";
@@ -14,10 +14,12 @@ export interface MentionSubject {
   readonly title: string;
   readonly task: TaskRecord | null;
   readonly pull: number | null;
+  /** The pull request's head branch, which assigning on the pull request hands over. */
+  readonly branch: string | null;
 }
 
-export const onTask = (task: TaskRecord): MentionSubject => ({ repoId: task.repo_id, title: task.title, task, pull: null });
-export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number">, task: TaskRecord | null): MentionSubject => ({ repoId: pull.repo_id, title: pull.title, task, pull: pull.number });
+export const onTask = (task: TaskRecord): MentionSubject => ({ repoId: task.repo_id, title: task.title, task, pull: null, branch: null });
+export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number" | "head_ref">, task: TaskRecord | null): MentionSubject => ({ repoId: pull.repo_id, title: pull.title, task, pull: pull.number, branch: pull.head_ref });
 
 const MENTION = /@agent\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const MAX_MENTION_BODY = 4000;
@@ -29,7 +31,8 @@ export function mentionedSessions(text: string): string[] {
 
 /**
  * Delivers `text` to every live session it newly mentions on the subject's repository, skipping sessions
- * `before` already mentioned. With `assign` and an open task, each of them also takes the task. When a human mentions
+ * `before` already mentioned. With `assign`, each of them also takes the work: on a pull request its head branch,
+ * with its task when that task is open; on a task, the task and its branch. When a human mentions
  * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
  * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
  * On a pull request, the agent's reply goes back there; with `thread`, into that review thread.
@@ -51,7 +54,9 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
     .all<{ id: string; user_id: string; machine: string | null; runtime: string; client_session: string | null; top: number }>();
   const at = now();
   const stream = repoStream(subject.repoId);
-  const assign = Boolean(options.assign) && task?.status === "open";
+  const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id, r.default_branch FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(subject.repoId).first<{ name: string; namespace_id: string; default_branch: string }>())!;
+  const work = options.assign ? handover(subject, repo.default_branch) : null;
+  const assign = work !== null;
   const owner = actor.kind === "human" ? actor.person.id : null;
   const ours = (session: (typeof results)[number]) => session.user_id === owner && Boolean(session.top) && session.machine !== null;
   const online = owner && results.some(ours) ? new Set(await env.USER_HUB.get(env.USER_HUB.idFromName(owner)).connected()) : new Set<string>();
@@ -61,7 +66,7 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   for (const session of results) {
     const reachable = ours(session) && online.has(session.machine!);
     const run = reachable && session.runtime === "claude-code";
-    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(task!.id, taskBranch(task!.number), session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: task!.number, branch: taskBranch(task!.number) }, at));
+    if (work) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.task?.id ?? null, work.branch, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: work.task?.number ?? null, branch: work.branch }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
     const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
@@ -69,7 +74,6 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
-  const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(subject.repoId).first<{ name: string; namespace_id: string }>())!;
   if (actor.kind === "human") {
     const channel = options.thread ? "thread" : pull ? "pull" : "task";
     captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, taskNumber: task?.number ?? null, channel, assigned: assign });
@@ -104,6 +108,14 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
       if (!dispatched) await db.prepare("UPDATE events SET data = json_remove(data, '$.wake') WHERE id = ?").bind(mention).run();
     }),
   ]);
+}
+
+/** The task and branch assigning on `subject` hands over, or null when it has none an agent may take. */
+function handover(subject: MentionSubject, defaultBranch: string): { task: TaskRecord | null; branch: string } | null {
+  const task = subject.task?.status === "open" ? subject.task : null;
+  if (subject.branch === null) return task && { task, branch: taskBranch(task.number) };
+  const own = task !== null && subject.branch === taskBranch(task.number);
+  return own || branchProblem(subject.branch, defaultBranch) === null ? { task, branch: subject.branch } : null;
 }
 
 interface AgentName {

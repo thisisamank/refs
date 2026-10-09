@@ -33,6 +33,7 @@ test("describes each delivery as an instruction the agent can act on", () => {
   const mention = { type: "mention", id: "44", task: 1, pull: null, title: "Fix login", body: "@agent/x why?", assigned: false, run: false, by: { person: "Aman" } } as const;
   assert.equal(describeDelivery(mention), 'Aman mentioned you on task #1 "Fix login": "@agent/x why?" Answer with refs_reply (mention 44).');
   assert.match(describeDelivery({ ...mention, assigned: true }), /^Aman assigned you task #1 "Fix login" .*refs_take with task 1.*push to tasks\/1.*refs_reply \(mention 44\).*refs_release/);
+  assert.match(describeDelivery({ ...mention, task: null, pull: 3, title: "Queue pushes", assigned: true }), /^Aman assigned you pull request #3 "Queue pushes" .*refs_take with pull 3.*push to its branch/);
   assert.equal(describeDelivery({ ...mention, task: null, pull: 3, title: "Queue pushes" }), 'Aman mentioned you on pull request #3 "Queue pushes": "@agent/x why?" Answer with refs_reply (mention 44).');
   assert.match(describeDelivery({ ...mention, run: true }), /A sub-agent on your machine is handling it \(mention 44\)/);
   assert.equal(describeDelivery({ type: "run", id: "45", mention: "44", ok: true, summary: "Answered." }), "Your sub-agent finished mention 44: Answered.");

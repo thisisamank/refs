@@ -74,7 +74,7 @@ type Steering = Route.ComponentProps["loaderData"] & {
 const SteeringContext = createContext<Steering | null>(null);
 
 function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; before: string; draft: string | null; onDraft: (draft: string | null) => void }) {
-  const { agents, revision, task, onTask, canResolve } = useContext(SteeringContext)!;
+  const { agents, revision, onTask, canResolve } = useContext(SteeringContext)!;
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const area = useRef<HTMLDivElement>(null);
@@ -103,10 +103,10 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
           onValueChange={setBody}
           maxLength={MAX_BODY_LENGTH}
           rows={3}
-          description="Steer: the agent answers here, and this closes when it pushes a decision that supersedes this one. Try on a new branch: a new task redoes this step on its own branch, and this one stays as it is."
+          description="Steer: the agent answers here, and this closes when it pushes a decision that supersedes this one. Try on a new branch: a new branch redoes this step with its own pull request, and this one stays as it is."
         />
       </div>
-      <MentionTools agents={agents} body={body} onBody={setBody} canAssign={task !== null} />
+      <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
       {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={() => onDraft(null)}>
@@ -145,7 +145,7 @@ function BranchFrom({ commit, step, title }: { commit: string; step: number; tit
           <input type="hidden" name="intent" value="branch" />
           <input type="hidden" name="from" value={commit} />
           <h2 className="m-0 text-lg font-semibold">Branch from step {step}</h2>
-          <p className="m-0 text-sm text-kumo-subtle">A new task continues from this step on its own branch, with its own pull request. This pull request stays as it is.</p>
+          <p className="m-0 text-sm text-kumo-subtle">A new branch continues from this step, with its own pull request linked to the same task. This pull request stays as it is.</p>
           <Input label="Title" name="title" defaultValue={`${title}: another path from step ${step}`.slice(0, MAX_TITLE_LENGTH)} maxLength={MAX_TITLE_LENGTH} required />
           <InputArea label="What should the agent try from here?" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={4} />
           <MentionTools agents={agents} body={body} onBody={setBody} canAssign />

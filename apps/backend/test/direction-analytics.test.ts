@@ -29,7 +29,7 @@ test("a person directing a live agent is captured once per mention, without the 
     return new Response(null, { status: 204 });
   });
   const { env, ctx, pending } = setup();
-  await deliverMentions(env, ctx, human, onPull({ repo_id: "repo", number: 2, title: "Private title" }, task), `@agent/${SESSION} private instruction`, 3, { thread: 5 });
+  await deliverMentions(env, ctx, human, onPull({ repo_id: "repo", number: 2, title: "Private title", head_ref: "tasks/7" }, task), `@agent/${SESSION} private instruction`, 3, { thread: 5 });
   await deliverMentions(env, ctx, human, onTask(task), "no agent named here", 4);
   await Promise.all(pending);
   assert.equal(payloads.length, 1);

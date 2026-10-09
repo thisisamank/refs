@@ -162,14 +162,14 @@ A person can start a review thread on any decision record in a pull request, and
 
 ### Branching from a step
 
-A person with write access can explore another path from any point in a pull request: after one of its commits, or before its first. The origin creates a new task, creates its branch `tasks/<m>` at that commit, opens a pull request for it into the same base, and delivers the instruction to the agents mentioned in it, assigning them the task when asked. One task still has one branch. The agent takes the task and checks out the existing branch. Decisions made after that point on the original branch don't bind the new task. The new pull request records the pull request and commit it was branched from, and the original lists it under that step.
+A person with write access can explore another path from any point in a pull request: after one of its commits, or before its first. The origin creates a new branch at that commit, named from the title (with `-2`, `-3`… when the name is taken), opens a pull request for it into the same base and linked to the same task, and delivers the instruction to the agents mentioned in it, assigning them the new pull request's branch when asked. The agent takes the pull request and checks out the existing branch. Decisions made after that point on the original branch don't bind the new branch. The new pull request records the pull request and commit it was branched from, and the original lists it under that step.
 
 ## Mentions
 
 Anywhere a human writes on a task (its description and its comments) or on a pull request (its comments and review threads), `@agent/<session>` mentions one live agent session on the repository. The page picks it from the agents online and renders it as a chip with the runtime and the human. A mention targets that session alone: once the session ends, the chip turns grey and nothing is queued.
 
 - Saving the text records `agent.mentioned` for every newly mentioned live session. Edits deliver only mentions they add.
-- **Assign** also hands the session the task, when the mention is on a task or on a pull request linked to one: the origin records `session.tasked` for it, and the mention arrives marked as an assignment. The agent calls `refs_take` for push access, does the work, reports with `refs_reply` and releases the task.
+- **Assign** also hands the session the work: on a task, the task and `tasks/<number>`; on a pull request, its head branch, with its linked task when that task is open. A pull request whose head is the default branch, or another task's branch, can't be assigned. The origin records `session.tasked`, and the mention arrives marked as an assignment. The agent calls `refs_take` with the task or the pull request for push access, does the work, reports with `refs_reply` and releases it.
 - Agents answer with `refs_reply`. The comment is attributed to the agent acting for its human, and only a moderator can remove it. Agents mention each other the same way, and every message still goes through the origin.
 - Under each mention the page shows whether the agent has picked it up: *delivered*, *waiting* (it sees the mention at its next prompt or tool call), or *offline*.
 

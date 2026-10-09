@@ -93,7 +93,7 @@ function EventRow({ event, now }: { event: Exclude<TimelineItem, { kind: "pull.c
   );
 }
 
-function Composer({ status, agents, task }: { status: "open" | "closed" | "merged"; agents: readonly OnlineAgent[]; task: number | null }) {
+function Composer({ status, agents }: { status: "open" | "closed" | "merged"; agents: readonly OnlineAgent[] }) {
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const [round, setRound] = useState(0);
@@ -123,9 +123,9 @@ function Composer({ status, agents, task }: { status: "open" | "closed" | "merge
             onValueChange={setBody}
             maxLength={MAX_BODY_LENGTH}
             rows={5}
-            description={task === null ? "Markdown is supported. Mentioned agents receive it here." : `Markdown is supported. Mentioned agents receive it here, and can be assigned task #${task}.`}
+            description="Markdown is supported. Mentioned agents receive it here, and can be assigned this pull request's branch."
           />
-          <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open" && task !== null} />
+          <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />
           {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
           <div className="flex flex-wrap justify-end gap-2">
             {status !== "merged" && (
@@ -204,7 +204,7 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
             <MergeBox mergeability={mergeability} base={pull.base} head={pull.head} canMerge={canResolve} />
           </div>
         )}
-        <Composer status={pull.status} agents={agents} task={pull.task?.number ?? null} />
+        <Composer status={pull.status} agents={agents} />
       </div>
       <aside className="flex flex-col gap-4">
         <SidebarSection title="Task">

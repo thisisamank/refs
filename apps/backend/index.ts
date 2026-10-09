@@ -42,7 +42,7 @@ import { AGENT_IDLE_SECONDS, AGENT_ONLINE_SECONDS, decidePermission, pendingPerm
 import * as pulls from "./pulls.ts";
 import { pusher, type PushMessage } from "./pushes.ts";
 import * as tasks from "./tasks.ts";
-import { claimableBranch, parseDecisions, refProblem } from "@refs/protocol";
+import { branchProblem, claimableBranch, parseDecisions, refProblem } from "@refs/protocol";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 24 * 7;
 const ROLE_ORDER = "CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END";
@@ -846,6 +846,14 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
 
   const linkedTask = () => (row.task_number === null ? Promise.resolve(null) : tasks.findTaskRecord(db, row.repo_id, row.task_number));
   const subject = async () => onPull(row, await linkedTask());
+  /** A branch name from `title` that the repository doesn't have yet and that agents may push. */
+  async function freshBranch(title: string): Promise<string> {
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "branch";
+    const [{ branches }, base] = await Promise.all([gitRefs(), db.prepare("SELECT default_branch FROM repos WHERE id = ?").bind(row.repo_id).first<string>("default_branch")]);
+    let name = slug;
+    for (let n = 2; branches.has(name) || branchProblem(name, base!) !== null; n++) name = `${slug}-${n}`;
+    return name;
+  }
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
   const captureReview = (name: "work.rejected" | "review.thread_resolved") => {
     if (actor.kind === "human" && row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, taskNumber: row.task_number });
@@ -966,17 +974,15 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       if (from !== changes.base && step === -1) return invalid(`${from.slice(0, 7)} is not a step of this pull request.`);
       const point = step === -1 ? `the start of #${row.number}, before its first step` : `step ${step + 1} of #${row.number}, ${from.slice(0, 7)} ${changes.commits[step].title}`;
       const body = `Branched from ${point}.\n\n${text}`;
-      const created = await tasks.createTaskRecord(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, assigneeId: null, labelIds: [] });
-      const head = `tasks/${created.number}`;
+      const head = await freshBranch(name);
       const pushed = await pushRef(await handle(), `refs/heads/${head}`, "0".repeat(40), from, []);
       if (!pushed.ok) return invalid(`Couldn't create ${head}: ${pushed.reason}.`);
       await recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref: `refs/heads/${head}`, from: null, to: from }] }, now()).run();
-      const number = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: created.id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
-      const task = (await tasks.findTaskRecord(db, row.repo_id, created.number))!;
+      const number = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: row.task_id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
       const fresh = (await pulls.findPull(db, row.repo_id, number))!;
-      const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this task.`;
-      await deliverMentions(deps.env, deps.ctx, actor, onPull(fresh, task), pulls.mentionText(fresh, deps.origin, briefing), null, { assign });
-      return ok({ pull: number, task: created.number });
+      const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this branch.`;
+      await deliverMentions(deps.env, deps.ctx, actor, onPull(fresh, await linkedTask()), pulls.mentionText(fresh, deps.origin, briefing), null, { assign });
+      return ok({ pull: number });
     },
 
     async branches() {

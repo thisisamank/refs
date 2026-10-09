@@ -311,10 +311,10 @@ export interface Pull {
   steer(input: SteerInput): Promise<Outcome<{ readonly thread: number }>>;
   threads(): Promise<ReviewThread[]>;
   /**
-   * Explores another path from a point in this pull request's reasoning: a new task whose branch starts at
-   * `from`, and a pull request for it into the same base. Only people with write access may branch.
+   * Explores another path from a point in this pull request's reasoning: a new branch, named from the title, that
+   * starts at `from`, and a pull request for it into the same base, linked to the same task. Only people with write access may branch.
    */
-  branch(input: BranchInput): Promise<Outcome<{ readonly pull: number; readonly task: number }>>;
+  branch(input: BranchInput): Promise<Outcome<{ readonly pull: number }>>;
   /** Pull requests branched from this one. */
   branches(): Promise<PullBranch[]>;
   /** Agents mentioned in the reply receive it with the thread's lines; their answer comes back into the thread. */
