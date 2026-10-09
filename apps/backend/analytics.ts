@@ -87,7 +87,7 @@ async function deliver(url: string, payload: object): Promise<void> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000),
-      redirect: "error",
+      redirect: "manual",
     });
     if (!response.ok) console.warn("posthog_delivery_failed", { status: response.status });
     await response.body?.cancel();

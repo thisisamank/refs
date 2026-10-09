@@ -26,7 +26,7 @@ test("delivery uses stable identity and an explicit property allowlist", async (
   await Promise.all(ctx.pending);
   assert.equal(request?.url, "https://us.i.posthog.com/i/v0/e/");
   assert.equal(request.init.method, "POST");
-  assert.equal(request.init.redirect, "error");
+  assert.equal(request.init.redirect, "manual");
   assert.ok(request.init.signal instanceof AbortSignal);
   const payload = JSON.parse(String(request.init.body));
   assert.equal(payload.api_key, "project-token");
