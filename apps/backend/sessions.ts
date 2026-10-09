@@ -1,4 +1,5 @@
 import { describeDeliveries, hookOutput, taskBranch, type Delivery } from "@refs/protocol";
+import { captureWorkEvent } from "./analytics.ts";
 import { createAgentSession, now, randomToken, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 import type { PermissionRequest } from "./contract/views.ts";
@@ -93,7 +94,7 @@ export interface Answer {
  * client over OAuth, on one repository, and outlives the connection: it belongs to the client's
  * conversation (`clientSession`, sent by Claude Code's hooks), so a reconnect picks it back up.
  */
-export function agentSessions(env: Env, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null) {
+export function agentSessions(env: Env, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null, ctx?: Pick<ExecutionContext, "waitUntil">) {
   const db = env.DB;
 
   function live(row: SessionRow | null): row is SessionRow {
@@ -181,6 +182,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime, task: null }, now()),
         db.prepare("UPDATE agent_sessions SET started_event = (SELECT max(id) FROM events WHERE stream = ?1 AND kind = 'session.started' AND session_id = ?2) WHERE id = ?2").bind(repoStream(repo.id), session.id),
       ]);
+      if (ctx) captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id });
 
       const remote = `${origin}/${repo.full_name}.git`;
       const git =
@@ -204,6 +206,7 @@ export function agentSessions(env: Env, userId: string, mcpSession: string, runt
         db.prepare("UPDATE agent_sessions SET task_id = ? WHERE id = ? AND ended_at IS NULL").bind(record.id, row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, task: record.number }, now()),
       ]);
+      if (ctx) captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, taskNumber: record.number });
       const branch = taskBranch(record.number);
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;

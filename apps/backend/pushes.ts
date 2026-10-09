@@ -1,3 +1,4 @@
+import { captureWorkEvent } from "./analytics.ts";
 import { agentSessionById, now, type User } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import { indexPush } from "./decisions.ts";
@@ -42,11 +43,11 @@ function pushedKey(updates: readonly RefUpdate[]): string {
  * Records a push and carries out what it means. Every step is safe to repeat, so a message delivered twice, or retried
  * after failing halfway, ends in the same state as one delivered once. Returns false when the push can never be processed.
  */
-export async function processPush(env: Env, message: PushMessage): Promise<boolean> {
+export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, message: PushMessage): Promise<boolean> {
   const [record, actor] = await Promise.all([findRepoRecordById(env.DB, message.repoId), resolvePusher(env.DB, message.actor)]);
   if (!record || !actor) return false;
   await recordEvent(env.DB, actor, repoStream(record.id), "repo.pushed", { updates: message.updates }, message.at, null, pushedKey(message.updates)).run();
-  await detectMerges(env, actor, record, message.updates);
+  await detectMerges(env, ctx, actor, record, message.updates);
   const task = pushedTask(actor, message.updates);
   if (task) await indexPush(env, actor, task.number, record, task.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
@@ -128,7 +129,7 @@ function describe(message: PushMessage): string {
 }
 
 /** The queue consumer: retries a failed push with backoff until the queue dead-letters it, and logs every push that lands in the dead-letter queue. */
-export async function consumePushes(batch: MessageBatch<PushMessage>, env: Env): Promise<void> {
+export async function consumePushes(batch: MessageBatch<PushMessage>, env: Env, ctx: Pick<ExecutionContext, "waitUntil">): Promise<void> {
   for (const msg of batch.messages) {
     if (batch.queue.endsWith("-dlq")) {
       console.error(`push dead-lettered after ${msg.attempts} attempts: ${describe(msg.body)}`, JSON.stringify(msg.body));
@@ -136,7 +137,7 @@ export async function consumePushes(batch: MessageBatch<PushMessage>, env: Env):
       continue;
     }
     try {
-      if (!(await processPush(env, msg.body))) console.error(`push dropped, its repository or pusher no longer exists: ${describe(msg.body)}`);
+      if (!(await processPush(env, ctx, msg.body))) console.error(`push dropped, its repository or pusher no longer exists: ${describe(msg.body)}`);
       msg.ack();
     } catch (error) {
       console.error(`push failed on attempt ${msg.attempts}, retrying: ${describe(msg.body)}`, error);
@@ -146,7 +147,7 @@ export async function consumePushes(batch: MessageBatch<PushMessage>, env: Env):
 }
 
 /** A push that brings an open pull request's head into its base merges it, however the merge was made. */
-async function detectMerges(env: Env, actor: Recorder, record: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
+async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Recorder, record: RepoRecord, updates: readonly RefUpdate[]): Promise<void> {
   const moved = new Map(updates.flatMap((update) => (update.to && update.ref.startsWith("refs/heads/") ? [[update.ref.slice("refs/heads/".length), { from: update.from, to: update.to }] as const] : [])));
   if (!moved.size) return;
   const candidates = (await pulls.openPulls(env.DB, record.id)).filter((pull) => moved.has(pull.base_ref));
@@ -155,15 +156,18 @@ async function detectMerges(env: Env, actor: Recorder, record: RepoRecord, updat
   const tips = (await readRefs(handle)).branches;
   const reachable = new Map<string, Promise<Map<string, number>>>();
   const at = now();
-  const merged: D1PreparedStatement[] = [];
+  const merged: { pull: pulls.PullRecord; tips: { base: string; head: string } }[] = [];
   for (const pull of candidates) {
     const head = tips.get(pull.head_ref);
     const base = moved.get(pull.base_ref)!;
     if (!head) continue;
     if (!reachable.has(base.to)) reachable.set(base.to, ancestors(handle, base.to));
     const reached = await reachable.get(base.to)!;
-    if (reached.has(head)) merged.push(...pulls.markMerged(env.DB, actor, pull, { base: base.from ?? base.to, head }, at));
+    if (reached.has(head)) merged.push({ pull, tips: { base: base.from ?? base.to, head } });
     else if (reached.size >= MAX_ANCESTORS) console.warn(`merge check for pull ${pull.number} in repo ${record.id} gave up after ${MAX_ANCESTORS} commits of ${pull.base_ref} at ${base.to} without reaching ${head}`);
   }
-  if (merged.length) await env.DB.batch(merged);
+  if (!merged.length) return;
+  await env.DB.batch(merged.flatMap(({ pull, tips }) => pulls.markMerged(env.DB, actor, pull, tips, at)));
+  if (actor.kind !== "human") return;
+  for (const { pull } of merged) if (pull.task_number !== null) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, taskNumber: pull.task_number, mergeMethod: "push" });
 }

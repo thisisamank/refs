@@ -1,4 +1,4 @@
-import type { Actor } from "./contract/actor.ts";
+import type { Actor, Role } from "./contract/actor.ts";
 import type { Visibility } from "./contract/views.ts";
 
 interface AnalyticsConfig {
@@ -8,9 +8,10 @@ interface AnalyticsConfig {
 }
 
 type AccountEvent =
-  | { readonly name: "account.signed_up"; readonly userId: string; readonly entryPath: "waitlist" | "admin" }
-  | { readonly name: "account.approved"; readonly userId: string; readonly approvalPath: "waitlist" | "admin" }
-  | { readonly name: "account.signed_in"; readonly userId: string };
+  | { readonly name: "account.signed_up"; readonly userId: string; readonly entryPath: "waitlist" | "admin" | "invitation" }
+  | { readonly name: "account.approved"; readonly userId: string; readonly approvalPath: "waitlist" | "admin" | "invitation" }
+  | { readonly name: "account.signed_in"; readonly userId: string }
+  | { readonly name: "member.joined"; readonly userId: string; readonly namespaceId: string; readonly role: Role; readonly joinPath: "new_account" | "existing_account" };
 
 type RepositoryEvent = {
   readonly namespaceId: string;
@@ -23,6 +24,14 @@ type RepositoryEvent = {
   | { readonly name: "repo.provision_failed"; readonly reason: "conflict" | "storage_unavailable" }
 );
 
+type WorkEvent = { readonly repoId: string } & (
+  | { readonly name: "agent.connected" }
+  | { readonly name: "task.taken" | "agent.push_accepted"; readonly taskNumber: number }
+  | { readonly name: "work.landed"; readonly taskNumber: number; readonly mergeMethod: "web" | "push" }
+);
+
+type EventName = AccountEvent["name"] | RepositoryEvent["name"] | WorkEvent["name"];
+
 const HOSTS = new Set(["https://us.i.posthog.com", "https://eu.i.posthog.com"]);
 
 export function captureAccountEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, event: AccountEvent): void {
@@ -31,28 +40,42 @@ export function captureAccountEvent(config: AnalyticsConfig, ctx: Pick<Execution
     is_user_activity: event.name !== "account.approved",
     ...(event.name === "account.signed_up" ? { entry_path: event.entryPath } : {}),
     ...(event.name === "account.approved" ? { approval_path: event.approvalPath } : {}),
+    ...(event.name === "member.joined" ? { namespace_id: event.namespaceId, role: event.role, join_path: event.joinPath } : {}),
   };
   if (!event.userId) return;
   capture(config, ctx, `human:${event.userId}`, event.name, properties);
 }
 
 export function captureRepositoryEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, event: RepositoryEvent): void {
-  if (actor.kind === "anonymous") return;
-  const properties = {
-    actor_kind: actor.kind,
-    subject_kind: actor.kind,
-    is_user_activity: actor.kind === "human",
-    auth_method: actor.kind === "human" ? actor.via : "agent",
+  captureActorEvent(config, ctx, actor, event.name, {
     namespace_id: event.namespaceId,
     namespace_kind: event.namespaceKind,
     visibility: event.visibility,
     entry_path: event.entryPath,
     ...(event.entryPath === "import" ? { import_provider: importProvider(event.importUrl) } : {}),
     ...(event.name === "repo.provision_failed" ? { failure_reason: event.reason } : { repo_id: event.repoId }),
-    ...(actor.kind === "agent" ? { owner_id: `human:${actor.onBehalfOf.id}`, $process_person_profile: false } : {}),
-  };
+  });
+}
+
+export function captureWorkEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, event: WorkEvent): void {
+  captureActorEvent(config, ctx, actor, event.name, {
+    repo_id: event.repoId,
+    ...(event.name === "agent.connected" ? {} : { task_number: event.taskNumber }),
+    ...(event.name === "work.landed" ? { merge_method: event.mergeMethod } : {}),
+  });
+}
+
+function captureActorEvent(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, name: EventName, properties: object): void {
+  if (actor.kind === "anonymous") return;
   const identity = actor.kind === "human" ? `human:${actor.person.id}` : `agent:${actor.sessionId}`;
-  capture(config, ctx, identity, event.name, properties);
+  capture(config, ctx, identity, name, {
+    actor_kind: actor.kind,
+    subject_kind: actor.kind,
+    is_user_activity: actor.kind === "human",
+    auth_method: actor.kind === "human" ? actor.via : "agent",
+    ...properties,
+    ...(actor.kind === "agent" ? { owner_id: `human:${actor.onBehalfOf.id}`, $process_person_profile: false } : {}),
+  });
 }
 
 function importProvider(url: string | undefined): "github" | "gitlab" | "bitbucket" | "other" {
@@ -65,7 +88,7 @@ function importProvider(url: string | undefined): "github" | "gitlab" | "bitbuck
   return "other";
 }
 
-function capture(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, identity: string, name: AccountEvent["name"] | RepositoryEvent["name"], properties: object): void {
+function capture(config: AnalyticsConfig, ctx: Pick<ExecutionContext, "waitUntil">, identity: string, name: EventName, properties: object): void {
   const host = config.POSTHOG_HOST;
   if (config.POSTHOG_ENABLED !== "true" || !config.POSTHOG_PROJECT_TOKEN || !host || !HOSTS.has(host)) return;
   const payload = {

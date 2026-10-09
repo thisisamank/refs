@@ -153,7 +153,7 @@ export const mcpApi = {
         if (!connection) return result({ content: [{ type: "text", text: "This client did not send an Mcp-Session-Id. Reconnect the refs MCP server." }], isError: true });
         const args = (params.arguments ?? {}) as Json;
         const clientSession = typeof args.client_session === "string" && args.client_session ? args.client_session.slice(0, 128) : null;
-        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin, clientSession);
+        const sessions = agentSessions(env, userId, connection, runtimeOf(connection), origin, clientSession, ctx);
         try {
           const answer = await tool.run(sessions, args);
           const { text, refs } = typeof answer === "string" ? { text: answer, refs: undefined } : answer;

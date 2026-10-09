@@ -55,10 +55,10 @@ function setup() {
   return { sqlite, env, failNext: (count: number) => (failures = count) };
 }
 
-async function deliver(env: Env, body: PushMessage, attempts = 1): Promise<"ack" | "retry"> {
+async function deliver(env: Env, body: PushMessage, attempts = 1, ctx: Pick<ExecutionContext, "waitUntil"> = { waitUntil() {} }): Promise<"ack" | "retry"> {
   let outcome: "ack" | "retry" | undefined;
   const message = { body, attempts, ack: () => (outcome = "ack"), retry: () => (outcome = "retry") };
-  await consumePushes({ queue: "refs-pushes", messages: [message] } as unknown as MessageBatch<PushMessage>, env);
+  await consumePushes({ queue: "refs-pushes", messages: [message] } as unknown as MessageBatch<PushMessage>, env, ctx);
   return outcome!;
 }
 
@@ -101,6 +101,35 @@ test("a push is indexed under the task its session held when it pushed, after th
     assert.equal(await deliver(env, push), "ack");
     assert.deepEqual({ ...sqlite.prepare("SELECT task_id FROM decisions").get() }, { task_id: 1 });
     assert.deepEqual(outcome(sqlite), once);
+  }
+});
+
+test("a human push that lands a task's pull request is captured once as landed work, and a push refs found is not", async (t) => {
+  const gitResponse = await (await fetch("https://artifacts.test")).text();
+  const captured: { event: string; distinct_id: string; properties: Record<string, unknown> }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (String(url).startsWith("https://us.i.posthog.com/")) {
+      captured.push(JSON.parse(String(init!.body)));
+      return new Response(null, { status: 204 });
+    }
+    return new Response(gitResponse);
+  });
+  for (const [actor, expected] of [[{ kind: "human", person: "u1", via: "token" }, 1], [{ kind: "system" }, 0]] as const) {
+    const { sqlite, env } = setup();
+    sqlite.exec("UPDATE pulls SET task_id = 1");
+    Object.assign(env, { POSTHOG_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "project-token", POSTHOG_HOST: "https://us.i.posthog.com" });
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (promise: Promise<unknown>) => void pending.push(promise) };
+    const before = captured.length;
+    assert.equal(await deliver(env, { ...push, actor }, 1, ctx), "ack");
+    assert.equal(await deliver(env, { ...push, actor }, 1, ctx), "ack");
+    await Promise.all(pending);
+    const landed = captured.slice(before).filter((payload) => payload.event === "work.landed");
+    assert.equal(landed.length, expected);
+    if (expected) {
+      assert.equal(landed[0].distinct_id, "human:u1");
+      assert.deepEqual({ repo_id: landed[0].properties.repo_id, task_number: landed[0].properties.task_number, merge_method: landed[0].properties.merge_method }, { repo_id: "repo", task_number: 7, merge_method: "push" });
+    }
   }
 });
 

@@ -76,6 +76,6 @@ function provider(origin: string): OAuthProvider<Env> {
 
 export default {
   fetch: (request, env, ctx) => provider(new URL(request.url).origin).fetch(request, withHints(env, ctx), ctx),
-  queue: (batch, env, ctx) => consumePushes(batch, withHints(env, ctx)),
+  queue: (batch, env, ctx) => consumePushes(batch, withHints(env, ctx), ctx),
   scheduled: (_controller, env, ctx) => reconcilePushes(withHints(env, ctx)),
 } satisfies ExportedHandler<Env, PushMessage>;

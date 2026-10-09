@@ -13,15 +13,17 @@ Running `wrangler deploy` without the override disables collection again.
 
 | Event | Trigger | Allowed event properties |
 | --- | --- | --- |
-| `account.signed_up` | Account creation succeeds | `entry_path`: `waitlist` or `admin` |
-| `account.approved` | Account activation succeeds | `approval_path`: `waitlist` or `admin` |
+| `account.signed_up` | Account creation succeeds | `entry_path`: `waitlist`, `admin`, or `invitation` |
+| `account.approved` | Account activation succeeds | `approval_path`: `waitlist`, `admin`, or `invitation` |
 | `account.signed_in` | An active account receives a login session | None |
+| `member.joined` | An invitation adds the account to a namespace | `namespace_id`, `role`, `join_path`: `new_account` or `existing_account` |
 
 All events use `human:<immutable user ID>` as their distinct ID.
 Common properties are `schema_version`, `subject_kind`, `is_user_activity`, and `$geoip_disable`.
 The subject is the account holder. Approval is not activity by that person.
 Admin signup includes automatic approval and login. Separate admin signups from external pilot cohorts.
-Invited accounts are not covered in this set. Do not treat these events as complete onboarding coverage.
+An invitation signup sends signup, approval, membership, and login together. Approval by invitation is not activity by that person.
+An existing account that accepts an invitation sends only `member.joined`. A join is not proof of team use.
 
 Use signup, approval, and login as separate steps. Approval delay is not user abandonment.
 Login is not product activation. Activation requires a completed human-reviewed agent work cycle.
@@ -62,6 +64,25 @@ A personal namespace does not prove solo use. An organization namespace does not
 Namespace IDs permit later correlation with work-cycle events. PostHog group creation remains a later step.
 No event in this set proves that GitHub was replaced, that review happened, or that the user returned.
 
+## Agent work-cycle events
+
+| Event | Trigger | Actor |
+| --- | --- | --- |
+| `agent.connected` | `refs_connect` starts a new agent session | Agent |
+| `task.taken` | `refs_take` assigns a task to the session | Agent |
+| `agent.push_accepted` | refs accepts an agent push to its task branch | Agent |
+| `work.landed` | A person merges a pull request that is linked to a task | Human |
+
+All work events include `repo_id`. Task events include `task_number`, which is unique within its repository.
+`work.landed` includes `merge_method`: `web` for the merge button, or `push` for a merge that a person pushed.
+A reconnect to a live session does not send `agent.connected`.
+A merge that refs finds through its reconciliation sweep has no known person, so it sends no event.
+Queue retries do not repeat `work.landed`, because a merged pull request is no longer a merge candidate.
+
+`work.landed` is the activation event: a person reviewed and landed task work.
+A task-linked pull request does not prove that an agent wrote every commit. Join on `repo_id` and `task_number` with agent events to confirm agent work.
+Task text, branch names, commit content, and runtime names do not leave the backend.
+
 ## Live testing after deployment
 
 1. Sign in to an approved account on `https://useref.dev`.
@@ -69,6 +90,8 @@ No event in this set proves that GitHub was replaced, that review happened, or t
 3. Check the PostHog `ref` project's live events for the corresponding account and repository events.
 4. Confirm `entry_path`, `namespace_id`, and `repo_id` match the intended workflow.
 5. Confirm payloads omit private inputs and source URLs.
+6. Connect an agent, take a task, push to its branch, and merge the linked pull request.
+7. Confirm `agent.connected`, `task.taken`, `agent.push_accepted`, and `work.landed` arrive with the same `repo_id`.
 
 Use a test account when possible. Mark its identity for exclusion from pilot metrics.
 Do not create test repositories or accounts automatically in production.
@@ -76,10 +99,8 @@ Do not create test repositories or accounts automatically in production.
 ## Next implementation sets
 
 1. Add safe browser navigation and anonymous attribution, after deciding consent and retention rules.
-2. Track new-project and imported-project paths separately, including invitation-based onboarding.
-3. Track agent connections, tasks, accepted pushes, human review, and work-cycle outcomes.
-4. Add cohort definitions, activation funnels, and repeated-work dashboards.
-5. Add application errors and restricted replay after privacy review.
+2. Add cohort definitions, activation funnels, and repeated-work dashboards.
+3. Add application errors and restricted replay after privacy review.
 
 Measure solo developers and small teams separately. Exclude internal, demo, and assisted work when testing unassisted adoption.
 An import does not prove migration. Repeated real work in refs provides stronger evidence.

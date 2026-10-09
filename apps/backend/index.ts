@@ -25,7 +25,7 @@ import type { TimelineItem } from "./contract/events.ts";
 import type { Backend, Gate, Labels, LabelInput, Me, Members, NewRepo, NewTask, PendingInvitation, Pull, Refs, Repo, RepoSettings, Session, Task, TaskQuery, Waitlist } from "./contract/handles.ts";
 import type { ChangeSet, Invitation, Label, Member, NamespaceRef, RepoSummary, TaskStatus, WaitlistEntry } from "./contract/views.ts";
 import * as mail from "./mail.ts";
-import { captureAccountEvent, captureRepositoryEvent } from "./analytics.ts";
+import { captureAccountEvent, captureRepositoryEvent, captureWorkEvent } from "./analytics.ts";
 import { decorateMentions, deliverMentions, mentionedSessions, mentionStates } from "./mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, taskStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, readRefs, rejectPush, scopeFor, type Refs as GitRefs, type RefUpdate } from "./git.ts";
@@ -162,12 +162,13 @@ function openGate(env: Env, ctx: ExecutionContext): Gate {
       const namespace = invite && (await db.prepare("SELECT name FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<{ name: string }>());
       if (!namespace || !invite) raise("not_found", "This invitation is invalid, has expired, or was already used.");
       const existingAccount = Boolean(await db.prepare("SELECT 1 FROM users WHERE email = ?").bind(invite.email.toLowerCase()).first());
-      return openInvitation(db, ctx, token, namespace.name, invite, existingAccount);
+      return openInvitation(env, ctx, token, namespace.name, invite, existingAccount);
     },
   };
 }
 
-function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role; namespace_id: string }, existingAccount: boolean): PendingInvitation {
+function openInvitation(env: Env, ctx: ExecutionContext, token: string, org: string, invite: { email: string; role: Role; namespace_id: string }, existingAccount: boolean): PendingInvitation {
+  const db = env.DB;
   return {
     org: { name: org },
     email: invite.email,
@@ -202,7 +203,12 @@ function openInvitation(db: D1Database, ctx: ExecutionContext, token: string, or
 
       const person: Person = { id, name, email: invite.email };
       ctx.waitUntil(recordEvent(db, { kind: "human", person, via: "session" }, "org", "member.joined", { person: { id, name }, role: invite.role }, at).run());
-      return ok(session(await createSession(db, id)));
+      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "invitation" });
+      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "invitation" });
+      captureAccountEvent(env, ctx, { name: "member.joined", userId: id, namespaceId: invite.namespace_id, role: invite.role, joinPath: "new_account" });
+      const sessionToken = await createSession(db, id);
+      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: id });
+      return ok(session(sessionToken));
     },
   };
 }
@@ -239,7 +245,10 @@ async function serveGit(env: Env, ctx: ExecutionContext, request: Request): Prom
       return rejectPush(received, reasons);
     }
     const admitted = await admitAgentPush(env, task!.number, record!, received, forwarded);
-    if (admitted.landed) ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
+    if (admitted.landed) {
+      ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
+      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, taskNumber: task!.number });
+    }
     return admitted.response;
   }
 
@@ -365,7 +374,10 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
         db.prepare("UPDATE invitations SET status = 'accepted' WHERE token_hash = ? AND status = 'pending'").bind(tokenHash),
       ]);
       const namespace = (await db.prepare("SELECT slug, name, kind FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<NamespaceRef>())!;
-      if (joined.meta.changes) await recordEvent(db, actor, "org", "member.joined", { person: { id: person.id, name: person.name }, role: invite.role }, at).run();
+      if (joined.meta.changes) {
+        await recordEvent(db, actor, "org", "member.joined", { person: { id: person.id, name: person.name }, role: invite.role }, at).run();
+        captureAccountEvent(env, deps.ctx, { name: "member.joined", userId: person.id, namespaceId: invite.namespace_id, role: invite.role, joinPath: "existing_account" });
+      }
       return ok(namespace);
     },
 
@@ -1026,6 +1038,7 @@ function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, facts: Repo
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
       await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
+      if (row.task_number !== null) captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, taskNumber: row.task_number, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },
 
