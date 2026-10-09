@@ -112,6 +112,10 @@ function Agents({ agents }: { agents: (OnlineAgent & { repo: string })[] }) {
                       <Link to={taskLink(agent.repo, agent.task.number)} className="hover:text-kumo-link" title={agent.task.title}>
                         {agent.repo}#{agent.task.number} {agent.task.title}
                       </Link>
+                    ) : agent.branch ? (
+                      <>
+                        On <span className="font-mono">{agent.branch}</span> in {agent.repo}
+                      </>
                     ) : (
                       <>Idle in {agent.repo}</>
                     )}

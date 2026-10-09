@@ -10,7 +10,7 @@ import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
-import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
+import { MentionStates, MentionTools, RUN_STATES, RunRows, agentLabel, agentsOn } from "../components/mentions";
 import { MergeBox } from "../components/merge-box";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
@@ -159,6 +159,7 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
   const runsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  const working = agentsOn(agents, { branch: pull.head, task: pull.task?.number ?? null });
   useLive(pull.repo);
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -219,6 +220,17 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
           <span className="font-mono text-sm">
             {pull.head} → {pull.base}
           </span>
+        </SidebarSection>
+        <SidebarSection title="Agents">
+          {working.length ? (
+            working.map((agent) => (
+              <span key={agent.session} className="flex items-center gap-2 text-sm">
+                <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden /> {agentLabel(agent)}
+              </span>
+            ))
+          ) : (
+            <span className="text-sm text-kumo-subtle">No agent is working on {pull.head}.</span>
+          )}
         </SidebarSection>
       </aside>
     </div>

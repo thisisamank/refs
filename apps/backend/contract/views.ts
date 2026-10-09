@@ -204,6 +204,8 @@ export interface OnlineAgent {
   readonly runtime: string;
   readonly onBehalfOf: PersonRef;
   readonly task: { readonly number: number; readonly title: string } | null;
+  /** The branch the session may push, or null while it has none. */
+  readonly branch: string | null;
   readonly since: Timestamp;
   readonly lastSeen: Timestamp;
   /** The machine whose refs daemon the session runs under, when it came through the refs CLI. */

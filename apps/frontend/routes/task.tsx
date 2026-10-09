@@ -20,11 +20,12 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
-import { taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
+import { pullLink, taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
 import { Avatar } from "@refs/design-system";
 import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
 import { formatAgo, formatDate } from "@refs/design-system";
 import { useLive } from "../components/live";
+import { PullStatusIcon } from "../components/pull-status";
 import { MentionStates, MentionTools, RUN_STATES, RunRows, agentLabel } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
 import { failed, formList, formText, found, signedIn, fullName } from "../lib/session";
@@ -41,8 +42,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const { detail } = task;
   if (detail.repo !== fullName(params) || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
   const repo = await refs.repo(detail.repo);
-  const [timeline, choices, agents, mentions, permissions] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions(), task.permissions()]);
-  return { task: detail, timeline, choices, agents, mentions, permissions, now: Math.floor(Date.now() / 1000) };
+  const [timeline, choices, agents, mentions, permissions, pulls] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions(), task.permissions(), task.pulls()]);
+  return { task: detail, timeline, choices, agents, mentions, permissions, pulls, now: Math.floor(Date.now() / 1000) };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -296,10 +297,19 @@ function eventIcon(kind: Event["kind"]) {
   }
 }
 
-function EventDescription({ event }: { event: Event }) {
+function EventDescription({ event, repo }: { event: Event; repo: string }) {
   switch (event.kind) {
     case "task.closed":
-      return <>closed this</>;
+      return event.data.pull ? (
+        <>
+          closed this by merging{" "}
+          <Link to={pullLink(repo, event.data.pull)} className="font-medium text-kumo-link">
+            #{event.data.pull}
+          </Link>
+        </>
+      ) : (
+        <>closed this</>
+      );
     case "task.reopened":
       return <>reopened this</>;
     case "task.assigned":
@@ -348,13 +358,13 @@ function actorName(by: TimelineItem["by"]): string {
   return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
 }
 
-function EventRow({ event, now: current }: { event: Event; now: number }) {
+function EventRow({ event, repo, now: current }: { event: Event; repo: string; now: number }) {
   return (
     <div className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
       <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">{eventIcon(event.kind)}</span>
       <span className="flex min-w-0 flex-wrap items-center gap-1">
         <Avatar name={event.by.actor.name} />
-        <span className="font-semibold text-kumo-default">{actorName(event.by)}</span> <EventDescription event={event} /> {formatAgo(event.at, current)}
+        <span className="font-semibold text-kumo-default">{actorName(event.by)}</span> <EventDescription event={event} repo={repo} /> {formatAgo(event.at, current)}
       </span>
     </div>
   );
@@ -471,7 +481,7 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
 }
 
 export default function TaskPage({ loaderData }: Route.ComponentProps) {
-  const { task, timeline, choices, agents, mentions, permissions, now: current } = loaderData;
+  const { task, timeline, choices, agents, mentions, permissions, pulls, now: current } = loaderData;
   useLive(task.repo, task.number);
   const mentionsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
   const runsOf = (comment: string | null) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
@@ -548,7 +558,7 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
                 <RunRows mentions={runsOf(event.id)} />
               </Fragment>
             ) : (
-              <EventRow key={event.id} event={event} now={current} />
+              <EventRow key={event.id} event={event} repo={task.repo} now={current} />
             ),
           )}
           <Composer status={task.status} agents={agents} />
@@ -572,6 +582,17 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
               ))
             ) : (
               <span className="text-sm text-kumo-subtle">No agent is working on this. Mention one and assign the task.</span>
+            )}
+          </SidebarSection>
+          <SidebarSection title="Pull requests">
+            {pulls.length ? (
+              pulls.map((pull) => (
+                <Link key={pull.number} to={pullLink(pull.repo, pull.number)} className="flex items-center gap-2 text-sm text-kumo-link">
+                  <PullStatusIcon status={pull.status} size={16} /> #{pull.number} {pull.title}
+                </Link>
+              ))
+            ) : (
+              <span className="text-sm text-kumo-subtle">No pull request yet. Write "Closes #{task.number}" in one to link it.</span>
             )}
           </SidebarSection>
           <LabelsSection repo={task.repo} all={choices.labels} current={task.labels} />

@@ -14,7 +14,7 @@ import type { Route } from "./+types/pull-reasoning";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { PullStatusBadge } from "../components/pull-status";
-import { MentionTools, RUN_STATES } from "../components/mentions";
+import { MentionTools, RUN_STATES, agentsOn } from "../components/mentions";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn, fullName } from "../lib/session";
@@ -356,7 +356,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
     task,
     base: pullLink(pull.repo, pull.number),
     now,
-    onTask: loaderData.agents.filter((agent) => task !== null && agent.task?.number === task),
+    onTask: agentsOn(loaderData.agents, { branch: pull.head, task }),
   };
 
   return (

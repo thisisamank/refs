@@ -84,6 +84,15 @@ export async function findPull(db: D1Database, repoId: string, number: number): 
   return db.prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND p.number = ?`).bind(repoId, number).first<PullRecord>();
 }
 
+/** The repository's pull requests linked to `task`, or whose title or body closes it with a keyword, newest first. */
+export async function pullsForTask(db: D1Database, task: { readonly id: number; readonly repo_id: string; readonly number: number }): Promise<PullRecord[]> {
+  const { results } = await db
+    .prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND (p.task_id = ? OR p.title || ' ' || p.body LIKE ?) ORDER BY p.number DESC LIMIT 20`)
+    .bind(task.repo_id, task.id, `%#${task.number}%`)
+    .all<PullRecord>();
+  return results.filter((row) => row.task_id === task.id || closingTasks(`${row.title}\n${row.body}`).includes(task.number));
+}
+
 export async function openPulls(db: D1Database, repoId: string): Promise<PullRecord[]> {
   return (await db.prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND p.status = 'open'`).bind(repoId).all<PullRecord>()).results;
 }

@@ -245,6 +245,8 @@ export interface Task {
   describe(body: string, assign?: boolean): Promise<Outcome>;
   /** Delivery state of every agent mention on this task. */
   mentions(): Promise<MentionState[]>;
+  /** Pull requests linked to this task, or that close it with a keyword such as "Closes #12". */
+  pulls(): Promise<PullSummary[]>;
   /** Tool approvals agents working on this task are waiting for. */
   permissions(): Promise<PermissionRequest[]>;
   assign(person: Id | null): Promise<Outcome>;

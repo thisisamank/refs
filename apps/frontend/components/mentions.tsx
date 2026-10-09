@@ -10,6 +10,11 @@ export function agentLabel(agent: OnlineAgent): string {
   return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
 }
 
+/** The agents working on a branch, or on the task linked to it. */
+export function agentsOn(agents: readonly OnlineAgent[], work: { readonly branch: string; readonly task: number | null }): OnlineAgent[] {
+  return agents.filter((agent) => agent.branch === work.branch || (work.task !== null && agent.task?.number === work.task));
+}
+
 export function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
   const [assign, setAssign] = useState(false);
   const mentioned = agents.filter((agent) => body.includes(`@agent/${agent.session}`));

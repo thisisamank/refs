@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { closingTasks } from "../pulls.ts";
+import { closingTasks, pullsForTask } from "../pulls.ts";
 import { consumePushes, reconcilePushes, type PushMessage } from "../pushes.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -163,6 +163,16 @@ test("a merge into the default branch closes the pull request's task and the tas
 test("closing keywords follow GitHub's", () => {
   assert.deepEqual(closingTasks("Closes #1, fixes: #2\nRESOLVED #3. Fix #2 again. close #4"), [1, 2, 3, 4]);
   assert.deepEqual(closingTasks("See #5, closing #6, prefix#7, closes#8, enclosed #9"), []);
+});
+
+test("a task lists the pull requests linked to it or closing it with a keyword, and no others", async () => {
+  const { sqlite, env } = setup();
+  sqlite.exec(`UPDATE pulls SET task_id = 1;
+    INSERT INTO pulls (id, repo_id, number, title, body, author_id, base_ref, head_ref, created_at, updated_at) VALUES
+      (2, 'repo', 2, 'Queue pushes', 'Fixes #7', 'u1', 'main', 'a', 0, 0),
+      (3, 'repo', 3, 'Docs', 'See #7', 'u1', 'main', 'b', 0, 0),
+      (4, 'repo', 4, 'Other', 'Fixes #77', 'u1', 'main', 'c', 0, 0)`);
+  assert.deepEqual((await pullsForTask(env.DB, { id: 1, repo_id: "repo", number: 7 })).map((pull) => pull.number), [2, 1]);
 });
 
 test("a merge into another branch closes no task", async () => {
