@@ -1,0 +1,428 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-14T00:00:00Z",
+  "title": "Design System: refs",
+  "extensions": {
+    "colorMeta": {
+      "kumo-brand": {
+        "role": "primary",
+        "displayName": "Kumo Action Blue",
+        "canonical": "oklch(57.72% 0.2324 260)",
+        "tonalRamp": [
+          "oklch(15% 0.2324 260)",
+          "oklch(25% 0.2324 260)",
+          "oklch(38% 0.2324 260)",
+          "oklch(50% 0.2324 260)",
+          "oklch(62% 0.2324 260)",
+          "oklch(74% 0.2324 260)",
+          "oklch(86% 0.2324 260)",
+          "oklch(95% 0.2324 260)"
+        ]
+      },
+      "kumo-brand-hover": {
+        "role": "primary",
+        "displayName": "Pressed Blue",
+        "canonical": "oklch(48.8% 0.243 264.376)",
+        "tonalRamp": [
+          "oklch(15% 0.243 264.376)",
+          "oklch(25% 0.243 264.376)",
+          "oklch(38% 0.243 264.376)",
+          "oklch(50% 0.243 264.376)",
+          "oklch(62% 0.243 264.376)",
+          "oklch(74% 0.243 264.376)",
+          "oklch(86% 0.243 264.376)",
+          "oklch(95% 0.243 264.376)"
+        ]
+      },
+      "kumo-success": {
+        "role": "secondary",
+        "displayName": "Agent Emerald",
+        "canonical": "oklch(59.6% 0.145 163.225)",
+        "tonalRamp": [
+          "oklch(15% 0.145 163.225)",
+          "oklch(25% 0.145 163.225)",
+          "oklch(38% 0.145 163.225)",
+          "oklch(50% 0.145 163.225)",
+          "oklch(62% 0.145 163.225)",
+          "oklch(74% 0.145 163.225)",
+          "oklch(86% 0.145 163.225)",
+          "oklch(95% 0.145 163.225)"
+        ]
+      },
+      "logo-orange": {
+        "role": "tertiary",
+        "displayName": "Logo Orange",
+        "canonical": "#f6821f",
+        "tonalRamp": [
+          "oklch(15% 0.17 58)",
+          "oklch(25% 0.17 58)",
+          "oklch(38% 0.17 58)",
+          "oklch(50% 0.17 58)",
+          "oklch(62% 0.17 58)",
+          "oklch(74% 0.17 58)",
+          "oklch(86% 0.17 58)",
+          "oklch(95% 0.17 58)"
+        ]
+      },
+      "kumo-canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "oklch(98.75% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-base": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-recessed": {
+        "role": "neutral",
+        "displayName": "Recessed Grey",
+        "canonical": "oklch(96% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-tint": {
+        "role": "neutral",
+        "displayName": "Hover Tint",
+        "canonical": "oklch(97% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "oklch(14.5% 0 0 / 0.1)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(93.5% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "kumo-info-tint": {
+        "role": "neutral",
+        "displayName": "Info Tint",
+        "canonical": "oklch(93.2% 0.032 255.6 / 0.45)",
+        "tonalRamp": [
+          "oklch(15% 0.032 255.6)",
+          "oklch(25% 0.032 255.6)",
+          "oklch(38% 0.032 255.6)",
+          "oklch(50% 0.032 255.6)",
+          "oklch(62% 0.032 255.6)",
+          "oklch(74% 0.032 255.6)",
+          "oklch(86% 0.032 255.6)",
+          "oklch(95% 0.032 255.6)"
+        ]
+      },
+      "text-default": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(21% 0.006 285.885)",
+        "tonalRamp": [
+          "oklch(15% 0.006 285.885)",
+          "oklch(25% 0.006 285.885)",
+          "oklch(38% 0.006 285.885)",
+          "oklch(50% 0.006 285.885)",
+          "oklch(62% 0.006 285.885)",
+          "oklch(74% 0.006 285.885)",
+          "oklch(86% 0.006 285.885)",
+          "oklch(95% 0.006 285.885)"
+        ]
+      },
+      "text-subtle": {
+        "role": "neutral",
+        "displayName": "Subtle Ink",
+        "canonical": "oklch(55.6% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The pull request title. One per page."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles; the closing CTA steps up to 3.75rem."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Spine step titles."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "The one short Subtle Ink line under a title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Panel content and row text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta, lane clients, counts, Demo tags."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "SHAs, branches, commands, URLs, [refs] Updates."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "refs beside the Log tile LogoMark, Kumo sans 600."
+      }
+    },
+    "shadows": [
+      {
+        "name": "online-pulse",
+        "value": "0 0 0 5px transparent (from 0 0 0 0 kumo-success at 45%)",
+        "purpose": "Ambient 2s pulse on the online dot. Not a panel shadow; panels stay flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every landing transition and entrance."
+      },
+      {
+        "name": "tick-in",
+        "value": "400ms ease-out-expo, scale 0.4 to 1 with fade",
+        "purpose": "Merge box checklist tick."
+      },
+      {
+        "name": "step-dot",
+        "value": "500ms ease-out-expo, background-color",
+        "purpose": "Spine dot fills when its step is seen."
+      },
+      {
+        "name": "beat-light",
+        "value": "500ms ease-out-expo, opacity 0.45 to 1 and translateY 4px to 0",
+        "purpose": "Swimlane rows light as they enter view."
+      },
+      {
+        "name": "record-write",
+        "value": "600ms ease-out-expo, clip-path reveal from left plus 2px blur",
+        "purpose": "A superseding decision writes itself in."
+      },
+      {
+        "name": "pulse",
+        "value": "2s ease-out infinite",
+        "purpose": "Online indicator."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "@media (prefers-reduced-motion: no-preference)",
+        "purpose": "Guards every keyframe animation and the beat dimming."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Kumo primary. One per panel: the install copy action.",
+      "html": "<button class=\"ds-btn-primary\">Copy install command</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px; border: 0; font: 400 1rem/1 var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); background: var(--color-kumo-brand, oklch(57.72% 0.2324 260)); color: #fff; } .ds-btn-primary:hover { background: var(--color-kumo-brand-hover, oklch(48.8% 0.243 264.376)); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-kumo-brand, oklch(57.72% 0.2324 260)); outline-offset: 4px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Kumo secondary. Waitlist, MCP copy, Challenge, Deny.",
+      "html": "<button class=\"ds-btn-secondary\">Join the waitlist</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px; border: 0; font: 400 1rem/1 var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); background: var(--color-kumo-base, #fff); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); box-shadow: inset 0 0 0 1px var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); } .ds-btn-secondary:hover { background: var(--color-kumo-tint, oklch(97% 0 0)); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-kumo-brand, oklch(57.72% 0.2324 260)); outline-offset: 4px; }"
+    },
+    {
+      "name": "Command",
+      "kind": "custom",
+      "refersTo": "command-code",
+      "description": "Recessed mono code block over a full-width copy button.",
+      "html": "<div class=\"ds-command\"><code class=\"ds-command-code\"><span>curl -fsSL</span> <span>https://useref.dev/install | sh</span></code><button class=\"ds-command-btn\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 256 256\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M128 128a8 8 0 0 1-3 6.25l-40 32a8 8 0 1 1-10-12.5L107.19 128 75 102.25a8 8 0 1 1 10-12.5l40 32a8 8 0 0 1 3 6.25Zm48 24h-40a8 8 0 0 0 0 16h40a8 8 0 0 0 0-16Zm56-96v144a16 16 0 0 1-16 16H40a16 16 0 0 1-16-16V56a16 16 0 0 1 16-16h176a16 16 0 0 1 16 16Zm-16 144V56H40v144Z\"/></svg> Copy install command</button></div>",
+      "css": ".ds-command { display: flex; flex-direction: column; gap: 8px; max-width: 24rem; } .ds-command-code { display: block; border-radius: 8px; border: 1px solid var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); background: var(--color-kumo-recessed, oklch(96% 0 0)); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); padding: 12px 16px; font: 400 13px/1.625 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); } .ds-command-code span { white-space: nowrap; } .ds-command-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px; border: 0; font: 400 1rem/1 var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); width: 100%; background: var(--color-kumo-brand, oklch(57.72% 0.2324 260)); color: #fff; } .ds-command-btn:hover { background: var(--color-kumo-brand-hover, oklch(48.8% 0.243 264.376)); } .ds-command-btn:focus-visible { outline: 2px solid var(--color-kumo-brand, oklch(57.72% 0.2324 260)); outline-offset: 4px; }"
+    },
+    {
+      "name": "Agent Mention",
+      "kind": "chip",
+      "refersTo": "agent-mention",
+      "description": "Names an agent everywhere. Green dot when live, subtle when offline.",
+      "html": "<span class=\"ds-mention\">@agent/7c1e</span> <span class=\"ds-mention\" data-live=\"false\">@agent/2f8a</span>",
+      "css": ".ds-mention { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 9999px; font: 500 0.875rem/1.5 var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); background: var(--color-kumo-recessed, oklch(96% 0 0)); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); white-space: nowrap; } .ds-mention::before { content: ''; width: 8px; height: 8px; border-radius: 9999px; background: var(--color-kumo-success, oklch(59.6% 0.145 163.225)); } .ds-mention[data-live='false']::before { background: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); }"
+    },
+    {
+      "name": "Section Tab Row",
+      "kind": "nav",
+      "description": "Sticky page-section tabs with count pills; active tab gets a blue underline.",
+      "html": "<nav class=\"ds-tabs\"><a href=\"#\" class=\"ds-tab\" aria-current=\"location\">Reasoning <span class=\"ds-tab-count\">6</span></a><a href=\"#\" class=\"ds-tab\">Features <span class=\"ds-tab-count\">16</span></a><a href=\"#\" class=\"ds-tab\">Stack <span class=\"ds-tab-count\">10</span></a></nav>",
+      "css": ".ds-tabs { display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); } .ds-tab { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 2px solid transparent; font-size: 0.875rem; color: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); text-decoration: none; transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-tab:hover { color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); } .ds-tab:focus-visible { outline: 2px solid var(--color-kumo-brand, oklch(57.72% 0.2324 260)); outline-offset: 4px; } .ds-tab[aria-current] { border-bottom-color: var(--color-kumo-brand, oklch(57.72% 0.2324 260)); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); font-weight: 500; } .ds-tab-count { border-radius: 9999px; background: var(--color-kumo-recessed, oklch(96% 0 0)); padding: 0 8px; font-size: 0.75rem; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Frame",
+      "kind": "card",
+      "refersTo": "frame",
+      "description": "The product panel: line border, hairline header, demo content.",
+      "html": "<div class=\"ds-frame\"><div class=\"ds-frame-head\"><strong>Retry failed webhooks #42</strong><span>Demo</span></div><div class=\"ds-frame-body\">Keep one ordered queue per customer.</div></div>",
+      "css": ".ds-frame { overflow: hidden; border-radius: 12px; border: 1px solid var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); background: var(--color-kumo-base, #fff); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); } .ds-frame-head { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--color-kumo-hairline, oklch(93.5% 0 0)); font-size: 0.875rem; } .ds-frame-head strong { font-weight: 500; } .ds-frame-head span { margin-left: auto; font-size: 0.75rem; color: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); } .ds-frame-body { padding: 20px; font-weight: 500; }"
+    },
+    {
+      "name": "Spine Step",
+      "kind": "custom",
+      "description": "Reasoning spine step: role-colored dot on a line rule; dot fills when seen.",
+      "html": "<ol class=\"ds-spine\"><li class=\"ds-step\"><span class=\"ds-dot ds-dot-agent is-seen\"></span><span class=\"ds-mention-lite\">@agent/7c1e</span> <span class=\"ds-sha\">a41f9c2</span><h3>Every commit carries its decision.</h3><p>Pushes without one are refused.</p></li><li class=\"ds-step\"><span class=\"ds-dot ds-dot-human\"></span><strong>maya</strong> <span class=\"ds-sha\">challenged</span><h3>Challenge any decision.</h3></li></ol>",
+      "css": ".ds-spine { position: relative; list-style: none; margin: 0; padding: 0; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); } .ds-spine::before { content: ''; position: absolute; top: 12px; bottom: 16px; left: 10.5px; width: 1px; background: var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); } .ds-step { position: relative; padding: 0 0 48px 56px; font-size: 0.875rem; } .ds-dot { position: absolute; top: 4px; left: 0; width: 22px; height: 22px; box-sizing: border-box; border-radius: 9999px; border: 4px solid var(--color-kumo-canvas, oklch(98.75% 0 0)); background: var(--color-kumo-base, #fff); transition: background-color 500ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-dot-agent { box-shadow: 0 0 0 1px var(--color-kumo-success, oklch(59.6% 0.145 163.225)); } .ds-dot-human { box-shadow: 0 0 0 1px var(--color-kumo-brand, oklch(57.72% 0.2324 260)); } .ds-dot-agent.is-seen { background: var(--color-kumo-success, oklch(59.6% 0.145 163.225)); } .ds-dot-human.is-seen { background: var(--color-kumo-brand, oklch(57.72% 0.2324 260)); } .ds-mention-lite { padding: 0 8px; border-radius: 9999px; background: var(--color-kumo-recessed, oklch(96% 0 0)); font-weight: 500; } .ds-sha { font: 0.75rem var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); } .ds-step h3 { margin: 12px 0 0; font-size: 1.875rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.025em; } .ds-step p { margin: 8px 0 0; font-size: 1.125rem; color: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); }"
+    },
+    {
+      "name": "Swimlane Beat Cards",
+      "kind": "card",
+      "refersTo": "beat-agent",
+      "description": "Solid role-bordered cards for human and agent beats; dashed recessed card for [refs] Updates.",
+      "html": "<div class=\"ds-beats\"><div class=\"ds-beat ds-beat-human\"><span>acme/webhooks</span><b>Opens tasks #42, #43, #44.</b></div><div class=\"ds-beat ds-beat-agent\"><span class=\"ds-mono\">4d2a9e1 · decision</span><b>Key queues by customer ID.</b></div><div class=\"ds-beat ds-beat-update\"><span class=\"ds-mono\">[refs] Updates</span><b>@agent/7c1e pushed 4d2a9e1.</b></div></div>",
+      "css": ".ds-beats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); color: var(--text-color-kumo-default, oklch(21% 0.006 285.885)); } .ds-beat { display: flex; flex-direction: column; gap: 4px; border-radius: 8px; border: 1px solid; padding: 10px 12px; background: var(--color-kumo-base, #fff); } .ds-beat span { font-size: 0.75rem; color: var(--text-color-kumo-subtle, oklch(55.6% 0 0)); } .ds-beat b { font-size: 0.875rem; font-weight: 500; } .ds-mono { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); } .ds-beat-human { border-color: color-mix(in oklab, var(--color-kumo-brand, oklch(57.72% 0.2324 260)) 30%, transparent); } .ds-beat-agent { border-color: color-mix(in oklab, var(--color-kumo-success, oklch(59.6% 0.145 163.225)) 30%, transparent); } .ds-beat-update { border-style: dashed; border-color: var(--color-kumo-line, oklch(14.5% 0 0 / 0.1)); background: color-mix(in oklab, var(--color-kumo-recessed, oklch(96% 0 0)) 60%, transparent); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pull Request, Read Top to Bottom",
+    "overview": "refs does not have its own visual world. It wears Cloudflare Kumo as-is: Kumo tokens, Kumo components, Phosphor icons, and the shared `@refs/design-system` layer (wordmark, avatar, agent mention chip). The landing page proves the rule. It is one refs pull request on its Reasoning tab, built only from parts the product itself uses.\n\nDepth comes from borders and tonal fill, never from shadow. Color carries meaning, not decoration. Blue is a human or an action. Green is an agent or success. Orange is the logo dot and nothing else. Everything else is neutral: a near-white canvas, white panels, recessed grey fills, and two border weights.\n\nDensity is product-grade, not marketing-grade. Panels look like dashboard panels. Copy is headlines plus one short line. Large type and generous section spacing give the landing its scale. Decoration does not. Every Kumo color token is `light-dark()`, so each rule here holds in dark mode without extra work. The values in the frontmatter are the light-mode resolutions.",
+    "keyCharacteristics": [
+      "Kumo tokens and components, used straight.",
+      "Color is role: blue for humans and actions, green for agents and success, orange only in the logo dot.",
+      "Flat: line and hairline borders plus recessed fill, no shadows.",
+      "Mono for machine facts: SHAs, branches, commands, `[refs] Updates`.",
+      "Exponential ease-out motion, every animation guarded by `prefers-reduced-motion`."
+    ],
+    "rules": [
+      {
+        "name": "The Role Color Rule",
+        "body": "Blue means a human or an action. Green means an agent or success. A color that does not encode one of those roles stays neutral.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Orange Rule",
+        "body": "Orange appears only in the logo's decision dot. Never use Kumo's orange text-brand token, an orange button, or an orange accent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Borders Rule",
+        "body": "Line (`kumo-line`) draws a panel's outside edge. Hairline (`kumo-hairline`) divides its inside. Do not swap them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tightening Rule",
+        "body": "Tracking tightens with size: -0.025em at title, -0.03em at headline, -0.04em at display. Body and labels keep normal tracking.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Means Machine Rule",
+        "body": "Use mono only for values a machine produced or a person must type exactly: SHAs, branch names, commands, URLs, system senders.",
+        "section": "typography"
+      },
+      {
+        "name": "The Short SHA Rule",
+        "body": "A SHA is seven characters, mono, 0.75rem, Subtle Ink.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Panel Rule",
+        "body": "Panels separate by border and fill, never by shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Recess Rule",
+        "body": "Content that is set into a panel, or that the system wrote rather than a person, takes Recessed Grey.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use Kumo tokens and components as they ship; add a pattern only when the product itself needs it.",
+      "**Do** color by role: Kumo Action Blue for human steps and primary actions, Agent Emerald for agent steps and success.",
+      "**Do** outline panels with Line and divide their insides with Hairline.",
+      "**Do** set SHAs, branches, commands, and URLs in mono; show SHAs at seven characters.",
+      "**Do** name agents with the agent mention chip, every time.",
+      "**Do** pair every command with a full-width copy button below it.",
+      "**Do** ease with `cubic-bezier(0.16, 1, 0.3, 1)` and put every animation behind `prefers-reduced-motion: no-preference`."
+    ],
+    "donts": [
+      "**Don't** use orange anywhere except the logo dot, including Kumo's orange text-brand token.",
+      "**Don't** use the Cloudflare logo or wordmark.",
+      "**Don't** add box-shadows to panels, cards, or lists; use border and recessed fill.",
+      "**Don't** give `[refs] Updates` the solid card of a human or agent beat; system-written text stays dashed and recessed."
+    ]
+  }
+}

@@ -4,3 +4,8 @@ node_modules/
 build/
 .react-router/
 *.tsbuildinfo
+
+apps/frontend/.impeccable/mocks/
+apps/frontend/.impeccable/review/
+apps/frontend/.impeccable/questions/
+apps/frontend/.impeccable/build/
