@@ -540,9 +540,38 @@ async function mcpRequest(body, session, signal) {
   return send(await token());
 }
 
+/**
+ * The MCP server outside a refs clone: it answers on the spot, offers no tools and never calls refs, so a project that
+ * doesn't use refs never waits on it or sees its errors. The refs hooks' calls to refs_events get an empty answer.
+ */
+function localMcp() {
+  const write = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+  const answers = {
+    initialize: (params) => ({ protocolVersion: params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "refs", version: VERSION } }),
+    ping: () => ({}),
+    "tools/list": () => ({ tools: [] }),
+    "tools/call": () => ({ content: [] }),
+  };
+  const lines = readline.createInterface({ input: process.stdin });
+  lines.on("line", (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.id === undefined) return;
+    const answer = answers[message.method];
+    write(answer ? { jsonrpc: "2.0", id: message.id, result: answer(message.params) } : { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: `refs has no ${message.method} outside a refs clone.` } });
+  });
+  lines.on("close", () => process.exit(0));
+}
+
 async function mcp() {
   const cwd = process.cwd();
-  const clone = repoOf(cwd, credentials().origin);
+  const saved = readCredentials();
+  const clone = saved && repoOf(cwd, saved.origin);
+  if (!clone) return localMcp();
   ensureDaemon().catch(() => {});
   let session = null;
   const write = (message) => process.stdout.write(JSON.stringify(message) + "\n");
@@ -625,7 +654,8 @@ async function sessionStart() {
 
 async function sessionEnd() {
   const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
-  if (input.session_id && readCredentials()) await callTool("claude-code", "refs_events", { event: "SessionEnd", client_session: input.session_id });
+  const saved = readCredentials();
+  if (input.session_id && saved && repoOf(input.cwd ?? process.cwd(), saved.origin)) await callTool("claude-code", "refs_events", { event: "SessionEnd", client_session: input.session_id });
 }
 
 /** OpenCode's refs plugin calls this before each prompt: the first one connects the session, every one gets the updates. */

@@ -66,3 +66,34 @@ test("the MCP proxy hands refs_take's token to git's credential helper, never to
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "git-tokens.json"), "utf8")), {});
 
 });
+
+test("outside a refs clone, the MCP server answers on its own, offers no tools and never calls refs", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "refs-cli-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const project = path.join(home, "project");
+  fs.mkdirSync(project);
+  const env = { ...process.env, REFS_HOME: home, GIT_CONFIG_NOSYSTEM: "1" };
+  git(project, env, ["init", "-q"]);
+  git(project, env, ["remote", "add", "origin", "https://github.com/someone/project.git"]);
+
+  for (const credentials of [null, { origin: "http://127.0.0.1:9", accessToken: "expired", expiresAt: 0 }]) {
+    if (credentials) fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify(credentials));
+    const messages = [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "refs_events", arguments: { event: "UserPromptSubmit" } } },
+    ];
+    const output = execFileSync(process.execPath, [CLI, "mcp"], { cwd: project, env, input: messages.map((message) => JSON.stringify(message)).join("\n") + "\n", encoding: "utf8", timeout: 5000 });
+    const answers = output.trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(
+      answers.map((answer) => [answer.id, answer.result]),
+      [
+        [1, { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "refs", version: "0.1.0" } }],
+        [2, { tools: [] }],
+        [3, { content: [] }],
+      ],
+    );
+    assert.equal(fs.existsSync(path.join(home, "daemon.log")), false);
+  }
+});
