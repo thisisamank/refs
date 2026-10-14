@@ -2,6 +2,7 @@ export { cliApi } from "./cli.ts";
 export { RepoHub, UserHub, withHints } from "./hub.ts";
 export { mcpApi } from "./mcp.ts";
 export { consumePushes, processPush, reconcilePushes, type PushMessage } from "./pushes.ts";
+import { starterFiles, writeFirstCommit } from "./starter.ts";
 import {
   EMAIL_PATTERN,
   SESSION_TTL_SECONDS,
@@ -331,6 +332,16 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
     return record;
   }
 
+  /** Gives a new, empty repository its first commit: the files that set agents up for refs. A failure leaves it empty, as if not asked. */
+  async function setUpRepo(name: string, person: { readonly name: string; readonly email: string }): Promise<void> {
+    const record = (await findRepoRecord(db, name))!;
+    const files = starterFiles({ repo: record.full_name, name: record.name, description: record.description, origin: deps.origin });
+    const at = now();
+    const written = await writeFirstCommit(await env.ARTIFACTS.get(record.artifacts_name), record.default_branch, files, person, at, `Set up ${record.full_name} for agents on refs\n\nDecision: none`).catch((error: unknown) => ({ ok: false as const, reason: String(error) }));
+    if (!written.ok) return console.error(`set-up commit not written for ${record.full_name}: ${written.reason}`);
+    await recordEvent(db, actor, repoStream(record.id), "repo.pushed", { updates: [{ ref: `refs/heads/${record.default_branch}`, from: null, to: written.commit }] }, at).run();
+  }
+
   async function provision(input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.created" | "repo.forked" | "repo.imported", data: Record<string, string>, owner?: string): Promise<Outcome<RepoSummary>> {
     signedIn();
     const target = owner ? mine.find((namespace) => namespace.slug === owner.toLowerCase()) : event === "repo.forked" ? mine[0] : home;
@@ -381,7 +392,9 @@ function openRefs(deps: Deps, policy: Policy, home: Namespace | null, mine: read
       const description = input.description.trim();
       const values = { name: input.name.trim(), description, visibility: input.visibility };
       if (!input.importFrom) {
-        return provision(values, (id) => env.ARTIFACTS.create(id, { description: description || undefined, setDefaultBranch: "main" }), "repo.created", { visibility: input.visibility }, input.owner);
+        const outcome = await provision(values, (id) => env.ARTIFACTS.create(id, { description: description || undefined, setDefaultBranch: "main" }), "repo.created", { visibility: input.visibility }, input.owner);
+        if (outcome.ok && input.setUp && policy.person) await setUpRepo(outcome.value.name, policy.person);
+        return outcome;
       }
       const url = input.importFrom.trim();
       const urlProblem = importUrlError(url);

@@ -3,8 +3,10 @@ const decoder = new TextDecoder();
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
+const PACK_TYPES = { commit: 1, tree: 2, blob: 3 } as const;
+
 export interface GitObject {
-  readonly type: "commit" | "tree";
+  readonly type: "commit" | "tree" | "blob";
   readonly body: Bytes;
   readonly hash: string;
 }
@@ -70,7 +72,7 @@ export async function packfile(objects: readonly GitObject[]): Promise<Bytes> {
   const entries = await Promise.all(
     objects.map(async (object) => {
       let size = object.body.length;
-      const head = [((object.type === "commit" ? 1 : 2) << 4) | (size & 0x0f)];
+      const head = [(PACK_TYPES[object.type] << 4) | (size & 0x0f)];
       size >>= 4;
       while (size > 0) {
         head[head.length - 1] |= 0x80;

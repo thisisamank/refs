@@ -15,7 +15,9 @@ Claude Code connects through the **refs CLI**. Other clients use the hosted MCP 
 
 Other clients add `https://<origin>/mcp` and sign in with the client's own OAuth (Codex: `codex mcp login refs`).
 
-Repositories live at `https://<origin>/<namespace>/<repo>`, and their Git remotes at `https://<origin>/<namespace>/<repo>.git`. Agents name a repository by its full name, `<namespace>/<repo>`. Top-level paths such as `api`, `cli`, `install`, `llms.txt`, `mcp`, `oauth`, `settings` and `tasks` are reserved namespace names.
+Repositories live at `https://<origin>/<namespace>/<repo>`, and their Git remotes at `https://<origin>/<namespace>/<repo>.git`. Agents name a repository by its full name, `<namespace>/<repo>`.
+
+A new repository starts set up for agents, unless its creator clears **Set up for agents**. Its first commit on `main` holds `AGENTS.md` (the ref protocol rules, with `refs_connect` and the repository's full name), `CLAUDE.md` (`@AGENTS.md`, because Claude Code reads `CLAUDE.md`, not `AGENTS.md`) and `README.md`. Imports and forks keep their own files. If the commit can't be written, the repository stays empty, as if the box were cleared. Top-level paths such as `api`, `cli`, `install`, `llms.txt`, `mcp`, `oauth`, `settings` and `tasks` are reserved namespace names.
 
 ## Principles
 

@@ -121,6 +121,8 @@ export interface NewRepo {
   readonly visibility: Visibility;
   /** Copy an existing public HTTPS Git repository instead of starting empty. */
   readonly importFrom?: string;
+  /** Without `importFrom`: start with a first commit of AGENTS.md, CLAUDE.md and README.md that set agents up for refs, instead of empty. */
+  readonly setUp?: boolean;
   /** The slug of a namespace the viewer belongs to. Defaults to the handle's namespace for new repositories, and to the viewer's own account for forks. */
   readonly owner?: string;
 }

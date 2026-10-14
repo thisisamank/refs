@@ -15,7 +15,7 @@ export function loader({ context }: Route.LoaderArgs) {
 export async function action({ request, context }: Route.ActionArgs) {
   const refs = signedIn(context);
   const form = await request.formData();
-  const values = { ...readRepoForm(form), importUrl: formText(form, "import_url") };
+  const values = { ...readRepoForm(form), importUrl: formText(form, "import_url"), setUp: formText(form, "set_up") === "1" };
   const outcome = await refs.createRepo({ ...values, importFrom: values.importUrl || undefined });
   if (!outcome.ok) return failed(outcome.problem, { values });
   throw redirect(`/${outcome.value.name}`);

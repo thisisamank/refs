@@ -1,9 +1,11 @@
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Button } from "@cloudflare/kumo/components/button";
+import { Checkbox } from "@cloudflare/kumo/components/checkbox";
 import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Radio } from "@cloudflare/kumo/components/radio";
 import { Select } from "@cloudflare/kumo/components/select";
+import { useState } from "react";
 import { Form, useNavigation } from "react-router";
 import type { NamespaceRef, Visibility } from "@refs/backend/contract";
 
@@ -13,6 +15,7 @@ export interface RepoFormValues {
   description?: string;
   visibility?: Visibility;
   importUrl?: string;
+  setUp?: boolean;
 }
 
 export function readRepoForm(form: FormData): { owner: string; name: string; description: string; visibility: Visibility } {
@@ -30,6 +33,7 @@ export function VisibilityField({ defaultValue }: { defaultValue: Visibility }) 
 }
 
 export function RepoForm({ submit, error, values, owners, allowImport }: { submit: string; error?: string; values?: RepoFormValues; owners: readonly NamespaceRef[]; allowImport?: boolean }) {
+  const [setUp, setSetUp] = useState(values?.setUp ?? true);
   const submitting = useNavigation().state === "submitting";
   return (
     <Form key={JSON.stringify({ error, values })} method="post" className="flex max-w-2xl flex-col gap-6">
@@ -58,6 +62,12 @@ export function RepoForm({ submit, error, values, owners, allowImport }: { submi
           />
         )}
         <VisibilityField defaultValue={values?.visibility ?? "private"} />
+        {allowImport && (
+          <>
+            <Checkbox checked={setUp} onCheckedChange={(checked) => setSetUp(checked === true)} label="Set up for agents: start with AGENTS.md, CLAUDE.md and README.md. Clear this to push an existing project. Ignored for imports." />
+            <input type="hidden" name="set_up" value={setUp ? "1" : ""} />
+          </>
+        )}
       </LayerCard>
       <div>
         <Button type="submit" variant="primary" loading={submitting}>
