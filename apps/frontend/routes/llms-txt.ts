@@ -64,18 +64,18 @@ Move session storage to Durable Objects
 Session writes were racing under concurrent logins.
 
 \`\`\`decision
-decision: Store sessions in Durable Objects rather than D1.
+decision: Keep each person's sign-in in one place, so that two sign-ins at the same time cannot overwrite each other.
 reason:
-  - Need serialization for concurrent session mutation
-  - Avoid stale replica reads during authentication
+  - Two sign-ins at the same moment could erase each other's changes
+  - A sign-in check must always see the newest data, never an old copy
 alternatives_considered:
-  - D1
-  - KV
+  - The main database (D1)
+  - A shared cache (KV)
 rejected:
-  D1: Read replication complicates authoritative session state.
-  KV: Eventual consistency is unsuitable.
+  D1: Its copies can be old, so a sign-in check could get old data.
+  KV: Changes take time to reach every copy, so it has the same problem.
 assumptions:
-  - Session write volume remains moderate
+  - The number of sign-ins stays small
 affected_components:
   - SessionStore
 evidence:
@@ -86,6 +86,13 @@ supersedes:
 \`\`\`\`
 
 - Required: \`decision\` (one sentence) and \`reason\` (a list). refs links the record to the task you hold. Add \`task: <n>\` to link it to a different task.
+- Write for a reader who does not code. Use ASD-STE100 Simplified Technical English:
+  - Say what changes for people and why. Do not say how the code does it.
+  - Write short sentences: 20 words or fewer for an instruction, 25 for a description.
+  - Use the active voice and the simple present or past tense.
+  - Use plain words that have one meaning. Use the same word for the same thing every time.
+  - Use "the" and "a". Do not put more than three nouns together.
+  - Put code and file names only in \`affected_components\` and \`evidence\`.
 - Each record's id is \`DEC-\` plus 26 characters derived from its commit hash and its position, so it never needs to be written. A successful push prints the ids it recorded.
 - Optional lists: \`alternatives_considered\`, \`assumptions\`, \`affected_components\`, \`evidence\`, and \`supersedes\`. \`rejected\` is \`name: reason\` lines.
 - Syntax: \`key: value\`, \`key:\` followed by \`  - item\` lines, or \`key:\` followed by \`  name: value\` lines. Use spaces, never tabs.

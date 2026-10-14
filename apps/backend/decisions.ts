@@ -62,7 +62,7 @@ export async function indexPush(env: Env, actor: Recorder, task: number | null, 
   return indexed;
 }
 
-const TEMPLATE = ["```decision", "decision: <one sentence: what you chose>", "reason:", "  - <why>", "```"];
+const TEMPLATE = ["```decision", "decision: <one sentence in plain words: what you chose>", "reason:", "  - <why, in Simplified Technical English for a reader who does not code>", "```"];
 
 /** The `remote:` lines that tell an agent why its push was refused and how to fix it. */
 export function explainProblems(commits: readonly ReviewedCommit[], problems: CommitReview["problems"]): string[] {

@@ -99,20 +99,20 @@ Move session storage to Durable Objects
 Session writes were racing under concurrent logins.
 
 ```decision
-decision: Store sessions in Durable Objects rather than D1.
+decision: Keep each person's sign-in in one place, so that two sign-ins at the same time cannot overwrite each other.
 reason:
-  - Need serialization for concurrent session mutation
-  - Session state is naturally scoped by user
-  - Avoid stale replica reads during authentication
+  - Two sign-ins at the same moment could erase each other's changes
+  - Each person's sign-in belongs to that person only
+  - A sign-in check must always see the newest data, never an old copy
 alternatives_considered:
-  - D1
-  - KV
+  - The main database (D1)
+  - A shared cache (KV)
 rejected:
-  D1: Read replication complicates authoritative session state.
-  KV: Eventual consistency unsuitable.
+  D1: Its copies can be old, so a sign-in check could get old data.
+  KV: Changes take time to reach every copy, so it has the same problem.
 assumptions:
-  - Session write volume remains moderate
-  - One user maps cleanly to one coordination domain
+  - The number of sign-ins stays small
+  - One person's sign-ins never need to wait for another person's
 affected_components:
   - AuthService
   - SessionStore
@@ -132,6 +132,15 @@ supersedes:
 | `supersedes` | no | Existing decisions, each as its `DEC-` id or as `<full commit hash>#<block number>` (blocks count from 1) |
 | `task` | no | Taken from the branch. If present, it must equal the session's task. |
 | `decision_id` | no | Derived (see below). Records written under v1 carry a `DEC-` ULID here, which stays their id. |
+
+Write `decision`, `reason`, `alternatives_considered`, `rejected` and `assumptions` for a reader who does not code. Use ASD-STE100 Simplified Technical English:
+
+- Say what changes for people and why. Do not say how the code does it.
+- Write short sentences: 20 words or fewer for an instruction, 25 for a description.
+- Use the active voice and the simple present or past tense.
+- Use plain words that have one meaning. Use the same word for the same thing every time.
+- Use "the" and "a". Do not put more than three nouns together.
+- Put code and file names only in `affected_components` and `evidence`.
 
 Syntax is a strict YAML subset: `key: value`, `key:` followed by `  - item` lines, or `key:` followed by `  name: value` lines. Spaces, never tabs. A commit carries at most 32 blocks.
 
