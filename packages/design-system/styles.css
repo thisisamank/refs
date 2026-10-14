@@ -10,14 +10,13 @@ body {
 }
 
 .wordmark {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1;
   white-space: nowrap;
-}
-
-.wordmark-scheme {
-  color: #f38020;
 }
 
 .markdown {

@@ -7,7 +7,7 @@ import { BuildingsIcon, CaretDownIcon, CaretUpDownIcon, CheckSquareIcon, GitBran
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { useEffect } from "react";
 import { Link } from "../provider";
-import { Avatar, Wordmark } from "./brand";
+import { Avatar, LogoMark, Wordmark } from "./brand";
 
 function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person; showMembers: boolean; showWaitlist: boolean; onSignOut: () => void }) {
   return (
@@ -134,8 +134,8 @@ function AppSidebar({ state }: { state: ShellState }) {
         <span className="group-data-[state=collapsed]/sidebar:hidden">
           <Wordmark />
         </span>
-        <Link href="/" aria-label="refs home" className="wordmark wordmark-scheme hidden text-lg group-data-[state=collapsed]/sidebar:inline">
-          ://
+        <Link href="/" aria-label="refs home" className="hidden text-2xl text-kumo-default group-data-[state=collapsed]/sidebar:inline-flex">
+          <LogoMark />
         </Link>
       </Sidebar.Header>
       <Sidebar.Content>

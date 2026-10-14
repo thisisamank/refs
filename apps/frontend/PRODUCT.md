@@ -33,9 +33,9 @@ Agent reasoning is a first-class object. Commits carry `decision` records, and a
 
 ## Brand Commitments
 
-- Name: refs. Wordmark: monospace `refs://` with an orange `://`. Keep it.
+- Name: refs. Logo: the Log tile (a rounded tile with three log lines getting shorter and an orange decision dot) beside `refs` in the UI sans, semibold. Use `LogoMark` and `Wordmark` from `@refs/design-system`.
 - Follow Cloudflare's design guidelines: Kumo components and tokens plus Cloudflare dashboard app patterns (sidebar navigation, account switcher, page header). Additions are allowed when they serve refs.
-- Blue Kumo brand color for primary actions. Orange only in the wordmark.
+- Blue Kumo brand color for primary actions. Orange only in the logo dot.
 - Keep the GitHub-like repository page (file table, README under the tree, Code dropdown, repository tabs).
 - Keep the pull request tabs: Reasoning, Conversation, Commits, Files changed.
 - Never use the Cloudflare logo or wordmark.

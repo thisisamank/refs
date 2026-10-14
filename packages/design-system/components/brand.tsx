@@ -1,9 +1,25 @@
+import { useId } from "react";
 import { Link } from "../provider";
+
+export function LogoMark({ className = "size-[1.05em]" }: { className?: string }) {
+  const mask = useId();
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
+      <mask id={mask}>
+        <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#fff" />
+        <path d="M6.5 8h11M6.5 12h7M6.5 16h3" stroke="#000" strokeWidth="2.2" strokeLinecap="round" />
+      </mask>
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="currentColor" mask={`url(#${mask})`} />
+      <circle cx="14.6" cy="16" r="2.1" fill="#f6821f" />
+    </svg>
+  );
+}
 
 export function Wordmark({ large = false }: { large?: boolean }) {
   return (
-    <Link href="/" className={`wordmark text-kumo-default ${large ? "text-4xl" : "text-lg"}`}>
-      refs<span className="wordmark-scheme">://</span>
+    <Link href="/" aria-label="refs home" className={`wordmark text-kumo-default ${large ? "text-4xl" : "text-xl"}`}>
+      <LogoMark />
+      refs
     </Link>
   );
 }
