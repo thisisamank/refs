@@ -100,6 +100,11 @@ export function createBackend(env: Env, ctx: ExecutionContext): Backend {
   };
 }
 
+/** A repository as an agent sees it, for the MCP tools that act through the same rules as the web. */
+export function agentRepo(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, origin: string, actor: Actor, name: string): Promise<Repo> {
+  return openRefs({ env, ctx: ctx as ExecutionContext, origin }, new Policy(actor, null), null, []).repo(name);
+}
+
 function openGate(env: Env, ctx: ExecutionContext): Gate {
   const db = env.DB;
   return {

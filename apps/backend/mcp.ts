@@ -78,6 +78,21 @@ const TOOLS: readonly Tool[] = [
     run: (sessions, args) => sessions.reply(args.mention, args.task, args.body, args.addressed_in),
   },
   {
+    name: "refs_open_pull",
+    description: "Open a pull request from the branch you hold, after you push it. It links the task you hold.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        body: { type: "string", description: "Markdown" },
+        base: { type: "string", description: "The branch to merge into. Defaults to the repository's default branch." },
+        head: { type: "string", description: "The branch to merge. Defaults to the branch you hold." },
+      },
+      required: ["title"],
+    },
+    run: (sessions, args) => sessions.openPull(args.title, args.body, args.base, args.head),
+  },
+  {
     name: "refs_approve",
     description: "Asks your human to approve a tool call on the refs portal and waits for the answer. With withdraw, takes back request_id because it was answered elsewhere.",
     inputSchema: {

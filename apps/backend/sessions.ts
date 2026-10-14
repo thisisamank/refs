@@ -328,6 +328,25 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       return `Posted your comment on task #${record!.number}: ${origin}/${repo.full_name}/tasks/${record!.number}`;
     },
 
+    /** Opens a pull request from the branch the session holds, under the same checks as the compare page. */
+    async openPull(title: unknown, body: unknown, base: unknown, head: unknown): Promise<string> {
+      const row = await active();
+      if (typeof title !== "string" || !title.trim()) fail("title must be the pull request's title.");
+      if (row.branch === null) fail("Take a task or a branch with refs_take, push it, then open its pull request.");
+      const record = (await findRepoRecordById(db, row.repo_id))!;
+      const { agentRepo } = await import("./index.ts");
+      const repo = await agentRepo(env, ctx, origin, agentActor(row), row.repo_name);
+      const outcome = await repo.openPull({
+        title,
+        body: typeof body === "string" ? body : "",
+        base: typeof base === "string" && base ? base : record.default_branch,
+        head: typeof head === "string" && head ? head : row.branch,
+        task: row.task_number,
+      });
+      if (!outcome.ok) fail(outcome.problem.message);
+      return `Opened pull request #${outcome.value.number}: ${origin}/${row.repo_name}/pulls/${outcome.value.number}`;
+    },
+
     /**
      * Claude Code's `--permission-prompt-tool`: records the approval the agent needs, waits for its
      * human to answer on the portal, and returns the verdict in the shape Claude Code expects.

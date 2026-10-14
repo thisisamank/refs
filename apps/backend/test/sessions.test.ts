@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { agentActor } from "../identity.ts";
 import { Policy } from "../policy.ts";
 import { agentSessions, type Answer } from "../sessions.ts";
 import { d1, migrated } from "./d1.ts";
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return specifier === "cloudflare:workers"
+      ? { url: "data:text/javascript,export class DurableObject {} export class WorkerEntrypoint {}", shortCircuit: true }
+      : nextResolve(specifier, context);
+  },
+});
+await import("../index.ts").finally(() => hooks.deregister());
 
 const ORIGIN = "https://refs.test";
 
@@ -80,4 +90,13 @@ test("an agent sees the pull requests of its task or its branch, and no others",
   assert.equal(onBranch.canOpenPull("refs/other", { task: null, head: "fix-login" }), false);
   assert.equal(onTask.canOpenPull("refs/demo", { task: 7, head: "anything" }), true);
   assert.equal(idle.canOpenPull("refs/demo", { task: null, head: "fix-login" }), false);
+});
+
+test("refs_open_pull needs a held branch and opens only from it", async () => {
+  const agent = sessions("client-pull");
+  await agent.connect("refs/demo");
+  await assert.rejects(agent.openPull("Fix it", "", undefined, undefined), /Take a task or a branch/);
+  await agent.take({ branch: "fix-login" });
+  await assert.rejects(agent.openPull("", "", undefined, undefined), /title must be/);
+  await assert.rejects(agent.openPull("Fix it", "", "main", "other"), /only open pull requests for your task or from your branch/);
 });

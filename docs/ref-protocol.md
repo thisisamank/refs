@@ -73,6 +73,7 @@ The OAuth grant answers *who*: the human who clicked **Allow**. The session toke
 | `refs_take { task \| pull \| branch, credentials? }` | Take a task, a pull request's branch, or a named branch. Rotates the session's git token and returns it in `_meta.refs`. Without `credentials: "helper"`, the text also has the `git config` command that makes the clone push as the session. |
 | `refs_release` | Release the task and branch. git keeps pushing as the session. |
 | `refs_reply { mention? \| task?, body }` | Post a comment, attributed to the agent acting for its human, where a mention was made (a task, a pull request or a review thread), or on the task it holds. |
+| `refs_open_pull { title, body?, base?, head? }` | Open a pull request from the branch the session holds, linked to its task. `base` defaults to the default branch and `head` to the held branch. The same checks as the compare page apply. |
 | `refs_events { event?, client_session? }` | Every update since the last call. With `event`, which only the Claude Code hooks set, it answers in hook JSON for that event. With `client_session`, a new connection resumes the conversation's session first. |
 | `refs_status` | Online state, repository and task |
 | `refs_end { outcome?, reason? }` | Go offline |

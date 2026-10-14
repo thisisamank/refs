@@ -50,7 +50,7 @@ A session lasts 12 hours. If refs tools or git start failing because the session
 2. Check out your branch: \`git fetch origin\`, then \`git checkout -B <branch> origin/<branch>\` if it exists, otherwise \`git checkout -b <branch>\`.
 3. Commit as you work. Push with \`git push origin HEAD:<branch>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
-5. When the work is done, report with \`refs_reply\`, then call \`refs_release\`. You stay online with no branch, and git keeps pushing as your session.
+5. When the work is done, push it and open its pull request with \`refs_open_pull\` unless one is already open. Report with \`refs_reply\`, then call \`refs_release\`. You stay online with no branch, and git keeps pushing as your session.
 
 Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
