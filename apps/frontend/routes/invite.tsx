@@ -1,6 +1,5 @@
+import { Button, Input, LinkButton } from "@refs/design-system";
 import { MIN_PASSWORD_LENGTH } from "@refs/backend/contract";
-import { Button, LinkButton } from "@cloudflare/kumo/components/button";
-import { Input } from "@cloudflare/kumo/components/input";
 import { refsErrorCode, type PendingInvitation } from "@refs/backend/contract";
 import { Form, data, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/invite";
@@ -60,7 +59,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
     return (
       <AuthPage subtitle={`You've been invited to join ${loaderData.org}.`} error={actionData?.error}>
         {matches ? (
-          <Form method="post" className="flex flex-col gap-5">
+          <Form method="post" className="flex flex-col gap-4">
             <input type="hidden" name="intent" value="join" />
             <p className="m-0">
               Join as <strong>{loaderData.viewer.name}</strong> ({loaderData.viewer.email}).
@@ -89,7 +88,7 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
   }
   return (
     <AuthPage subtitle={`You've been invited to join ${loaderData.org}.`} error={actionData?.error}>
-      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-5">
+      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-4">
         <Input label="Email" name="email" type="email" value={loaderData.email} readOnly disabled />
         <Input label="Your name" name="name" defaultValue={actionData?.name} maxLength={64} required autoFocus />
         <Input

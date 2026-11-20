@@ -1,7 +1,4 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Input } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Banner, Button, Input, LayerCard, LinkButton } from "@refs/design-system";
 import { Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/organization-new";
 import { AppShell, PageHeader } from "../components/shell";
@@ -28,9 +25,9 @@ export default function NewOrganization({ actionData }: Route.ComponentProps) {
   return (
     <AppShell>
       <PageHeader title="New organization" description="An organization owns repositories that its members share. You become its owner." />
-      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex max-w-2xl flex-col gap-6">
+      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex max-w-xl flex-col gap-5">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
-        <LayerCard className="flex flex-col gap-5 p-6">
+        <LayerCard className="flex flex-col gap-4 p-5">
           <Input
             label="Organization name"
             name="slug"
@@ -43,10 +40,13 @@ export default function NewOrganization({ actionData }: Route.ComponentProps) {
           />
           <Input label="Display name" name="name" defaultValue={values?.name} maxLength={64} description="Optional. Shown in the header instead of the URL name." />
         </LayerCard>
-        <div>
+        <div className="flex items-center gap-2">
           <Button type="submit" variant="primary" loading={submitting}>
             Create organization
           </Button>
+          <LinkButton href="/" variant="secondary">
+            Cancel
+          </LinkButton>
         </div>
       </Form>
     </AppShell>

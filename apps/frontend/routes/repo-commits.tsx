@@ -1,18 +1,12 @@
 import { COMMITS_PER_PAGE, MAX_TITLE_LENGTH, repoLink, splatSegments, type CommitSummary } from "@refs/backend/contract";
-import { Badge } from "@cloudflare/kumo/components/badge";
-import { LinkButton } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Pagination } from "@cloudflare/kumo/components/pagination";
-import { Tabs } from "@cloudflare/kumo/components/tabs";
+import { AgentAvatar, Ago, Avatar, Empty, LayerCard, Pagination, TabCount, Tabs } from "@refs/design-system";
 import { GitCommitIcon, PathIcon } from "@phosphor-icons/react";
 import { parseDecisions } from "@refs/protocol";
-import { data, redirect, useNavigate } from "react-router";
+import { Link, data, redirect, useNavigate } from "react-router";
 import type { Route } from "./+types/repo-commits";
-import { Avatar } from "@refs/design-system";
 import { BranchPicker } from "@refs/design-system";
-import { formatAgo, formatDate } from "@refs/design-system";
-import { failed, formText, found, refs, signedIn, fullName } from "../lib/session";
+import { formatDate } from "@refs/design-system";
+import { failed, formText, found, refs, signedIn, fullName, nowSeconds } from "../lib/session";
 import { HistoryReasoning, decisionsOf } from "../components/history-reasoning";
 import { AppLink } from "../components/link";
 
@@ -35,7 +29,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     tab,
     agents,
     canRevisit: viewer.viewer.agent === null && repo.summary.can.write,
-    now: Math.floor(Date.now() / 1000),
+    now: nowSeconds(),
     commits: history.page.items,
     hasOlder: history.page.next !== null,
   };
@@ -82,57 +76,63 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
       <span className="flex items-center gap-2">
         {icon}
         {label}
-        <Badge variant="secondary">{count}</Badge>
+        <TabCount>{count}</TabCount>
       </span>
     ),
     nativeButton: false,
     render: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <AppLink {...props} href={href(value, page)} />,
   });
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-[22px] leading-tight font-semibold">History</h1>
         <BranchPicker repo={repo} refs={refList} current={ref} />
-        <h1 className="m-0 text-lg font-semibold">History</h1>
       </div>
-      <div className="overflow-x-auto border-b border-kumo-line">
-        <Tabs
-          variant="underline"
-          listClassName="border-b-0 pb-0"
-          value={tab}
-          tabs={[tabLink("commits", <GitCommitIcon size={16} />, "Commits", commits.length), tabLink("reasoning", <PathIcon size={16} />, "Reasoning", decisions)]}
-        />
-      </div>
+      <Tabs variant="underline" value={tab} tabs={[tabLink("commits", <GitCommitIcon size={16} />, "Commits", commits.length), tabLink("reasoning", <PathIcon size={16} />, "Reasoning", decisions)]} />
       {tab === "reasoning" ? (
         <HistoryReasoning commits={commits} refName={ref} repo={repo} now={current} agents={agents} canRevisit={canRevisit} />
       ) : commits.length === 0 ? (
-        <Empty icon={<GitCommitIcon size={40} className="text-kumo-subtle" />} title="No commits" description="There are no commits on this ref." />
+        <Empty icon={<GitCommitIcon size={40} />} title="No commits" description="There are no commits on this ref." />
       ) : (
         groupByDay(commits).map(([day, dayCommits]) => (
           <section key={day} className="flex flex-col gap-2">
-            <h2 className="m-0 flex items-center gap-2 text-sm font-medium text-kumo-subtle">
-              <GitCommitIcon size={16} /> Commits on {day}
-            </h2>
+            <h2 className="sign m-0 text-faint">{day}</h2>
             <LayerCard>
-              <LayerCard.Primary className="gap-0 p-0">
-                <ul className="m-0 list-none p-0">
-                  {dayCommits.map((commit) => (
-                    <li key={commit.hash} className="flex items-start justify-between gap-4 border-b border-kumo-hairline px-4 py-3 last:border-b-0">
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <span className="shrink-0"><Avatar name={commit.author} size="base" /></span>
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate font-medium">{commit.title}</span>
-                          <span className="text-sm text-kumo-subtle">
-                            <span className="font-medium text-kumo-default">{commit.author}</span> committed {formatAgo(commit.committedAt, current)}
-                          </span>
-                        </div>
+              <ul className="m-0 list-none p-0">
+                {dayCommits.map((commit) => {
+                  const count = parseDecisions(commit.message ?? "", commit.hash).decisions.length;
+                  const agent = commit.pushedBy?.actor.kind === "agent";
+                  return (
+                    <li key={commit.hash} className="group/commit relative flex items-center justify-between gap-4 py-2.5 pr-4 pl-12 transition-colors duration-150 hover:bg-hover">
+                      <span aria-hidden className="absolute top-0 bottom-0 left-[22px] w-0.5 bg-porcelain/45 group-first/commit:top-1/2 group-last/commit:bottom-1/2" />
+                      <span
+                        aria-hidden
+                        className={`absolute top-1/2 left-[23px] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-semibold tabular-nums size-5 text-[10px] ${agent ? "bg-panel text-ink shadow-[inset_0_0_0_2px_var(--porcelain)]" : "bg-accent text-on-accent"}`}
+                      >
+                        {count > 0 ? count : null}
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <Link to={`/${repo}/commit/${commit.hash}`} className="truncate font-medium text-ink hover:text-accent-text">
+                          {commit.title}
+                        </Link>
+                        <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                          <span className="text-ink">{commit.author}</span> committed <Ago at={commit.committedAt} now={current} />
+                        </span>
                       </div>
-                      <LinkButton variant="secondary" size="sm" href={`/${repo}/commit/${commit.hash}`} className="shrink-0 font-mono">
-                        {commit.hash.slice(0, 7)}
-                      </LinkButton>
+                      <div className="flex shrink-0 items-center gap-3 text-[13px] text-muted">
+                        {count > 0 && (
+                          <Link to={`${base}?tab=reasoning`} className="hidden items-center gap-1 tabular-nums hover:text-accent-text sm:flex">
+                            <PathIcon size={14} /> {count} {count === 1 ? "decision" : "decisions"}
+                          </Link>
+                        )}
+                        <Link to={`/${repo}/commit/${commit.hash}`} className="rounded-control bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink hover:text-accent-text">
+                          {commit.hash.slice(0, 7)}
+                        </Link>
+                      </div>
                     </li>
-                  ))}
-                </ul>
-              </LayerCard.Primary>
+                  );
+                })}
+              </ul>
             </LayerCard>
           </section>
         ))

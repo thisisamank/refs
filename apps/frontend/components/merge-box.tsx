@@ -1,68 +1,80 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { CheckCircleIcon, GitMergeIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { Banner, Button, cn } from "@refs/design-system";
+import { CheckCircleIcon, GitMergeIcon, InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { Mergeability } from "@refs/backend/contract";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
-/** The merge state of an open pull request and, for people who may merge, the button. Posts `merge` to the current route. */
-export function MergeBox({ mergeability, base, head, canMerge }: { mergeability: Mergeability; base: string; head: string; canMerge: boolean }) {
+function Status({ icon, tone, title, children }: { icon: React.ReactNode; tone: string; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className={cn("mt-0.5 shrink-0 [&_svg]:size-5", tone)}>{icon}</span>
+      <div className="flex min-w-0 flex-col">
+        <span className="text-[14px] font-semibold text-ink">{title}</span>
+        {children && <span className="text-[13px] text-muted [overflow-wrap:anywhere]">{children}</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The merge state of a pull request: clean, conflicts, unavailable or merged (`mergeability` is null). For people who
+ * may merge, a clean state shows the one primary action. Posts `merge` to the current route.
+ */
+export function MergeBox({ mergeability, base, head, canMerge }: { mergeability: Mergeability | null; base: string; head: string; canMerge: boolean }) {
   const fetcher = useFetcher<{ intent: string; error: string | null }>();
   const [confirming, setConfirming] = useState(false);
   const merging = fetcher.state !== "idle";
+  const panel = "flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4 sm:flex-row sm:items-center sm:justify-between";
+  if (!mergeability)
+    return (
+      <div className={cn(panel, "bg-success-tint")}>
+        <Status icon={<GitMergeIcon weight="fill" />} tone="text-success" title="Merged">
+          <code className="font-mono text-xs">{head}</code> is part of <code className="font-mono text-xs">{base}</code>.
+        </Status>
+      </div>
+    );
   return (
-    <LayerCard className="min-w-0 flex-1">
-      <LayerCard.Primary className="flex flex-col gap-3 p-4">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className={panel}>
         {mergeability.state === "clean" ? (
           <>
-            <p className="m-0 flex items-start gap-2">
-              <CheckCircleIcon size={20} weight="fill" className="mt-0.5 shrink-0 text-kumo-success" />
-              <span>
-                <span className="font-semibold">No conflicts with {base}</span>
-                <span className="block text-sm text-kumo-subtle">Merging adds a merge commit to {base}.</span>
-              </span>
-            </p>
+            <Status icon={<CheckCircleIcon weight="fill" />} tone="text-success" title={`No conflicts with ${base}`}>
+              Merging adds a merge commit to {base}.
+            </Status>
             {canMerge ? (
-              <fetcher.Form method="post" className="flex flex-wrap gap-2">
+              <fetcher.Form method="post" className="flex shrink-0 gap-2">
                 <input type="hidden" name="intent" value="merge" />
                 {confirming ? (
                   <>
-                    <Button type="submit" variant="primary" icon={<GitMergeIcon size={16} />} loading={merging}>
-                      Confirm merge
-                    </Button>
                     <Button type="button" variant="secondary" onClick={() => setConfirming(false)} disabled={merging}>
                       Cancel
                     </Button>
+                    <Button type="submit" variant="primary" icon={<GitMergeIcon />} loading={merging}>
+                      Confirm merge
+                    </Button>
                   </>
                 ) : (
-                  <Button type="button" variant="primary" icon={<GitMergeIcon size={16} />} onClick={() => setConfirming(true)}>
+                  <Button type="button" variant="primary" icon={<GitMergeIcon />} onClick={() => setConfirming(true)}>
                     Merge pull request
                   </Button>
                 )}
               </fetcher.Form>
             ) : (
-              <p className="m-0 text-sm text-kumo-subtle">Only people with write access can merge.</p>
+              <span className="shrink-0 text-[13px] text-muted">Only people with write access can merge.</span>
             )}
           </>
         ) : mergeability.state === "conflicts" ? (
-          <p className="m-0 flex items-start gap-2">
-            <WarningCircleIcon size={20} weight="fill" className="mt-0.5 shrink-0 text-kumo-warning" />
-            <span>
-              <span className="font-semibold">
-                {mergeability.paths.length === 1 ? "A file conflicts" : `${mergeability.paths.length} files conflict`} with {base}
-              </span>
-              <span className="block text-sm text-kumo-subtle">
-                Merge {base} into {head} locally and push to resolve. Both sides changed {mergeability.paths.slice(0, 8).join(", ")}
-                {mergeability.paths.length > 8 ? ` and ${mergeability.paths.length - 8} more` : ""}.
-              </span>
-            </span>
-          </p>
+          <Status icon={<WarningCircleIcon weight="fill" />} tone="text-caution" title={`${mergeability.paths.length === 1 ? "A file conflicts" : `${mergeability.paths.length} files conflict`} with ${base}`}>
+            Merge {base} into {head} locally and push to resolve. Both sides changed <span className="font-mono text-xs">{mergeability.paths.slice(0, 8).join(", ")}</span>
+            {mergeability.paths.length > 8 ? ` and ${mergeability.paths.length - 8} more` : ""}.
+          </Status>
         ) : (
-          <p className="m-0 text-sm text-kumo-subtle">{mergeability.reason}</p>
+          <Status icon={<InfoIcon />} tone="text-muted" title="Merge state unavailable">
+            {mergeability.reason}
+          </Status>
         )}
-        {fetcher.data?.intent === "merge" && fetcher.data.error && <Banner variant="error" description={fetcher.data.error} />}
-      </LayerCard.Primary>
-    </LayerCard>
+      </div>
+      {fetcher.data?.intent === "merge" && fetcher.data.error && <Banner variant="error" description={fetcher.data.error} />}
+    </div>
   );
 }

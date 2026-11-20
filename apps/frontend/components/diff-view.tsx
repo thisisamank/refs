@@ -1,6 +1,5 @@
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Tabs } from "@cloudflare/kumo/components/tabs";
+import { Empty, Tabs } from "@refs/design-system";
+import { LayerCard } from "@refs/design-system";
 import { FileCodeIcon, FileDashedIcon } from "@phosphor-icons/react";
 import type { ChangeFile, ChangeSet, Choice, OnlineAgent, ReviewThread } from "@refs/backend/contract";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -22,19 +21,20 @@ const pierre = import.meta.env.SSR ? null : import("./pierre-file");
 const PierreFile = pierre && lazy(() => pierre);
 const PierrePool = pierre && lazy(() => pierre.then((module) => ({ default: module.DiffPool })));
 
-function FileCard({ file, children }: { file: ChangeFile; children: React.ReactNode }) {
+/** A file's header (path, line counts) over its content: the chrome around a diff. */
+export function FileFrame({ file, children, flush = false }: { file: ChangeFile; children: React.ReactNode; flush?: boolean }) {
   return (
     <LayerCard>
-      <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-3 font-normal">
+      <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 font-normal">
         <span className="flex min-w-0 items-center gap-2">
-          <FileCodeIcon className="shrink-0" />
-          <span className="truncate font-mono text-sm font-semibold">{file.path}</span>
+          <FileCodeIcon size={14} className="shrink-0" />
+          <span className="truncate font-mono text-xs font-medium text-ink">{file.path}</span>
         </span>
-        <span className="font-mono text-sm tabular-nums">
-          <span className="text-kumo-success">+{file.additions}</span> <span className="text-kumo-danger">−{file.deletions}</span>
+        <span className="font-mono text-xs tabular-nums">
+          <span className="text-success">+{file.additions}</span> <span className="text-danger">−{file.deletions}</span>
         </span>
       </LayerCard.Secondary>
-      <LayerCard.Primary className="p-6">{children}</LayerCard.Primary>
+      {flush ? children : <LayerCard.Primary className="px-4 py-4">{children}</LayerCard.Primary>}
     </LayerCard>
   );
 }
@@ -42,17 +42,17 @@ function FileCard({ file, children }: { file: ChangeFile; children: React.ReactN
 function Unavailable({ file }: { file: ChangeFile }) {
   const title = file.kind === "too_large" ? "File too large to display" : file.kind === "missing" ? "File content unavailable" : "Binary file not shown";
   return (
-    <FileCard file={file}>
-      <Empty size="sm" icon={<FileDashedIcon size={32} className="text-kumo-subtle" />} title={title} />
-    </FileCard>
+    <FileFrame file={file}>
+      <Empty size="sm" icon={<FileDashedIcon size={32} />} title={title} />
+    </FileFrame>
   );
 }
 
 function Loading({ file }: { file: ChangeFile }) {
   return (
-    <FileCard file={file}>
-      <p className="m-0 text-sm text-kumo-subtle">Loading diff…</p>
-    </FileCard>
+    <FileFrame file={file}>
+      <p className="m-0 text-[13px] text-muted">Loading diff…</p>
+    </FileFrame>
   );
 }
 
@@ -98,10 +98,13 @@ export function DiffView({ changes, review = null }: { changes: ChangeSet; revie
       </NearViewport>
     ),
   );
-  if (!changes.files.length) return <Empty icon={<FileCodeIcon size={40} className="text-kumo-subtle" />} title="No file changes" description="These revisions have identical trees." />;
+  if (!changes.files.length) return <Empty icon={<FileCodeIcon size={40} />} title="No file changes" description="These revisions have identical trees." />;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] text-muted tabular-nums">
+          {changes.files.length} {changes.files.length === 1 ? "file" : "files"} changed · <span className="font-mono text-xs text-success">+{changes.additions}</span> <span className="font-mono text-xs text-danger">−{changes.deletions}</span>
+        </span>
         <Tabs
           variant="segmented"
           value={style}

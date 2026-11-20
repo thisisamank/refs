@@ -1,17 +1,17 @@
 @import "@refs/design-system/styles.css";
 @source "./";
 
-.landing ::selection { background: var(--color-kumo-info-tint); }
+.landing ::selection { background: var(--accent-tint); }
 
 .landing :is(a, button, input):focus-visible {
-  outline: 2px solid var(--color-kumo-brand);
+  outline: 2px solid var(--accent-hover);
   outline-offset: 4px;
 }
 
-.landing input { caret-color: var(--color-kumo-brand); }
+.landing input { caret-color: var(--accent-hover); }
 
 .landing ::-webkit-scrollbar { height: 6px; }
-.landing ::-webkit-scrollbar-thumb { background: var(--color-kumo-line); border-radius: 999px; }
+.landing ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 
 .landing-spine::before {
   content: "";
@@ -20,18 +20,13 @@
   bottom: 1rem;
   left: calc(0.6875rem - 0.5px);
   width: 1px;
-  background: var(--color-kumo-line);
+  background: color-mix(in oklab, var(--porcelain) 55%, transparent);
 }
 
-.landing-dot { transition: background-color 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1); }
-
-@keyframes tick-in {
-  from { transform: scale(0.4); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
+.landing-dot { transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
 
 @keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-kumo-success) 45%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 45%, transparent); }
   50% { box-shadow: 0 0 0 5px transparent; }
 }
 
@@ -41,8 +36,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .landing .live-decision { animation: record-write 600ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .landing .landing-tick { animation: tick-in 400ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .landing .live-decision { animation: record-write 600ms var(--ease-out) both; }
   .landing .landing-pulse { animation: pulse 2s ease-out infinite; }
 }
 
@@ -65,14 +59,14 @@
 }
 
 @keyframes fanout-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-kumo-brand) 35%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--sage) 45%, transparent); }
   100% { box-shadow: 0 0 0 10px transparent; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .landing .landing-fanout-in { animation: fanout-in 500ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .landing .landing-fanout-up { animation: fanout-up 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .landing .landing-fanout-down { animation: fanout-down 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .landing .landing-fanout-card.is-pinged { animation: fanout-ping 900ms cubic-bezier(0.16, 1, 0.3, 1) 600ms both; }
-  .landing .landing-fanout-card { transition: border-color 400ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .landing .landing-fanout-in { animation: fanout-in 500ms var(--ease-out) both; }
+  .landing .landing-fanout-up { animation: fanout-up 900ms var(--ease-out) both; }
+  .landing .landing-fanout-down { animation: fanout-down 900ms var(--ease-out) both; }
+  .landing .landing-fanout-card.is-pinged { animation: fanout-ping 900ms var(--ease-out) 600ms both; }
+  .landing .landing-fanout-card { transition: box-shadow 200ms var(--ease-out); }
 }

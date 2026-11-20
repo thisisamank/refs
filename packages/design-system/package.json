@@ -1,7 +1,7 @@
 {
   "name": "@refs/design-system",
   "version": "0.1.0",
-  "description": "The refs design system: Cloudflare Kumo plus refs components. Replace this package to restyle refs.",
+  "description": "The refs design system: Graphite Line tokens and components on Base UI.",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,11 +9,15 @@
     "./styles.css": "./styles.css"
   },
   "peerDependencies": {
-    "@cloudflare/kumo": "^2.14.0",
     "@phosphor-icons/react": "^2.1.10",
     "react": "^19.0.0"
   },
   "dependencies": {
-    "@refs/backend": "*"
+    "@base-ui/react": "^1.8.0",
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@refs/backend": "*",
+    "tailwind-merge": "^3.7.1"
   }
 }

@@ -1,7 +1,4 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Table } from "@cloudflare/kumo/components/table";
+import { Banner, Button, Empty, LayerCard, Table } from "@refs/design-system";
 import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/admin-waitlist";
 import { Avatar, formatDate } from "@refs/design-system";
@@ -31,7 +28,9 @@ export default function AdminWaitlist({ loaderData, actionData }: Route.Componen
       <div className="flex max-w-4xl flex-col gap-6">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {people.length === 0 ? (
-          <p className="m-0 text-kumo-subtle">Nobody is waiting.</p>
+          <LayerCard>
+            <Empty size="sm" title="Nobody is waiting" description="New sign-ups appear here for approval." />
+          </LayerCard>
         ) : (
           <LayerCard className="p-0">
             <Table>
@@ -51,12 +50,12 @@ export default function AdminWaitlist({ loaderData, actionData }: Route.Componen
                         <Avatar name={person.name} size="base" />
                         <span className="flex flex-col">
                           <span className="font-medium">{person.name}</span>
-                          <span className="text-sm text-kumo-subtle">{person.email}</span>
+                          <span className="text-xs text-muted">{person.email}</span>
                         </span>
                       </span>
                     </Table.Cell>
-                    <Table.Cell className="font-mono">{person.handle}</Table.Cell>
-                    <Table.Cell className="text-kumo-subtle">{formatDate(person.joinedAt)}</Table.Cell>
+                    <Table.Cell className="font-mono text-xs">{person.handle}</Table.Cell>
+                    <Table.Cell className="text-muted">{formatDate(person.joinedAt)}</Table.Cell>
                     <Table.Cell className="text-right">
                       <Form method="post" className="inline-flex">
                         <input type="hidden" name="id" value={person.id} />

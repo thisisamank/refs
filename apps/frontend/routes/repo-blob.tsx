@@ -1,6 +1,5 @@
-import { LinkButton } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Empty, LinkButton } from "@refs/design-system";
+import { LayerCard } from "@refs/design-system";
 import { ClockCounterClockwiseIcon, FileDashedIcon } from "@phosphor-icons/react";
 import { data } from "react-router";
 import type { Route } from "./+types/repo-blob";
@@ -33,7 +32,7 @@ function FileBodyView({ file }: { file: File }) {
       </div>
     );
   }
-  if (body.kind === "markdown") return <article className="markdown px-8 py-6" dangerouslySetInnerHTML={{ __html: body.html }} />;
+  if (body.kind === "markdown") return <article className="markdown px-6 py-5 sm:px-8 sm:py-6" dangerouslySetInnerHTML={{ __html: body.html }} />;
   if (body.kind === "text") {
     return (
       <div className="overflow-x-auto">
@@ -56,7 +55,7 @@ function FileBodyView({ file }: { file: File }) {
     <div className="p-6">
       <Empty
         size="sm"
-        icon={<FileDashedIcon size={32} className="text-kumo-subtle" />}
+        icon={<FileDashedIcon size={32} />}
         title={body.kind === "binary" ? "Binary file not shown" : "File too large to display"}
         contents={
           <LinkButton variant="secondary" href={body.rawUrl}>
@@ -74,7 +73,7 @@ export default function RepoBlob({ loaderData }: Route.ComponentProps) {
   const rawUrl = repoLink(repo, "raw", ref, path);
   const lines = file.body.kind === "text" ? `${file.body.lines.length} lines · ` : "";
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <BranchPicker repo={repo} refs={refList} current={ref} />
@@ -85,8 +84,8 @@ export default function RepoBlob({ loaderData }: Route.ComponentProps) {
         </LinkButton>
       </div>
       <LayerCard>
-        <LayerCard.Secondary className="flex items-center justify-between font-normal">
-          <span className="text-sm">
+        <LayerCard.Secondary className="justify-between py-2 font-normal">
+          <span className="text-[13px] tabular-nums">
             {lines}
             {formatSize(file.size)}
           </span>

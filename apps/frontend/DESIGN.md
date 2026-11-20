@@ -1,286 +1,301 @@
 ---
 name: refs
-description: The Git forge where coding agents show their reasoning, and you steer every decision.
+description: Graphite Line. A Git forge drawn as a midnight transit network, where people and agents share the lines.
 colors:
-  kumo-brand: "oklch(57.72% 0.2324 260)"
-  kumo-brand-hover: "oklch(48.8% 0.243 264.376)"
-  kumo-success: "oklch(59.6% 0.145 163.225)"
-  logo-orange: "#f6821f"
-  kumo-canvas: "oklch(98.75% 0 0)"
-  kumo-base: "#ffffff"
-  kumo-recessed: "oklch(96% 0 0)"
-  kumo-tint: "oklch(97% 0 0)"
-  kumo-line: "oklch(14.5% 0 0 / 0.1)"
-  kumo-hairline: "oklch(93.5% 0 0)"
-  kumo-info-tint: "oklch(93.2% 0.032 255.6 / 0.45)"
-  text-default: "oklch(21% 0.006 285.885)"
-  text-subtle: "oklch(55.6% 0 0)"
+  ground: "#111214"
+  rail: "#0d0e10"
+  panel: "#17181b"
+  raised: "#1e2024"
+  sunken: "#0d0e10"
+  hover: "#22252a"
+  hairline: "#24272c"
+  line: "#2e3138"
+  ink: "#ecebe7"
+  muted: "#9a9ca3"
+  faint: "#868991"
+  cobalt: "#3b6cf0"
+  cobalt-hover: "#4d7cff"
+  cobalt-text: "#8aa8ff"
+  on-cobalt: "#ffffff"
+  amber: "#f0b429"
+  amber-text: "#f5c75a"
+  green: "#5fb07a"
+  red: "#ef5a4f"
+  caution: "#c9a35b"
+  porcelain: "#d9d7d0"
+  ochre: "#c49a4a"
+  sage: "#7fa889"
+  light-ground: "#f6f5f2"
+  light-rail: "#efede8"
+  light-panel: "#ffffff"
+  light-raised: "#f1f0ec"
+  light-sunken: "#ecebe6"
+  light-hover: "#e9e8e3"
+  light-hairline: "#e3e1db"
+  light-line: "#d2d0c9"
+  light-ink: "#16171a"
+  light-muted: "#565961"
+  light-faint: "#6a6d74"
+  light-cobalt: "#2f5bf5"
+  light-cobalt-hover: "#2448d8"
+  light-cobalt-text: "#2448d8"
+  light-amber: "#e0a210"
+  light-amber-text: "#8a5d00"
+  light-green: "#2f8a52"
+  light-red: "#c93a30"
+  light-caution: "#8f6a1f"
+  light-porcelain: "#3a3c42"
+  light-ochre: "#a77b2a"
+  light-sage: "#4f7d5b"
 typography:
-  display:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "clamp(3.75rem, 7vw, 5.5rem)"
-    fontWeight: 600
-    lineHeight: 0.98
-    letterSpacing: "-0.04em"
-  headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "2.25rem"
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.03em"
-  title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "1.875rem"
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.025em"
-  lede:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 400
-    lineHeight: 1.55
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "0.875rem"
+    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.43
-  label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica Neue, Noto Sans, Arial, sans-serif"
-    fontSize: "0.75rem"
-    fontWeight: 400
-    lineHeight: 1.33
-  mono:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace"
-    fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.625
-  wordmark:
-    fontFamily: "Kumo sans (inherited)"
-    fontSize: "1.25rem"
+    lineHeight: 1.5
+  control:
+    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 500
+    lineHeight: 1.5
+  title:
+    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "15px"
     fontWeight: 600
-    letterSpacing: "-0.04em"
+    lineHeight: 1.4
+  sign:
+    fontFamily: "Barlow Condensed, Barlow, ui-sans-serif, sans-serif"
+    fontSize: "11px"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "0.07em"
+  code:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.65
 rounded:
-  md: "6px"
-  lg: "8px"
-  xl: "12px"
-  2xl: "16px"
-  full: "9999px"
+  control: "3px"
+  panel: "6px"
+  plate: "2px"
+  round: "9999px"
 spacing:
-  frame: "20px"
-  gutter-sm: "16px"
-  gutter-md: "32px"
-  step: "80px"
-  section: "112px"
-  section-lg: "144px"
-  container: "1240px"
+  xs: "6px"
+  sm: "8px"
+  md: "16px"
+  lg: "28px"
+  rail: "232px"
+  content-max: "1376px"
 components:
   button-primary:
-    backgroundColor: "{colors.kumo-brand}"
-    textColor: "{colors.kumo-base}"
-    rounded: "{rounded.lg}"
-    height: "36px"
+    backgroundColor: "{colors.cobalt}"
+    textColor: "{colors.on-cobalt}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    height: "32px"
     padding: "0 12px"
   button-primary-hover:
-    backgroundColor: "{colors.kumo-brand-hover}"
+    backgroundColor: "{colors.cobalt-hover}"
   button-secondary:
-    backgroundColor: "{colors.kumo-base}"
-    textColor: "{colors.text-default}"
-    rounded: "{rounded.lg}"
-    height: "36px"
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.control}"
+    rounded: "{rounded.control}"
+    height: "32px"
     padding: "0 12px"
-  button-secondary-hover:
-    backgroundColor: "{colors.kumo-tint}"
-  command-code:
-    backgroundColor: "{colors.kumo-recessed}"
-    textColor: "{colors.text-default}"
-    typography: "{typography.mono}"
-    rounded: "{rounded.lg}"
-    padding: "12px 16px"
-  agent-mention:
-    backgroundColor: "{colors.kumo-recessed}"
-    textColor: "{colors.text-default}"
-    rounded: "{rounded.full}"
-    padding: "0 8px"
-  frame:
-    backgroundColor: "{colors.kumo-base}"
-    rounded: "{rounded.xl}"
-    padding: "{spacing.frame}"
-  beat-human:
-    backgroundColor: "{colors.kumo-base}"
-    rounded: "{rounded.lg}"
-    padding: "10px 12px"
-  beat-agent:
-    backgroundColor: "{colors.kumo-base}"
-    rounded: "{rounded.lg}"
-    padding: "10px 12px"
-  beat-update:
-    backgroundColor: "{colors.kumo-recessed}"
-    rounded: "{rounded.lg}"
-    padding: "10px 12px"
-  tab-count:
-    backgroundColor: "{colors.kumo-recessed}"
-    rounded: "{rounded.full}"
-    padding: "0 8px"
+  button-ghost:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.control}"
+    height: "32px"
+  input:
+    backgroundColor: "{colors.sunken}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    height: "32px"
+    padding: "0 10px"
+  layer-card:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.panel}"
+    padding: "16px"
+  badge:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.muted}"
+    typography: "{typography.sign}"
+    rounded: "{rounded.plate}"
+    height: "20px"
+    padding: "0 6px"
+  avatar-human:
+    backgroundColor: "{colors.cobalt}"
+    textColor: "{colors.on-cobalt}"
+    rounded: "{rounded.round}"
+    size: "24px"
+  avatar-agent:
+    textColor: "{colors.porcelain}"
+    rounded: "{rounded.round}"
+    size: "24px"
 ---
 
 # Design System: refs
 
 ## Overview
 
-**Creative North Star: "The Pull Request, Read Top to Bottom"**
+**Creative North Star: "Midnight Transit Diagram"**
 
-refs does not have its own visual world. It wears Cloudflare Kumo as-is: Kumo tokens, Kumo components, Phosphor icons, and the shared `@refs/design-system` layer (wordmark, avatar, agent mention chip). The landing page proves the rule. It is one refs pull request on its Reasoning tab, built only from parts the product itself uses.
+Work in refs is a transit network. A branch is a line. A decision is a station. A merge is an interchange. A pull request opens on its own line, drawn across the full width of the screen. The world is Graphite Line: a neutral graphite ground, tonal panels with no borders, and structure from 1px hairline dividers. Controls look like squared signage plates. Dark is the first theme. The light theme is complete and uses the same roles.
 
-Depth comes from borders and tonal fill, never from shadow. Color carries meaning, not decoration. Blue is a human or an action. Green is an agent or success. Orange is the logo dot and nothing else. Everything else is neutral: a near-white canvas, white panels, recessed grey fills, and two border weights.
+The screen is dense and scannable. A reviewer picks a station, reads the reasoning, steers or branches, answers the approval, and merges. Color is scarce and every color has one job. Almost everything is graphite and porcelain. Cobalt, amber, and green appear only where a person acts, where a person is needed, or where work is merged.
 
-Density is product-grade, not marketing-grade. Panels look like dashboard panels. Copy is headlines plus one short line. Large type and generous section spacing give the landing its scale. Decoration does not. Every Kumo color token is `light-dark()`, so each rule here holds in dark mode without extra work. The values in the frontmatter are the light-mode resolutions.
+The build matches the contract. One divergence: the logo mark carries an orange dot (`#f6821f`) that is not in the palette.
 
 **Key Characteristics:**
-- Kumo tokens and components, used straight.
-- Color is role: blue for humans and actions, green for agents and success, orange only in the logo dot.
-- Flat: line and hairline borders plus recessed fill, no shadows.
-- Mono for machine facts: SHAs, branches, commands, `[refs] Updates`.
-- Exponential ease-out motion, every animation guarded by `prefers-reduced-motion`.
+- Dark-first graphite, with a full light theme on the same semantic tokens.
+- Tonal panels and hairlines. No card borders, no soft drop shadows on panels.
+- Signage type (Barlow Condensed capitals) for row and field labels only.
+- Porcelain main line, ochre and sage branch lines, hollow ring for agents, filled cobalt roundel for people.
+- One authored motion moment: the line drawing itself.
 
 ## Colors
 
-A neutral Kumo field with two semantic accents and one brand mark.
+A graphite neutral field, porcelain ink, and four jobs for color. Components read semantic tokens, never raw hex. Dark values are listed first. Light values carry the `light-` prefix in the frontmatter and map to the same role.
 
 ### Primary
-- **Kumo Action Blue** (`kumo-brand`): primary buttons, the active tab underline, focus outlines, the input caret, human spine dots, and human beat-card borders (at 30% alpha). Hover deepens to **Pressed Blue** (`kumo-brand-hover`).
+- **Cobalt** (`{colors.cobalt}`, hover `{colors.cobalt-hover}`, text `{colors.cobalt-text}`): people and primary action. It fills the primary button, the human roundel, the active-tab segment, the focus ring, and links. In light it is `{colors.light-cobalt}` with text `{colors.light-cobalt-text}`.
 
 ### Secondary
-- **Agent Emerald** (`kumo-success`): agent spine dots, agent beat-card borders (at 30% alpha), the agent mention chip's live dot, "online" pulses, the fill-weight check icons, and the success badge for open pull requests.
+- **Amber** (`{colors.amber}`, text `{colors.amber-text}`): reserved for what needs you now. It marks a pending approval, the unchecked-assumption count, and the ring on the last station that waits for the reviewer. Light text uses `{colors.light-amber-text}`.
+- **Green** (`{colors.green}`): merged and success. It fills the interchange when a pull request is merged.
 
 ### Tertiary
-- **Logo Orange** (`logo-orange`): the decision dot in the Log tile logo. Nowhere else.
+- **Porcelain** (`{colors.porcelain}`): the main line, station rings, and agent marks. In light it is `{colors.light-porcelain}`, a dark graphite.
+- **Ochre** (`{colors.ochre}`) and **Sage** (`{colors.sage}`): branch line inks. A branch name picks one by hash.
+- **Red** (`{colors.red}`): errors, deletions, destructive buttons. **Caution** (`{colors.caution}`): warnings.
 
 ### Neutral
-- **Canvas** (`kumo-canvas`): the page background and the translucent sticky bars (at 90% alpha with backdrop blur).
-- **Panel White** (`kumo-base`): every frame, card, merge box, and list panel.
-- **Recessed Grey** (`kumo-recessed`): code and command blocks, mention chips, tab counts, `[refs] Updates` beats (at 60%), the selected agent row, roadmap header strip (at 50%).
-- **Hover Tint** (`kumo-tint`): row and secondary-button hover.
-- **Line** (`kumo-line`): the outer border of every panel, the spine rule, the tab-row bottom border, and the gap color of seamed grids.
-- **Hairline** (`kumo-hairline`): dividers inside a panel (row separators, panel headers, header and footer borders).
-- **Info Tint** (`kumo-info-tint`): text selection and targeted code lines.
-- **Ink** (`text-default`) and **Subtle Ink** (`text-subtle`): the two body text tones. Meta, ledes, counts, and icons take Subtle Ink. Links in rendered markdown keep Kumo's link blue.
+- **Ground** (`{colors.ground}`): the page. **Rail** (`{colors.rail}`): the left signage rail, a step darker.
+- **Panel** (`{colors.panel}`): a tonal panel, a step lighter than the ground. **Raised** (`{colors.raised}`): popups, active segmented tab, badges. **Sunken** (`{colors.sunken}`): inputs, code, inline chips. **Hover** (`{colors.hover}`): hover fill.
+- **Hairline** (`{colors.hairline}`): dividers between rows. **Line** (`{colors.line}`): field outlines and secondary buttons.
+- **Ink** (`{colors.ink}`), **Muted** (`{colors.muted}`), **Faint** (`{colors.faint}`): text from strong to quiet.
 
 ### Named Rules
-**The Role Color Rule.** Blue means a human or an action. Green means an agent or success. A color that does not encode one of those roles stays neutral.
+**The Colour Jobs Rule.** Cobalt means a person or the primary action. Amber means it needs you now. Green means merged. Do not use a color for decoration.
 
-**The One Orange Rule.** Orange appears only in the logo's decision dot. Never use Kumo's orange text-brand token, an orange button, or an orange accent.
+**The Needs-You Rule.** Amber appears only on items that wait for the reviewer. If amber is on every row, it means nothing.
 
-**The Two Borders Rule.** Line (`kumo-line`) draws a panel's outside edge. Hairline (`kumo-hairline`) divides its inside. Do not swap them.
+**The One Cobalt Rule.** A surface has one primary button. Secondary actions are outlined plates.
+
+**The Contrast Rule.** `faint` is the quietest text allowed. Dark: `faint` is about 5.4:1 on ground and about 5.1:1 on panel. `muted` is about 6.4:1 on ground. Light: `faint` is about 4.8:1 on ground and about 5.2:1 on panel. `muted` is about 6.4:1 on ground. Do not set text lighter than `faint`. Use `amber-text`, not `amber`, for amber text in light mode.
 
 ## Typography
 
-**Display Font:** Kumo sans (the system UI stack)
-**Body Font:** Kumo sans
-**Label/Mono Font:** Kumo mono (`ui-monospace` stack)
+**Display Font:** Barlow (with ui-sans-serif, system-ui)
+**Body Font:** Barlow
+**Label Font:** Barlow Condensed 600 (with Barlow)
+**Mono Font:** JetBrains Mono (with ui-monospace)
 
-**Character:** One sans family carries everything, from 88px titles to 12px meta. Scale comes from size, weight 600, and negative tracking that tightens as size grows. Mono marks machine-made facts.
+**Character:** Barlow is a calm, slightly squared grotesque, like station signs. Barlow Condensed in capitals is the sign plate. JetBrains Mono carries all code, branch names, hashes, and paths.
 
 ### Hierarchy
-- **Display** (600, 3.75rem / 4.5rem at sm / 5.5rem at lg, line-height 0.98, -0.04em, max 16ch, balanced): the pull request title. One per page.
-- **Headline** (600, 2.25rem / 3rem at md, line-height 1.25, -0.03em, balanced): section titles. The closing call to action steps up to 3rem / 3.75rem at line-height 1.05 and -0.035em.
-- **Title** (600, 1.875rem / 2.25rem at sm, line-height 1.25, -0.025em, balanced): spine step titles.
-- **Lede** (400, 1.125rem; 1.25rem for the hero, max 40rem, Subtle Ink): the one short line under a title.
-- **Body** (400 or 500, 0.875rem to 1rem): panel content, row names (500), descriptions (Subtle Ink).
-- **Label** (400, 0.75rem, Subtle Ink, tabular figures for counts): lane clients, "Demo" tags, counts.
-- **Mono** (400, 0.8125rem in commands, 1rem in the large command, 0.75rem for SHAs): SHAs, branches, commands, URLs, `main`, `[refs] Updates`.
+- **Page title** (Barlow 600, about 30px, tight): the pull request or task title, with the number in muted ink.
+- **Title** (Barlow 600, 15px, 1.4): decision and step headings.
+- **Body** (Barlow 400, 14px root, 1.5): default text. Long prose uses 1.65 and a 76ch maximum (`.markdown`).
+- **Control** (Barlow 500, 13px): buttons, tabs, fields, table cells, breadcrumbs.
+- **Sign** (Barlow Condensed 600, 11px, 0.07em, uppercase): row and field labels such as WHY, NOT TAKEN, TOUCHES, SETTINGS, table heads, and status badges.
+- **Code** (JetBrains Mono, 0.8rem to 12px, 1.65): diffs, paths, branch names, commit hashes. Numbers use tabular figures.
 
 ### Named Rules
-**The Tightening Rule.** Tracking tightens with size: -0.025em at title, -0.03em at headline, -0.04em at display. Body and labels keep normal tracking.
+**The Sign Plate Rule.** Tracked capitals are for the label of a row, a field, a group, or a status. They sit beside or above data they name. Never put them above a heading as a kicker or eyebrow.
 
-**The Mono Means Machine Rule.** Use mono only for values a machine produced or a person must type exactly: SHAs, branch names, commands, URLs, system senders.
-
-**The Short SHA Rule.** A SHA is seven characters, mono, 0.75rem, Subtle Ink.
+**The Mono For Machines Rule.** Anything a machine wrote or reads (path, ref, hash, agent handle) is set in JetBrains Mono.
 
 ## Layout
 
-- **Container:** max 1240px, centered, side padding 16px (32px at md).
-- **Rhythm:** sections open with 112px top padding (144px at lg). Spine steps sit 80px apart. Section titles keep 40px below them. Panels pad 20px; panel rows pad 16px by 20px.
-- **Reasoning layout:** below lg, the merge box sits above the spine. At lg (1024px), a two-column grid (fluid spine plus a 24rem merge box, 64px gap) puts the merge box on the right, sticky at 128px from the top. The merge box checklist shows only at lg.
-- **Sticky chrome:** the header is sticky at the top. The section tab row is sticky directly below it (57px). Both use Canvas at 90% alpha with backdrop blur. Sections set a scroll margin of 112px so anchors land below both bars.
-- **Swimlanes:** at md (768px), four equal lanes with a lane header row; beats sit in their lane's column. Below md, beats stack and each beat names its lane inline.
-- **Label grids:** list rows use a 1.25rem icon column plus name plus description. At sm the description gets its own column (13rem or 14rem name column); below sm it wraps under the name.
-- **Seamed grids:** multi-column cell grids use a 1px gap over a Line background, so the seams are borders.
+A fixed left signage rail (232px) holds the workspace switcher and navigation. It collapses into a drawer below the `md` breakpoint. The main column is at most 1376px wide with 28px vertical and 32px horizontal padding on large screens (16px on small). Marketing and simple shells cap at 1280px. The header is sticky with a hairline under it.
+
+On a pull request screen the order is: breadcrumb, view tabs, title, status and meta row, the line diagram, then the selected station with its decision rows. A right column holds the pending approval and online agents. Spacing runs on a 4px base. Common steps are 6, 8, 12, 16, and 28px. Panels stack with a 12 to 16px gap.
+
+On narrow screens tab rows scroll horizontally and fade at the clipped edge. Small icon-only controls keep a 40px touch target through a hidden hit area.
 
 ## Elevation & Depth
 
-The system is flat. No panel, card, or list carries a box-shadow. Kumo's own overlays (menus, dialogs) keep the shadows Kumo gives them. Depth is tonal: Canvas under Panel White, with Recessed Grey for anything set into a panel (code, chips, update beats). Borders define every edge. The only layering is the two sticky bars, which use translucent Canvas and backdrop blur, and the online pulse, a 5px emerald ring that fades out.
+Depth is tonal. Ground, panel, raised, and sunken are the four steps. Panels have no border. Rows inside a panel divide with a 1px inset hairline. Outlines on fields and secondary buttons are 1px inset shadows in `line`.
 
-### Named Rules
-**The Flat Panel Rule.** Panels separate by border and fill, never by shadow.
+Only floating layers carry a shadow: popups use a 1px line ring plus a soft drop (`0 12px 32px -8px rgb(0 0 0 / 0.45)`). The sticky header uses a faint blur over 90% ground.
 
-**The Recess Rule.** Content that is set into a panel, or that the system wrote rather than a person, takes Recessed Grey.
+**The Tonal Depth Rule.** Raise a surface by one tonal step, not with a shadow or a border. Shadows belong to popups and menus only.
 
 ## Shapes
 
-- **Panels:** 12px radius (`rounded.xl`), 1px Line border, `overflow: hidden` so inner hairlines meet the edge cleanly. The closing call-to-action panel steps up to 16px.
-- **Inner elements:** 8px radius for buttons, code blocks, beat cards, and selectable rows.
-- **Pills:** fully round for the agent mention chip, tab counts, the push-path hops, avatars, the status pill, and spine dots.
-- **Spine:** a 1px Line rule runs down the left edge of the step list. Each step hangs a 22px dot on it, ringed 1px in its role color with a 4px Canvas border that cuts the rule.
+Shapes are square signage plates. Controls, inputs, and chips have a 3px radius. Panels have a 6px radius. Badges and segmented tabs have a 2px radius. Roundels, rings, and station dots are full circles. Nothing else is pill-shaped. Line geometry is strict: branch lines split from the main line at 45° and end in a vertical bar, line strokes are 3px with round caps.
 
 ## Components
 
+All components come from `@refs/design-system` on Base UI. Every one reads semantic tokens.
+
 ### Buttons
-Kumo `Button` and `LinkButton`, unmodified.
-- **Shape:** gently curved (8px), 36px high with 12px side padding; `lg` is 40px with 16px.
-- **Primary:** Kumo Action Blue fill, white text. One per panel at most: the install command copy button.
-- **Secondary:** Panel White with a Line ring, Ink text; Hover Tint on hover. Used for the waitlist, MCP copy, Challenge, Deny.
-- **Ghost:** no fill, Hover Tint on hover. Used for Sign in and "Reset demo".
-- **Focus:** inside `.landing`, a 2px Kumo Action Blue outline at 4px offset on links, buttons, and inputs.
+- **Shape:** 3px radius, heights 28 / 32 / 40px (sm / base / lg), text 13px (15px at lg).
+- **Primary:** cobalt fill, white text. Hover goes to `cobalt-hover`. One per surface.
+- **Secondary:** transparent with a 1px `line` inset outline, ink text, hover fill `hover`. This is the default.
+- **Ghost:** muted text, hover fill and ink text. **Destructive:** red fill. **Secondary-destructive:** red text with a red outline.
+- **Press:** scale 0.96 on `:active`. Disabled is 45% opacity.
 
-### Chips
-- **Agent mention:** a fully round Recessed Grey chip with the agent ID in sans 500 at 0.875em, led by an 8px Agent Emerald dot. The dot turns Subtle Ink when the agent is offline (`data-live="false"`). It names an agent everywhere: steps, lanes, demo rows.
-- **Tab count:** a round Recessed Grey pill, 0.75rem, tabular figures.
-- **Badges:** Kumo `Badge` variants as the product uses them: `success` for Open and Working, `purple` for Merged, `secondary` for waiting and supersedes, `outline` for labels.
-
-### Cards / Containers
-- **Frame:** Panel White, 12px radius, Line border. An optional header row (hairline below, 12px by 20px, a green pull request icon, a medium title, a right-aligned "Demo" label) makes it read as a product panel.
-- **Merge box:** a Frame with 20px gaps between groups, split by hairlines: heading, install command, waitlist, MCP command, step checklist.
-- **List panel:** a Frame whose rows divide with hairlines, each row an icon, a 500-weight name, and a Subtle Ink line.
+### Inputs / Fields
+- **Style:** sunken fill, 1px `line` inset outline, 3px radius, 32px high (44px large).
+- **Focus:** outline goes to `cobalt-hover` plus a 2px cobalt underline at the bottom edge.
+- **Error:** outline turns red, with a red message below. Labels are 13px medium ink. Help text is 12px muted.
 
 ### Navigation
-- **Header:** sticky, wordmark left, Ghost "Sign in" and Secondary "Join the waitlist" right (the waitlist button hides below sm), hairline bottom.
-- **Section tab row:** sticky under the header, horizontally scrollable, Line bottom border. Each tab is 0.875rem Subtle Ink with a count pill. The active tab (`aria-current="location"`) takes Ink, weight 500, and a 2px Kumo Action Blue underline. The active tab follows scroll.
+- **Tabs (underline):** muted text, ink when active. The active tab has a 2px cobalt line segment under it that ends in a 6px station dot. A hairline runs under the row. Counts are 12px faint tabular figures.
+- **Tabs (segmented):** sunken track, active tab on raised with a 1px line ring, 2px radius.
+- **Breadcrumbs:** 13px, muted links, current page in ink.
+- **Rail rows:** icon and label, hover fill, no press scale.
 
-### Command
-The install path. A Recessed Grey code block (8px radius, Line border, 12px by 16px, mono 13px, or 16px in the large variant) sits above a full-width copy button. The install command uses the Primary button; other commands use Secondary. The button icon is a terminal, and after copy it swaps to a check and reads "Copied" for 2 seconds. A screen-reader status line announces the copy. Command parts never break inside themselves.
+### Layer card
+A panel one step above ground, 6px radius, no border. The header row (`Secondary`) is 13px medium muted with a hairline under it. The body (`Primary`) has 16px padding.
 
-### Reasoning Spine
-The landing's signature. An ordered list on a 1px Line rule. Each step: a role-colored dot, an actor line (mention chip plus SHA for an agent, avatar plus name plus verb for a human), a Title, a Lede, and a Frame holding the demo. When a step scrolls into view its dot fills with its role color, and the merge box checklist ticks the matching item (Agent Emerald fill check, scale-in).
+### Badge
+A 20px plate, 2px radius, in Sign type with an optional 6px ink dot. Status uses tint backgrounds: green for merged, amber for needs you, red for closed or failed.
 
-### Swimlane Beat Cards
-A Frame with one lane per actor and one row per moment, divided by hairlines. Each beat is an 8px card, 10px by 12px, with a 0.75rem meta line over a 0.875rem 500 text line.
-- **Human beat:** Panel White, Kumo Action Blue border at 30%.
-- **Agent beat:** Panel White, Agent Emerald border at 30%.
-- **Update beat (`[refs] Updates`):** dashed Line border, Recessed Grey at 60%, mono meta. The dashed recess marks text the system wrote, not an actor.
-When a row enters view it lights. If motion is allowed, unlit beats dim to 45% opacity and drop 4px until their row lights.
+### Line diagram (signature)
+A full-width panel with the pull request line. The main line is porcelain. Stations are hollow rings (r 6, panel fill, porcelain stroke 2px, 3.5px when selected) with a number beneath. The selected station gets a 55% porcelain halo. A station the reviewer steered carries a small cobalt dot above it. A last station that waits for the reviewer carries an amber ring. Branches split at 45° in ochre or sage, end in a bar, and label in muted text. The end interchange is a larger ring: panel fill when open, green fill when merged, faint ring when closed.
 
-### Motion
-- **Easing:** exponential ease-out, `cubic-bezier(0.16, 1, 0.3, 1)`, for every landing transition and entrance.
-- **Durations:** 400ms for the check tick-in, 500ms for spine dots and beat lighting, 600ms for the decision write-in (clip reveal from the left with a 2px blur that clears).
-- **Ambient:** the online pulse, 2s ease-out loop.
-- **Guard:** every keyframe animation and the beat dimming live inside `@media (prefers-reduced-motion: no-preference)`. With reduced motion, state still changes; nothing moves.
+### Line badge
+A branch name as a 14px segment in its line ink ending in a hollow dot, then the name in mono. The base branch is porcelain. Other branches pick ochre or sage by hash.
 
-### Logo
-The logo is the Log tile: a 21/24 rounded tile (radius 5.5/24) in ink, with three log lines cut out of it (getting shorter toward the bottom) and an orange decision dot at the end of the last line. `LogoMark` draws it with an SVG mask, so the cut-outs show the surface behind it and the tile reads in light and dark mode. `Wordmark` sets `LogoMark` beside `refs` in the Kumo sans, weight 600, -0.045em, 1.25rem (2.25rem large). The collapsed sidebar shows `LogoMark` alone. The favicon is the same tile in `#111113` with white lines.
+### Avatars
+- **Person:** a filled cobalt roundel with white initials. Every human act uses it.
+- **Agent:** a hollow ring in porcelain with porcelain initials. In prose, an agent mention is a mono chip with a small hollow ring. A ring in `faint` means the agent is offline.
+- Sizes: 20, 24, 32, 44px.
+
+### Decision row
+A sunken-step panel with the decision as a 15px semibold heading and a Steer button at the right. Below a hairline, label rows use Sign labels (WHY, NOT TAKEN, TOUCHES) in a narrow left column and content on the right. Paths are mono chips on sunken.
+
+### Popups, menus, dialogs
+Raised fill, 6px radius, line ring plus soft drop. Items have a 3px radius and a `hover` highlight. Select items show a cobalt-text check.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use Kumo tokens and components as they ship; add a pattern only when the product itself needs it.
-- **Do** color by role: Kumo Action Blue for human steps and primary actions, Agent Emerald for agent steps and success.
-- **Do** outline panels with Line and divide their insides with Hairline.
-- **Do** set SHAs, branches, commands, and URLs in mono; show SHAs at seven characters.
-- **Do** name agents with the agent mention chip, every time.
-- **Do** pair every command with a full-width copy button below it.
-- **Do** ease with `cubic-bezier(0.16, 1, 0.3, 1)` and put every animation behind `prefers-reduced-motion: no-preference`.
+- **Do** use cobalt for people and the one primary action, amber for needs-you-now, and green for merged.
+- **Do** mark a human act with a filled cobalt roundel and agent work with a hollow porcelain ring.
+- **Do** build depth from tonal steps and 1px hairlines. Use 3px radius on controls and 6px on panels.
+- **Do** set Sign labels for row and field names only, and set machine text in JetBrains Mono.
+- **Do** read semantic tokens so dark and light stay in step. Check text against the contrast values above.
+- **Do** keep motion small and fast. Respect `prefers-reduced-motion`.
 
 ### Don't:
-- **Don't** use orange anywhere except the logo dot, including Kumo's orange text-brand token.
-- **Don't** use the Cloudflare logo or wordmark.
-- **Don't** add box-shadows to panels, cards, or lists; use border and recessed fill.
-- **Don't** give `[refs] Updates` the solid card of a human or agent beat; system-written text stays dashed and recessed.
+- **Don't** give a human the hollow ring, or an agent the cobalt fill.
+- **Don't** add borders around panels or soft drop shadows to panels.
+- **Don't** use amber, green, or cobalt as decoration.
+- **Don't** put Sign capitals above a heading as a kicker or eyebrow.
+- **Don't** replace the line diagram with a tab row over a flat commit list.
+- **Don't** use raw hex in components. Do not scale frequent controls (menu items, tabs, rail rows, checkboxes) on press.
+
+## Motion
+
+- **Press:** `.pressable` scales to 0.96 on `:active`, 150ms, ease-out `cubic-bezier(0.23, 1, 0.32, 1)`. Frequent controls stay still.
+- **Popups:** start at opacity 0 and scale 0.96, from the trigger origin, 180ms ease-out. They leave in 120ms at scale 0.98. Tooltips use 125ms and 0.97. Modals and dialogs stay centred: 220ms in, 150ms out, from 0.96.
+- **Line draw:** the one authored moment. The line stroke draws itself in 700ms ease-out when a pull request opens, branches 250ms later. Stations then appear with a 260ms scale from 0.6.
+- **Icon swap:** scale 0.25 to 1, opacity, and 4px blur to 0, in 300ms with `cubic-bezier(0.2, 0, 0, 1)`.
+- **Needs pulse:** a 2s amber ring pulse on a waiting item.
+- **Arrive and empty states:** replaced content fades in over 200ms. Empty states enter in stages over 350ms.
+- **Reduced motion:** press scale, popup scale, icon scale and blur, dialog scale, line draw, station entry, and pulses are removed. Fades remain.

@@ -1,27 +1,29 @@
-import { Badge } from "@cloudflare/kumo/components/badge";
-import { LinkButton } from "@cloudflare/kumo/components/button";
-import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Tabs } from "@cloudflare/kumo/components/tabs";
+import { LinkButton } from "../ui/button";
+import { Badge } from "../ui/feedback";
+import { Tabs } from "../ui/navigation";
+import { DropdownMenu } from "../ui/overlay";
+import { Avatar } from "./brand";
+import { Empty } from "./empty";
+import { LayerCard } from "./surface";
 import { ChatCircleIcon, CheckCircleIcon, CheckSquareIcon, GearIcon, PlusIcon, RecordIcon, TagIcon, XIcon } from "@phosphor-icons/react";
 import { taskLink, type Label, type Page, type TaskCounts, type TaskStatus, type TaskSummary } from "@refs/backend/contract";
-import { formatAgo } from "../format";
+import { Ago } from "./ago";
 import { Link, useNavigate } from "../provider";
 
-export function StatusIcon({ status, size = 18 }: { status: TaskStatus; size?: number }) {
+export function StatusIcon({ status, size = 16 }: { status: TaskStatus; size?: number }) {
   return status === "open" ? (
-    <RecordIcon size={size} className="shrink-0 text-kumo-success" aria-label="Open" />
+    <RecordIcon size={size} className="shrink-0 text-success" aria-label="Open" />
   ) : (
-    <CheckCircleIcon size={size} className="shrink-0 text-kumo-subtle" aria-label="Closed" />
+    <CheckCircleIcon size={size} className="shrink-0 text-muted" aria-label="Closed" />
   );
 }
 
 export function StatusBadge({ status }: { status: TaskStatus }) {
   return (
-    <Badge variant={status === "open" ? "success" : "secondary"}>
-      <StatusIcon status={status} size={14} /> {status === "open" ? "Open" : "Closed"}
-    </Badge>
+    <span className={`inline-flex items-center gap-1 font-medium ${status === "open" ? "text-success" : "text-muted"}`}>
+      <StatusIcon status={status} size={14} />
+      {status === "open" ? "Open" : "Closed"}
+    </span>
   );
 }
 
@@ -41,8 +43,8 @@ export function LabelPicker({ labels, selected, onToggle, onClose, trigger }: { 
     <DropdownMenu onOpenChange={(open) => !open && onClose?.()}>
       <DropdownMenu.Trigger render={trigger} />
       <DropdownMenu.Content align="end" className="max-h-96 min-w-64 overflow-y-auto">
-        <div className="px-2 py-1.5 text-sm font-semibold text-kumo-subtle">Apply labels</div>
-        {labels.length === 0 && <p className="m-0 px-2 py-1.5 text-sm text-kumo-subtle">No labels yet.</p>}
+        <div className="sign px-2 py-1.5 text-faint">Apply labels</div>
+        {labels.length === 0 && <p className="m-0 px-2 py-1.5 text-[13px] text-muted">No labels yet.</p>}
         {labels.map((label) => (
           <DropdownMenu.CheckboxItem
             key={label.id}
@@ -52,7 +54,7 @@ export function LabelPicker({ labels, selected, onToggle, onClose, trigger }: { 
           >
             <span className="flex flex-col gap-0.5">
               <LabelBadge label={label} />
-              {label.description && <span className="text-xs text-kumo-subtle">{label.description}</span>}
+              {label.description && <span className="text-xs text-faint">{label.description}</span>}
             </span>
           </DropdownMenu.CheckboxItem>
         ))}
@@ -107,74 +109,77 @@ export function TaskList({
             ]}
           />
           {label && (
-            <span className="flex items-center gap-1.5 text-sm text-kumo-subtle">
+            <span className="flex items-center gap-1.5 text-[13px] text-muted">
               Label
               <Badge variant="secondary">{label}</Badge>
-              <Link href={listHref(base, { state: stateParam(status) })} aria-label="Clear label filter" className="flex hover:text-kumo-link">
+              <Link href={listHref(base, { state: stateParam(status) })} aria-label="Clear label filter" className="hit-area flex hover:text-accent-text">
                 <XIcon size={14} />
               </Link>
             </span>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <LinkButton variant="secondary" href="/tasks/labels" icon={<TagIcon />}>
+          <LinkButton variant="secondary" size="sm" href="/tasks/labels" icon={<TagIcon />}>
             Labels
           </LinkButton>
-          <LinkButton variant="primary" href={newHref} icon={<PlusIcon />}>
+          <LinkButton variant="primary" size="sm" href={newHref} icon={<PlusIcon />}>
             New task
           </LinkButton>
         </div>
       </div>
       {tasks.length === 0 ? (
         <Empty
-          icon={<CheckSquareIcon size={40} className="text-kumo-subtle" />}
+          icon={<CheckSquareIcon size={40} />}
           title={status === "open" ? "No open tasks" : "No closed tasks"}
           description={label ? `Nothing ${status} is labelled "${label}".` : status === "open" ? "Create a task to track work." : "Closed tasks show up here."}
         />
       ) : (
         <LayerCard>
-          <LayerCard.Primary className="gap-0 p-0">
-            <ul className="m-0 list-none p-0">
-              {tasks.map((task) => (
-                <li key={`${task.repo}#${task.number}`} className="flex items-start gap-3 border-b border-kumo-hairline px-4 py-3.5 last:border-b-0">
-                  <span className="mt-0.5">
-                    <StatusIcon status={task.status} />
-                  </span>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link href={taskLink(task.repo, task.number)} className="font-semibold hover:text-kumo-link">
-                        {task.title}
-                      </Link>
-                      {task.labels.map((item) => (
-                        <LabelBadge key={item.id} label={item} href={listHref(base, { state: stateParam(status), label: item.name })} />
-                      ))}
-                    </div>
-                    <span className="text-sm text-kumo-subtle">
-                      {showRepo && (
-                        <>
-                          <Link href={`/${task.repo}/tasks`} className="hover:text-kumo-link">
-                            {task.repo}
-                          </Link>{" "}
-                        </>
-                      )}
-                      #{task.number} {task.status === "open" ? `opened ${formatAgo(task.createdAt, now)}` : `closed ${formatAgo(task.closedAt ?? task.createdAt, now)}`} by {task.author.name}
-                    </span>
+          <ul className="m-0 list-none p-0">
+            {tasks.map((task) => (
+              <li key={`${task.repo}#${task.number}`} className="flex items-start gap-3 px-4 py-2.5 shadow-[inset_0_-1px_0_var(--hairline)] transition-colors duration-150 last:shadow-none hover:bg-hover/50">
+                <span className="mt-[3px]">
+                  <StatusIcon status={task.status} />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link href={taskLink(task.repo, task.number)} className="text-[14px] font-medium text-ink hover:text-accent-text">
+                      {task.title}
+                    </Link>
+                    {task.labels.map((item) => (
+                      <LabelBadge key={item.id} label={item} href={listHref(base, { state: stateParam(status), label: item.name })} />
+                    ))}
                   </div>
-                  <div className="flex shrink-0 items-center gap-4 text-sm text-kumo-subtle">
-                    {task.assignee && <span className="hidden sm:inline">{task.assignee.name}</span>}
-                    {task.comments > 0 && (
-                      <Link href={taskLink(task.repo, task.number)} className="flex items-center gap-1 hover:text-kumo-link" aria-label={`${task.comments} comments`}>
-                        <ChatCircleIcon size={16} /> {task.comments}
-                      </Link>
+                  <span className="text-xs text-muted">
+                    {showRepo && (
+                      <>
+                        <Link href={`/${task.repo}/tasks`} className="hover:text-accent-text">
+                          {task.repo}
+                        </Link>{" "}
+                      </>
                     )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </LayerCard.Primary>
+                    <span className="tabular-nums">#{task.number}</span> {task.status === "open" ? "opened" : "closed"} <Ago at={task.status === "open" ? task.createdAt : (task.closedAt ?? task.createdAt)} now={now} /> by {task.author.name}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 text-[13px] text-muted">
+                  {task.assignee && (
+                    <span className="flex items-center gap-1.5">
+                      <Avatar name={task.assignee.name} size="xs" />
+                      <span className="hidden sm:inline">{task.assignee.name}</span>
+                    </span>
+                  )}
+                  {task.comments > 0 && (
+                    <Link href={taskLink(task.repo, task.number)} className="flex items-center gap-1 tabular-nums hover:text-accent-text" aria-label={`${task.comments} comments`}>
+                      <ChatCircleIcon size={14} /> {task.comments}
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         </LayerCard>
       )}
-      {page.next && <p className="m-0 text-sm text-kumo-subtle">Showing the {tasks.length} most recent tasks.</p>}
+      {page.next && <p className="m-0 text-[13px] text-muted">Showing the {tasks.length} most recent tasks.</p>}
     </div>
   );
 }

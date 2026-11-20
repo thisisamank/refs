@@ -1,46 +1,42 @@
-import { Button } from "@cloudflare/kumo/components/button";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { ShieldWarningIcon } from "@phosphor-icons/react";
+import { AgentAvatar, Ago, Button, cn } from "@refs/design-system";
 import { useFetcher } from "react-router";
 import type { PermissionRequest } from "@refs/backend/contract";
-import { formatAgo } from "@refs/design-system";
+
 import { taskLink } from "@refs/backend/contract";
 import { Link } from "react-router";
 
 type Request = PermissionRequest & { readonly repo?: string };
 
+/** Tool approvals: the one place amber appears. The amber ring and dot show only when the viewer can decide. */
 export function PermissionRequests({ requests, now }: { requests: readonly Request[]; now: number }) {
   if (!requests.length) return null;
   return (
     <section className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]" aria-label="Agents waiting for approval">
       {requests.map((request) => (
-        <LayerCard key={`${request.session}:${request.requestId}`} className="min-w-0">
-          <LayerCard.Secondary className="flex items-start gap-2 font-normal">
-            <ShieldWarningIcon size={18} className="mt-0.5 shrink-0 text-kumo-warning" />
-            <span className="min-w-0">
-              <span className="font-semibold text-kumo-default">{request.agent}</span> wants to use <span className="font-mono text-kumo-default">{request.tool}</span>
-              <span className="text-kumo-subtle"> · {formatAgo(request.at, now)}</span>
-              {request.repo && (
-                <span className="text-kumo-subtle">
-                  {" · "}
-                  <Link to={request.task === null ? `/${request.repo}` : taskLink(request.repo, request.task)} className="hover:text-kumo-link">
-                    {request.repo}
-                    {request.task === null ? "" : `#${request.task}`}
-                  </Link>
-                </span>
-              )}
-            </span>
-          </LayerCard.Secondary>
-          <LayerCard.Primary className="flex min-w-0 flex-col gap-3">
-            {request.description && <p className="m-0 text-sm">{request.description}</p>}
-            {request.preview && <pre className="m-0 max-h-48 min-w-0 overflow-auto rounded-md bg-kumo-recessed p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{request.preview}</pre>}
-            {request.canDecide ? (
-              <Decide request={request} />
-            ) : (
-              <p className="m-0 text-sm text-kumo-subtle">Waiting for the agent's human to answer.</p>
-            )}
-          </LayerCard.Primary>
-        </LayerCard>
+        <div key={`${request.session}:${request.requestId}`} className={cn("flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4", request.canDecide && "shadow-[inset_0_0_0_1px_var(--needs)]")}>
+          <div className="flex min-w-0 items-start gap-2.5">
+            <AgentAvatar name={request.agent} size="sm" />
+            <p className="m-0 min-w-0 flex-1 text-[13px] leading-snug text-muted">
+              <span className="font-medium text-ink">{request.agent}</span> wants to use <code className="font-mono text-xs text-ink">{request.tool}</code>
+              <span className="block text-xs text-faint">
+                <Ago at={request.at} now={now} />
+                {request.repo && (
+                  <>
+                    {" · "}
+                    <Link to={request.task === null ? `/${request.repo}` : taskLink(request.repo, request.task)} className="hover:text-accent-text">
+                      {request.repo}
+                      {request.task === null ? "" : `#${request.task}`}
+                    </Link>
+                  </>
+                )}
+              </span>
+            </p>
+            {request.canDecide && <span aria-label="Needs your answer" role="img" className="needs-pulse mt-1.5 size-2 shrink-0 rounded-full bg-needs" />}
+          </div>
+          {request.description && <p className="m-0 text-[13px] text-ink">{request.description}</p>}
+          {request.preview && <pre className="m-0 max-h-48 min-w-0 overflow-auto rounded-control bg-sunken p-3 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{request.preview}</pre>}
+          {request.canDecide ? <Decide request={request} /> : <p className="m-0 text-[13px] text-muted">Waiting for the agent's human to answer.</p>}
+        </div>
       ))}
     </section>
   );

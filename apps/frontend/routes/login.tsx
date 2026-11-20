@@ -1,5 +1,4 @@
-import { Button } from "@cloudflare/kumo/components/button";
-import { Input } from "@cloudflare/kumo/components/input";
+import { Button, Input } from "@refs/design-system";
 import { Form, Link, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/login";
 import { AuthPage } from "../components/shell";
@@ -30,16 +29,16 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
   const submitting = useNavigation().state === "submitting";
   return (
     <AuthPage subtitle={`Sign in to ${loaderData.org}`} error={actionData?.error}>
-      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-5">
+      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-4">
         <input type="hidden" name="next" value={loaderData.next} />
         <Input label="Email" name="email" type="email" defaultValue={actionData?.email} autoComplete="username" required autoFocus />
         <Input label="Password" name="password" type="password" autoComplete="current-password" required />
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
           Sign in
         </Button>
-        <p className="m-0 text-center text-sm text-kumo-subtle">
+        <p className="m-0 text-center text-sm text-muted">
           No account?{" "}
-          <Link to="/signup" className="text-kumo-link">
+          <Link to="/signup" className="text-accent-text">
             Join the waitlist
           </Link>
         </p>

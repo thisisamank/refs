@@ -5,20 +5,21 @@ import { About, Preparing, QuickSetup, RepoTitle, TreeView } from "@refs/design-
 import type { loader as repoLoader } from "./repo";
 import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
-import { formText, found, refs, signedIn, fullName } from "../lib/session";
+import { found, refs, signedIn, fullName, nowSeconds } from "../lib/session";
+import { decidePermission } from "../lib/permissions";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `${fullName(params)} · refs` }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(refs(context).repo(fullName(params)));
   const [home, agents, permissions] = await Promise.all([repo.home(), repo.agents(), repo.permissions()]);
-  return { ...home, agents, permissions, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: Math.floor(Date.now() / 1000) };
+  return { ...home, agents, permissions, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const form = await request.formData();
-  const outcome = await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny");
+  const outcome = await decidePermission(repo, form);
   return outcome.ok ? { error: null } : { error: outcome.problem.message };
 }
 
@@ -35,7 +36,6 @@ export default function RepoHome({ loaderData }: Route.ComponentProps) {
     ) : (
       <TreeView repo={loaderData.repo} cloneUrl={loaderData.cloneUrl} refs={loaderData.refs} current={loaderData.tree.location.ref} path={[]} tree={loaderData.tree} now={loaderData.now} last={last} />
     );
-  const refs = loaderData.kind === "tree" ? loaderData.refs : null;
   return (
     <>
       <RepoTitle repo={summary} signedIn={layout.signedIn} />
@@ -44,7 +44,7 @@ export default function RepoHome({ loaderData }: Route.ComponentProps) {
           <PermissionRequests requests={loaderData.permissions} now={loaderData.now} />
           {main}
         </div>
-        <About repo={summary} branches={refs?.branches.length ?? 0} tags={refs?.tags.length ?? 0} hasReadme={loaderData.kind === "tree" && loaderData.tree.readme !== null} agents={loaderData.agents} />
+        <About repo={summary} agents={loaderData.agents} />
       </div>
     </>
   );

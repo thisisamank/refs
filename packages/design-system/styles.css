@@ -1,67 +1,369 @@
-@source "../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
-@import "@cloudflare/kumo/styles/tailwind";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow-condensed/500.css";
+@import "@fontsource/barlow-condensed/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
 @import "tailwindcss";
 @source "./components";
 
-body {
-  background-color: var(--color-kumo-canvas);
-  color: var(--text-color-kumo-default);
-  -webkit-font-smoothing: antialiased;
+/*
+ * refs: Graphite Line.
+ * Work is a transit network: branches are lines, decisions are stations, merges are interchanges.
+ * Dark first. Tokens are semantic; every component reads them, never a raw colour.
+ */
+
+@theme {
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-sign: "Barlow Condensed", "Barlow", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --color-ground: var(--ground);
+  --color-rail: var(--rail);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-hover: var(--hover);
+  --color-hairline: var(--hairline);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-tint: var(--accent-tint);
+  --color-on-accent: var(--on-accent);
+  --color-needs: var(--needs);
+  --color-needs-text: var(--needs-text);
+  --color-needs-tint: var(--needs-tint);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-caution: var(--caution);
+  --color-porcelain: var(--porcelain);
+  --color-ochre: var(--ochre);
+  --color-sage: var(--sage);
+
+  --radius-control: 3px;
+  --radius-panel: 6px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-icon: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root,
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --ground: #111214;
+  --rail: #0d0e10;
+  --panel: #17181b;
+  --raised: #1e2024;
+  --sunken: #0d0e10;
+  --hover: #22252a;
+  --hairline: #24272c;
+  --line: #2e3138;
+  --ink: #ecebe7;
+  --muted: #9a9ca3;
+  --faint: #868991;
+  --accent: #3b6cf0;
+  --accent-hover: #4d7cff;
+  --accent-text: #8aa8ff;
+  --accent-tint: rgb(77 124 255 / 0.14);
+  --on-accent: #ffffff;
+  --needs: #f0b429;
+  --needs-text: #f5c75a;
+  --needs-tint: rgb(240 180 41 / 0.1);
+  --success: #5fb07a;
+  --success-tint: rgb(95 176 122 / 0.12);
+  --danger: #ef5a4f;
+  --danger-tint: rgb(239 90 79 / 0.12);
+  --caution: #c9a35b;
+  --porcelain: #d9d7d0;
+  --ochre: #c49a4a;
+  --sage: #7fa889;
+  --image-outline: oklch(1 0 0 / 0.1);
+}
+
+:root[data-mode="light"] {
+  color-scheme: light;
+  --ground: #f6f5f2;
+  --rail: #efede8;
+  --panel: #ffffff;
+  --raised: #f1f0ec;
+  --sunken: #ecebe6;
+  --hover: #e9e8e3;
+  --hairline: #e3e1db;
+  --line: #d2d0c9;
+  --ink: #16171a;
+  --muted: #565961;
+  --faint: #6a6d74;
+  --accent: #2f5bf5;
+  --accent-hover: #2448d8;
+  --accent-text: #2448d8;
+  --accent-tint: rgb(47 91 245 / 0.1);
+  --on-accent: #ffffff;
+  --needs: #e0a210;
+  --needs-text: #8a5d00;
+  --needs-tint: rgb(224 162 16 / 0.14);
+  --success: #2f8a52;
+  --success-tint: rgb(47 138 82 / 0.1);
+  --danger: #c93a30;
+  --danger-tint: rgb(201 58 48 / 0.08);
+  --caution: #8f6a1f;
+  --porcelain: #3a3c42;
+  --ochre: #a77b2a;
+  --sage: #4f7d5b;
+  --image-outline: oklch(0 0 0 / 0.1);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background: var(--ground);
+    color: var(--ink);
+    accent-color: var(--accent);
+    caret-color: var(--accent-hover);
+  }
+
+  body { background: var(--ground); color: var(--ink); }
+
+  ::selection { background: var(--accent-tint); color: var(--ink); }
+
+  :focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+
+  * { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+  ::-webkit-resizer { background: transparent; }
+  textarea { scrollbar-color: var(--line) transparent; }
+
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p, li, dd, figcaption, blockquote, label { text-wrap: pretty; }
+  time, kbd, td { font-variant-numeric: tabular-nums; }
+  code, kbd, pre, samp { font-family: var(--font-mono); }
+
+  a {
+    text-underline-offset: 0.18em;
+    transition-property: color, text-decoration-color;
+    transition-duration: 150ms;
+    transition-timing-function: ease;
+  }
+
+  img { outline: 1px solid var(--image-outline); outline-offset: -1px; }
+}
+
+/* Signage: the one place tracked capitals appear. Labels of rows and groups, never above a heading. */
+.sign {
+  font-family: var(--font-sign);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
 
 .wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 0.3em;
+  gap: 0.45em;
   font-weight: 600;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.02em;
   line-height: 1;
   white-space: nowrap;
+}
+
+/* Press feedback. Frequent controls (menu items, options, tabs, rail rows, checkboxes) stay still. */
+.pressable {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.pressable:active:not(:disabled, [aria-disabled="true"], [data-static]) { scale: 0.96; }
+
+/* Popups grow from their trigger and leave faster than they arrive. */
+.popup {
+  transform-origin: var(--transform-origin);
+  transition-property: opacity, scale;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.popup[data-starting-style] { opacity: 0; scale: 0.96; }
+.popup[data-ending-style] { opacity: 0; scale: 0.98; transition-duration: 120ms; }
+.popup[data-instant] { transition-duration: 0ms; }
+
+.tooltip { transition-duration: 125ms; }
+.tooltip:is([data-starting-style], [data-ending-style]) { scale: 0.97; }
+
+/* Modals are not anchored, so they stay centred. */
+.modal {
+  transition-property: opacity, scale;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.modal:is([data-starting-style], [data-ending-style]) { opacity: 0; scale: 0.96; }
+.modal[data-ending-style] { transition-duration: 150ms; }
+
+.backdrop {
+  transition-property: opacity;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+
+dialog {
+  opacity: 0;
+  scale: 0.96;
+  transition-property: opacity, scale, overlay, display;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  transition-behavior: allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 220ms;
+  @starting-style { opacity: 0; scale: 0.96; }
+}
+
+/* A horizontal scroller that fades at the edges it can still scroll to, so clipped content reads as more, not as cut. */
+@media (max-width: 639px) {
+  .scroll-fade { mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%); }
+}
+
+/* Contextual icon swaps: scale 0.25 to 1, opacity 0 to 1, blur 4px to 0. */
+.swap-icon {
+  display: inline-flex;
+  transition-property: opacity, scale, filter;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease-icon);
+}
+
+.swap-icon[data-hidden] { opacity: 0; scale: 0.25; filter: blur(4px); }
+
+/* Content that replaces a loading placeholder fades in. */
+.arrive {
+  transition: opacity 200ms var(--ease-out);
+  @starting-style { opacity: 0; }
+}
+
+/* Small icon-only controls keep a 40px target without growing visually. */
+.hit-area { position: relative; }
+
+.hit-area::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 40px);
+  height: max(100%, 40px);
+  translate: -50% -50%;
+}
+
+/* Empty states are rare, so they may enter in stages. */
+@keyframes enter-up {
+  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+}
+
+/* The station line draws itself once when a pull request opens: the one authored motion moment. */
+@keyframes line-draw {
+  from { stroke-dashoffset: var(--line-length); }
+}
+
+@keyframes station-in {
+  from { opacity: 0; scale: 0.6; }
+}
+
+@keyframes needs-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--needs) 45%, transparent); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .empty-enter > * { animation: enter-up 350ms var(--ease-out) both; }
+  .empty-enter > :nth-child(2) { animation-delay: 70ms; }
+  .empty-enter > :nth-child(3) { animation-delay: 130ms; }
+  .empty-enter > :nth-child(4) { animation-delay: 180ms; }
+
+  .line-draw { stroke-dasharray: var(--line-length); animation: line-draw 700ms var(--ease-out) both; }
+  .station-in { animation: station-in 260ms var(--ease-out) both; transform-box: fill-box; transform-origin: center; }
+
+  .needs-pulse { animation: needs-pulse 2s ease-out infinite; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pressable:active { scale: none !important; }
+  :is(.popup, .modal, .tooltip):is([data-starting-style], [data-ending-style]) { scale: none !important; }
+  .swap-icon[data-hidden] { scale: 1; filter: none; }
+  dialog, dialog[open] { scale: 1; @starting-style { scale: 1; } }
 }
 
 .markdown {
   line-height: 1.65;
   overflow-wrap: break-word;
-  max-width: 880px;
+  max-width: 76ch;
 }
 .markdown > :first-child { margin-top: 0; }
 .markdown > :last-child { margin-bottom: 0; }
-.markdown h1, .markdown h2 { padding-bottom: 0.5rem; border-bottom: 1px solid var(--color-kumo-hairline); font-weight: 600; }
-.markdown h1 { font-size: 1.75rem; margin: 1.75rem 0 1rem; }
-.markdown h2 { font-size: 1.375rem; margin: 1.75rem 0 0.875rem; }
-.markdown h3 { font-size: 1.125rem; font-weight: 600; margin: 1.5rem 0 0.625rem; }
+.markdown h1, .markdown h2 { padding-bottom: 0.4rem; border-bottom: 1px solid var(--hairline); font-weight: 600; }
+.markdown h1 { font-size: 1.6rem; margin: 2rem 0 0.875rem; }
+.markdown h2 { font-size: 1.3rem; margin: 1.75rem 0 0.75rem; }
+.markdown h3 { font-size: 1.1rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
 .markdown p, .markdown ul, .markdown ol, .markdown table, .markdown pre, .markdown blockquote { margin: 0 0 1rem; }
-.markdown ul, .markdown ol { padding-left: 1.5em; }
+.markdown ul, .markdown ol { padding-left: 1.4em; }
 .markdown ul { list-style: disc; }
 .markdown ol { list-style: decimal; }
-.markdown li { margin: 0.25rem 0; }
-.markdown li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
-.markdown input[type="checkbox"] { margin-right: 0.375rem; }
-.markdown a { color: var(--text-color-kumo-link); text-decoration: underline; text-underline-offset: 0.15em; }
-.markdown code { font-family: var(--font-mono); font-size: 0.875em; padding: 0.125rem 0.375rem; border-radius: 0.375rem; background: var(--color-kumo-recessed); }
-.markdown pre { font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.6; padding: 0.875rem 1rem; border-radius: 0.5rem; background: var(--color-kumo-recessed); overflow-x: auto; }
+.markdown li { margin: 0.2rem 0; }
+.markdown li::marker { color: var(--faint); }
+.markdown li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.3em; }
+.markdown input[type="checkbox"] { margin-right: 0.4rem; }
+.markdown a { color: var(--accent-text); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent-text) 40%, transparent); }
+.markdown a:hover { text-decoration-color: currentColor; }
+.markdown code { font-size: 0.86em; padding: 0.1rem 0.35rem; border-radius: var(--radius-control); background: var(--sunken); }
+.markdown pre { font-size: 0.8rem; line-height: 1.6; padding: 0.875rem 1rem; border-radius: var(--radius-panel); background: var(--sunken); overflow-x: auto; }
 .markdown pre code { padding: 0; background: none; font-size: inherit; }
 .markdown img { max-width: 100%; display: inline; }
 .markdown table { border-collapse: collapse; }
-.markdown th, .markdown td { border: 1px solid var(--color-kumo-hairline); padding: 0.4rem 0.8rem; }
-.markdown th { background: var(--color-kumo-elevated); font-weight: 600; }
-.markdown blockquote { padding: 0.125rem 1rem; color: var(--text-color-kumo-subtle); border-left: 3px solid var(--color-kumo-hairline); }
-.markdown hr { border: 0; border-top: 1px solid var(--color-kumo-hairline); margin: 1.5rem 0; }
+.markdown th, .markdown td { border-bottom: 1px solid var(--hairline); padding: 0.4rem 0.8rem; text-align: left; }
+.markdown th { font-weight: 600; color: var(--muted); }
+.markdown blockquote { padding: 0.1rem 0 0.1rem 1rem; color: var(--muted); box-shadow: inset 1px 0 0 var(--line); }
+.markdown hr { border: 0; border-top: 1px solid var(--hairline); margin: 1.5rem 0; }
 
-.agent-mention { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0 0.5rem; border-radius: 9999px; font-weight: 500; font-size: 0.875em; background: var(--color-kumo-recessed); white-space: nowrap; }
-.agent-mention::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--color-kumo-success); }
-.agent-mention[data-live="false"]::before { background: var(--text-color-kumo-subtle); }
+/* An agent mentioned in prose: a hollow station ring before its name. */
+.agent-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--sunken);
+  white-space: nowrap;
+}
+.agent-mention::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 9999px; box-shadow: inset 0 0 0 1.5px var(--porcelain); }
+.agent-mention[data-live="false"]::before { box-shadow: inset 0 0 0 1.5px var(--faint); }
 
-.code-view { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.6; }
+.code-view { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.65; }
 .code-view tr:first-child td { padding-top: 0.75rem; }
 .code-view tr:last-child td { padding-bottom: 0.75rem; }
-.code-view .line-number { width: 1%; min-width: 3.5rem; padding: 0 1rem; text-align: right; user-select: none; color: var(--text-color-kumo-subtle); }
-.code-view .line-number a:hover { color: var(--text-color-kumo-link); }
+.code-view .line-number { width: 1%; min-width: 3.5rem; padding: 0 1rem; text-align: right; user-select: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.code-view .line-number a:hover { color: var(--accent-text); }
 .code-view .line { padding: 0 1rem; white-space: pre; }
-.code-view tr:target { background: var(--color-kumo-info-tint); }
+.code-view tr:target { background: var(--accent-tint); }
 
 .checkerboard {
-  background: repeating-conic-gradient(var(--color-kumo-recessed) 0 25%, var(--color-kumo-base) 0 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(var(--sunken) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px;
 }
 
 .navigation-progress {
@@ -71,12 +373,10 @@ body {
 
 .navigation-progress-bar {
   width: 40%;
-  animation: navigation-progress-slide 1.1s ease-in-out infinite;
+  animation: navigation-progress-slide 1.1s linear infinite;
 }
 
-@keyframes navigation-progress-show {
-  to { opacity: 1; }
-}
+@keyframes navigation-progress-show { to { opacity: 1; } }
 
 @keyframes navigation-progress-slide {
   from { transform: translateX(-100%); }
@@ -84,22 +384,5 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .navigation-progress-bar {
-    width: 100%;
-    animation: none;
-  }
-}
-
-.app-shell > aside[data-collapsible]:not([data-mobile]) {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-}
-
-@media (min-width: 768px) {
-  .app-shell-menu { display: none; }
-}
-
-@media (max-width: 767px) {
-  .app-shell > aside[data-collapsible]:not([data-mobile]) { display: none; }
+  .navigation-progress-bar { width: 100%; animation: none; }
 }

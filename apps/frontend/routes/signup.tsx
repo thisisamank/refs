@@ -1,6 +1,5 @@
+import { Button, Input } from "@refs/design-system";
 import { MIN_PASSWORD_LENGTH } from "@refs/backend/contract";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Input } from "@cloudflare/kumo/components/input";
 import { Form, Link, redirect, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/signup";
 import { AuthPage } from "../components/shell";
@@ -37,7 +36,7 @@ export default function Signup({ actionData }: Route.ComponentProps) {
   const values = actionData?.values;
   return (
     <AuthPage subtitle="Join the waitlist" error={actionData?.error}>
-      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-5">
+      <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-4">
         <Input label="Your name" name="name" defaultValue={values?.name} maxLength={64} autoComplete="name" required autoFocus />
         <Input
           label="Username"
@@ -62,9 +61,9 @@ export default function Signup({ actionData }: Route.ComponentProps) {
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
           Join the waitlist
         </Button>
-        <p className="m-0 text-center text-sm text-kumo-subtle">
+        <p className="m-0 text-center text-sm text-muted">
           Already approved?{" "}
-          <Link to="/login" className="text-kumo-link">
+          <Link to="/login" className="text-accent-text">
             Sign in
           </Link>
         </p>

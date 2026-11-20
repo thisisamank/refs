@@ -1,11 +1,8 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Banner, Button, Empty, InputArea } from "@refs/design-system";
+import { LayerCard, Ago } from "@refs/design-system";
 import { ArrowsClockwiseIcon, PathIcon } from "@phosphor-icons/react";
 import { MAX_BODY_LENGTH, type CommitSummary, type OnlineAgent } from "@refs/backend/contract";
-import { formatAgo } from "@refs/design-system";
+
 import { parseDecisions, type DecisionRecord } from "@refs/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
@@ -40,7 +37,7 @@ function Revisit({ entry, refName, agents, draft, onDraft }: { entry: Entry; ref
   }, [draft]);
 
   return (
-    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-lg border border-kumo-brand bg-kumo-elevated p-4">
+    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-panel bg-raised p-4 shadow-[inset_0_0_0_1px_var(--accent)]">
       <input type="hidden" name="intent" value="revisit" />
       <input type="hidden" name="ref" value={refName} />
       <input type="hidden" name="commit" value={entry.commit.hash} />
@@ -78,19 +75,19 @@ function Detail({ entry, supersededBy, onSelect, shared }: { entry: Entry; super
 
   return (
     <LayerCard>
-      <LayerCard.Secondary className="flex items-center gap-2 font-normal text-kumo-subtle">
-        <a href={`/${shared.repo}/commit/${commit.hash}`} className="shrink-0 rounded bg-kumo-recessed px-1.5 py-0.5 font-mono text-xs text-kumo-default hover:text-kumo-link">
+      <LayerCard.Secondary className="font-normal">
+        <a href={`/${shared.repo}/commit/${commit.hash}`} className="shrink-0 rounded-control bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink hover:text-accent-text">
           {commit.hash.slice(0, 7)}
         </a>
-        <span className="min-w-0 truncate text-sm">
-          {commit.title} · {commit.author} · {formatAgo(commit.committedAt, shared.now)}
+        <span className="min-w-0 truncate text-[13px]">
+          {commit.title} · {commit.author} · <Ago at={commit.committedAt} now={shared.now} />
         </span>
       </LayerCard.Secondary>
-      <LayerCard.Primary className="flex flex-col gap-6 p-5">
+      <LayerCard.Primary className="flex flex-col gap-5 p-4">
         {supersededBy && (
-          <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-kumo-subtle">
+          <p className="m-0 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
             Reconsidered later.
-            <button type="button" onClick={() => onSelect(supersededBy.key)} className="cursor-pointer rounded text-kumo-link focus-visible:outline-2 focus-visible:outline-kumo-brand">
+            <button type="button" onClick={() => onSelect(supersededBy.key)} className="cursor-pointer rounded-control text-accent-text transition-colors duration-150 hover:text-accent-hover">
               See the decision that replaced it
             </button>
           </p>
@@ -98,7 +95,7 @@ function Detail({ entry, supersededBy, onSelect, shared }: { entry: Entry; super
         <DecisionView record={record} muted={!live} picks={editable ? { challenge: (assumption) => setDraft(`This assumption doesn't hold: "${assumption}". `), takePath: (name) => setDraft(`Go with ${name} instead. `) } : undefined} />
         {editable &&
           (draft === null ? (
-            <div className="border-t border-kumo-hairline pt-4">
+            <div className="pt-4 shadow-[inset_0_1px_0_var(--hairline)]">
               <Button type="button" variant="secondary" icon={<ArrowsClockwiseIcon size={16} />} onClick={() => setDraft("")}>
                 Revisit this decision
               </Button>
@@ -118,7 +115,7 @@ export function HistoryReasoning({ commits, ...shared }: Shared & { commits: rea
   const replaced = (entry: Entry) => supersededBy.get(entry.record.decisionId);
   const [selected, setSelected] = useState<string | null>(null);
   if (entries.length === 0) {
-    return <Empty icon={<PathIcon size={40} className="text-kumo-subtle" />} title="No decisions recorded" description={`No commit on this page of ${shared.refName} carries a decision record.`} />;
+    return <Empty icon={<PathIcon size={40} />} title="No decisions recorded" description={`No commit on this page of ${shared.refName} carries a decision record.`} />;
   }
 
   const current = entries.find((entry) => entry.key === selected) ?? entries.find((entry) => !replaced(entry)) ?? entries[0];
@@ -128,7 +125,7 @@ export function HistoryReasoning({ commits, ...shared }: Shared & { commits: rea
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-kumo-subtle">
+      <p className="m-0 text-[13px] text-muted tabular-nums">
         {entries.length} {entries.length === 1 ? "decision" : "decisions"}
         {reconsidered > 0 && ` · ${reconsidered} reconsidered`}
         {assumptions > 0 && ` · ${assumptions} ${assumptions === 1 ? "assumption" : "assumptions"} to check`}
@@ -144,13 +141,13 @@ export function HistoryReasoning({ commits, ...shared }: Shared & { commits: rea
                   type="button"
                   aria-current={active || undefined}
                   onClick={() => setSelected(entry.key)}
-                  className={`flex w-full cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kumo-brand motion-reduce:transition-none ${active ? "bg-kumo-tint" : "hover:bg-kumo-tint/60"}`}
+                  className={`flex w-full cursor-pointer items-start gap-3 rounded-control px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-hover ${active ? "bg-hover" : "hover:bg-hover/60"}`}
                 >
-                  <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${live ? "bg-kumo-brand" : "border border-kumo-line"}`} />
+                  <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${live ? "bg-accent-hover" : "shadow-[inset_0_0_0_1px_var(--line)]"}`} />
                   <span className="flex min-w-0 flex-col gap-1">
-                    <span className={`line-clamp-2 text-sm leading-snug ${active ? "font-medium text-kumo-default" : live ? "text-kumo-default" : "text-kumo-subtle line-through decoration-1"}`}>{entry.record.decision}</span>
-                    <span className="text-xs text-kumo-subtle">
-                      <span className="font-mono">{entry.commit.hash.slice(0, 7)}</span> · {formatAgo(entry.commit.committedAt, shared.now)}
+                    <span className={`line-clamp-2 text-sm leading-snug ${active ? "font-medium text-ink" : live ? "text-ink" : "text-muted line-through decoration-1"}`}>{entry.record.decision}</span>
+                    <span className="text-xs text-muted">
+                      <span className="font-mono">{entry.commit.hash.slice(0, 7)}</span> · <Ago at={entry.commit.committedAt} now={shared.now} />
                     </span>
                   </span>
                 </button>

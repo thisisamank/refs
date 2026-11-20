@@ -28,16 +28,15 @@ Agent reasoning is a first-class object. Commits carry `decision` records, and a
 ## Capabilities and Constraints
 
 - React Router on Cloudflare Workers, server-rendered with hydration.
-- UI is built with `@cloudflare/kumo` components and tokens, and `@phosphor-icons/react` icons.
+- UI is built with `@refs/design-system`: refs' own components on `@base-ui/react` (accessible behaviour) with the Graphite Line tokens, and `@phosphor-icons/react` icons. Kumo is not used.
 - Diffs render with `@pierre/diffs`.
 
 ## Brand Commitments
 
 - Name: refs. Logo: the Log tile (a rounded tile with three log lines getting shorter and an orange decision dot) beside `refs` in the UI sans, semibold. Use `LogoMark` and `Wordmark` from `@refs/design-system`.
-- Follow Cloudflare's design guidelines: Kumo components and tokens plus Cloudflare dashboard app patterns (sidebar navigation, account switcher, page header). Additions are allowed when they serve refs.
-- Blue Kumo brand color for primary actions. Orange only in the logo dot.
-- Keep the GitHub-like repository page (file table, README under the tree, Code dropdown, repository tabs).
-- Keep the pull request tabs: Reasoning, Conversation, Commits, Files changed.
+- refs has its own visual world, not Cloudflare's and not GitHub's. Work is a transit network: branches are lines, decisions are stations, merges are interchanges. Dark first, light fully supported.
+- Cobalt marks a person and a person's action; agents are hollow porcelain station rings. A reviewer must tell human from agent at a glance. Amber is reserved for what needs the viewer now. Orange only in the logo dot.
+- Keep the pull request views: Reasoning (opens first, on the line diagram), Conversation, Commits, Files changed.
 - Never use the Cloudflare logo or wordmark.
 
 ## Evidence on Hand
@@ -49,4 +48,4 @@ Local seed data only (Acme organization, demo repositories). No customer quotes,
 1. Reasoning before code: a reviewer understands why before reading what.
 2. Agents are visible: who is working, on what, and what they wait for.
 3. Humans decide: every agent action leads to a clear human action (approve, steer, merge, allow).
-4. Familiar over novel: Cloudflare dashboard and GitHub conventions, used straight.
+4. Familiar controls, own world: standard web controls and navigation, in refs' own type, palette and line diagram. Never a GitHub clone.

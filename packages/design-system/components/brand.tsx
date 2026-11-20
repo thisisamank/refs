@@ -1,7 +1,8 @@
 import { useId } from "react";
 import { Link } from "../provider";
+import { cn } from "../ui/cn";
 
-export function LogoMark({ className = "size-[1.05em]" }: { className?: string }) {
+export function LogoMark({ className = "size-[1.15em]" }: { className?: string }) {
   const mask = useId();
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
@@ -17,29 +18,40 @@ export function LogoMark({ className = "size-[1.05em]" }: { className?: string }
 
 export function Wordmark({ large = false }: { large?: boolean }) {
   return (
-    <Link href="/" aria-label="refs home" className={`wordmark text-kumo-default ${large ? "text-4xl" : "text-xl"}`}>
+    <Link href="/" aria-label="refs home" className={`wordmark text-ink ${large ? "text-4xl" : "text-lg"}`}>
       <LogoMark />
       refs
     </Link>
   );
 }
 
-const AVATAR_COLORS = ["bg-kumo-badge-blue", "bg-kumo-badge-teal", "bg-kumo-badge-purple", "bg-kumo-badge-green", "bg-kumo-badge-red", "bg-kumo-badge-neutral"];
-
-export function Avatar({ name, size = "sm" }: { name: string; size?: "sm" | "base" }) {
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
-  const hash = [...name].reduce((total, char) => (total * 31 + char.charCodeAt(0)) >>> 0, 7);
+function initials(name: string): string {
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${size === "base" ? "size-8 text-sm" : "size-6 text-[11px]"} ${AVATAR_COLORS[hash % AVATAR_COLORS.length]}`}
-    >
-      {initials || "?"}
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]!.toUpperCase())
+      .join("") || "?"
+  );
+}
+
+const SIZE = { xs: "size-5 text-[9px]", sm: "size-6 text-[10px]", base: "size-8 text-xs", lg: "size-11 text-sm" };
+
+/** A person: a filled cobalt roundel. Every human act in refs carries this mark. */
+export function Avatar({ name, size = "sm", className }: { name: string; size?: keyof typeof SIZE; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-accent font-semibold text-on-accent", SIZE[size], className)}>
+      {initials(name)}
+    </span>
+  );
+}
+
+/** An agent: a hollow porcelain station ring. Agent work never wears the human fill. */
+export function AgentAvatar({ name, size = "sm", className }: { name: string; size?: keyof typeof SIZE; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-porcelain shadow-[inset_0_0_0_1.5px_var(--porcelain)]", SIZE[size], className)}>
+      {initials(name)}
     </span>
   );
 }

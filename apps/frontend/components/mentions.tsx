@@ -1,10 +1,8 @@
-import { Button } from "@cloudflare/kumo/components/button";
-import { Checkbox } from "@cloudflare/kumo/components/checkbox";
-import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { AtIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, ShieldWarningIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import type { MentionState, OnlineAgent } from "@refs/backend/contract";
-import { formatAgo } from "@refs/design-system";
+import { AgentAvatar, Ago, Button, Checkbox, DropdownMenu } from "@refs/design-system";
 import { useState } from "react";
+import { AgentName, TimelineRow } from "./timeline";
 
 export function agentLabel(agent: OnlineAgent): string {
   return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
@@ -32,9 +30,10 @@ export function MentionTools({ agents, body, onBody, canAssign }: { agents: read
         <DropdownMenu.Content align="start">
           {agents.map((agent) => (
             <DropdownMenu.Item key={agent.session} onClick={() => insert(agent)}>
-              {agentLabel(agent)}
-              <span className="ml-2 text-kumo-subtle">
-                {agent.task ? `#${agent.task.number}` : "idle"} · active {formatAgo(agent.lastSeen, Math.floor(Date.now() / 1000))}
+              <AgentAvatar name={agent.runtime} size="xs" />
+              <AgentName agent={agent} />
+              <span className="ml-1 text-xs text-faint">
+                {agent.task ? `#${agent.task.number}` : "idle"} · active <Ago at={agent.lastSeen} now={Math.floor(Date.now() / 1000)} />
               </span>
             </DropdownMenu.Item>
           ))}
@@ -62,30 +61,31 @@ export const RUN_STATES: ReadonlySet<MentionState["state"]> = new Set(["working"
 
 export function RunRows({ mentions }: { mentions: readonly MentionState[] }) {
   return mentions.map((mention, index) => (
-    <div key={index} className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
-      <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
+    <TimelineRow key={index} tone="event" offset="top-[13px]">
+      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-[13px] text-muted [overflow-wrap:anywhere]">
         <MentionIcon state={mention.state} />
-      </span>
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        {MENTION_TEXT[mention.state](mention.agent)}
-        {mention.reason && `: ${mention.reason}`}
-      </span>
-    </div>
+        <AgentAvatar name={mention.agent} size="xs" />
+        <span className="min-w-0">
+          {MENTION_TEXT[mention.state](mention.agent)}
+          {mention.reason && `: ${mention.reason}`}
+        </span>
+      </p>
+    </TimelineRow>
   ));
 }
 
 function MentionIcon({ state }: { state: MentionState["state"] }) {
-  if (state === "delivered" || state === "answered") return <CheckCircleIcon size={16} className="text-kumo-success" />;
-  if (state === "approval") return <ShieldWarningIcon size={16} className="text-kumo-warning" />;
-  if (state === "failed") return <WarningCircleIcon size={16} className="text-kumo-danger" />;
-  if (state === "working") return <CircleNotchIcon size={16} className="animate-spin" />;
-  return <ClockIcon size={16} />;
+  if (state === "delivered" || state === "answered") return <CheckCircleIcon size={14} className="text-success" />;
+  if (state === "approval") return <ShieldWarningIcon size={14} />;
+  if (state === "failed") return <WarningCircleIcon size={14} className="text-danger" />;
+  if (state === "working") return <CircleNotchIcon size={14} className="animate-spin" />;
+  return <ClockIcon size={14} />;
 }
 
 export function MentionStates({ mentions }: { mentions: readonly MentionState[] }) {
   if (!mentions.length) return null;
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 border-t border-kumo-hairline px-5 py-2.5 text-sm text-kumo-subtle">
+    <ul className="m-0 flex list-none flex-col gap-1 px-4 py-2.5 text-[13px] text-muted shadow-[inset_0_1px_0_var(--hairline)]">
       {mentions.map((mention, index) => (
         <li key={index} className="flex items-center gap-2">
           <MentionIcon state={mention.state} />

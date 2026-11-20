@@ -1,23 +1,21 @@
-import { Badge } from "@cloudflare/kumo/components/badge";
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { Input, InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Badge, Banner, Button, Empty, Input, InputArea } from "@refs/design-system";
+import { AgentAvatar, Ago, LineDiagram } from "@refs/design-system";
 import { ArrowBendDownRightIcon, CompassIcon, GitBranchIcon, QuestionIcon, WarningIcon } from "@phosphor-icons/react";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, type CommitSummary, type OnlineAgent, type ReviewThread } from "@refs/backend/contract";
-import { formatAgo } from "@refs/design-system";
+
 import { narrative, parseDecisions, type DecisionRecord } from "@refs/protocol";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { data, redirect, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-reasoning";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
-import { PullStatusBadge } from "../components/pull-status";
+import { PullStatusIcon } from "../components/pull-status";
+import { Opener, isAgent } from "../components/timeline";
 import { MentionTools, RUN_STATES, agentsOn } from "../components/mentions";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn, fullName } from "../lib/session";
+import { useOnSuccess } from "../components/use-on-success";
 
 export const meta: Route.MetaFunction = ({ params }) => [
   {
@@ -84,13 +82,11 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
     setBody(`${mention}${mention ? " " : ""}${draft}`);
     area.current?.querySelector("textarea")?.focus();
   }, [draft]);
-  useEffect(() => {
-    if (fetcher.data && !fetcher.data.error) onDraft(null);
-  }, [fetcher.data]);
+  useOnSuccess(fetcher, () => onDraft(null));
   if (draft === null) return null;
 
   return (
-    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-lg border border-kumo-brand bg-kumo-elevated p-4">
+    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-lg border border-accent-hover bg-raised p-4">
       <input type="hidden" name="decision" value={record.decisionId} />
       <input type="hidden" name="from" value={before} />
       <input type="hidden" name="title" value={`Instead of: ${record.decision}`.slice(0, MAX_TITLE_LENGTH)} />
@@ -140,12 +136,12 @@ function BranchFrom({ commit, step, title }: { commit: string; step: number; tit
       <Button type="button" variant="ghost" size="sm" icon={<GitBranchIcon />} onClick={open}>
         Branch from here
       </Button>
-      <dialog ref={dialog} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-xl border border-kumo-line bg-kumo-base p-0 text-kumo-default backdrop:bg-black/40">
+      <dialog ref={dialog} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-xl bg-panel p-0 text-ink shadow-(--shadow-surface) backdrop:bg-black/40">
         <fetcher.Form method="post" className="flex flex-col gap-3 p-5">
           <input type="hidden" name="intent" value="branch" />
           <input type="hidden" name="from" value={commit} />
           <h2 className="m-0 text-lg font-semibold">Branch from step {step}</h2>
-          <p className="m-0 text-sm text-kumo-subtle">A new branch continues from this step, with its own pull request linked to the same task. This pull request stays as it is.</p>
+          <p className="m-0 text-sm text-muted">A new branch continues from this step, with its own pull request linked to the same task. This pull request stays as it is.</p>
           <Input label="Title" name="title" defaultValue={`${title}: another path from step ${step}`.slice(0, MAX_TITLE_LENGTH)} maxLength={MAX_TITLE_LENGTH} required />
           <InputArea label="What should the agent try from here?" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={4} />
           <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
@@ -172,12 +168,11 @@ function Branches({ commit }: { commit: string }) {
     <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
       {here.map(({ pull }) => (
         <li key={pull.number} className="flex flex-wrap items-center gap-2">
-          <GitBranchIcon className="text-kumo-subtle" />
-          <span className="text-kumo-subtle">Branched into</span>
-          <a href={`${pullLink(pull.repo, pull.number)}/reasoning`} className="font-medium text-kumo-link">
+          <PullStatusIcon status={pull.status} size={14} />
+          <span className="text-muted">Branched into</span>
+          <a href={`${pullLink(pull.repo, pull.number)}/reasoning`} className="font-medium text-accent-text">
             {pull.title} #{pull.number}
           </a>
-          <PullStatusBadge status={pull.status} />
         </li>
       ))}
     </ul>
@@ -219,18 +214,18 @@ function Summary({ steps, supersededIn }: { steps: readonly Step[]; supersededIn
   const live = steps.flatMap((step) => step.decisions).filter((record) => !supersededIn.has(record.decisionId));
   const assumptions = live.reduce((total, record) => total + record.assumptions.length, 0);
   const items = [
-    { count: live.length, one: "decision", many: "decisions", step: first((step) => step.decisions.length > 0) },
-    { count: assumptions, one: "assumption to check", many: "assumptions to check", step: first((step) => step.decisions.some((record) => record.assumptions.length > 0 && !supersededIn.has(record.decisionId))) },
-    { count: steps.filter(unexplained).length, one: "unexplained change", many: "unexplained changes", step: first(unexplained) },
-    { count: steps.filter((step) => step.problems.length > 0).length, one: "unreadable record", many: "unreadable records", step: first((step) => step.problems.length > 0) },
+    { count: live.length, one: "decision", many: "decisions", step: first((step) => step.decisions.length > 0), tone: "text-ink" },
+    { count: assumptions, one: "assumption to check", many: "assumptions to check", step: first((step) => step.decisions.some((record) => record.assumptions.length > 0 && !supersededIn.has(record.decisionId))), tone: "text-caution" },
+    { count: steps.filter(unexplained).length, one: "unexplained change", many: "unexplained changes", step: first(unexplained), tone: "text-caution" },
+    { count: steps.filter((step) => step.problems.length > 0).length, one: "unreadable record", many: "unreadable records", step: first((step) => step.problems.length > 0), tone: "text-danger" },
   ].filter((item) => item.count > 0);
   return (
-    <p className="m-0 mb-6 text-sm text-kumo-subtle">
+    <p className="m-0 text-[13px] text-muted tabular-nums">
       {steps.length} {steps.length === 1 ? "step" : "steps"}, oldest first
       {items.map((item) => (
         <span key={item.one}>
           {" · "}
-          <a href={`#step-${item.step}`} className="text-kumo-default underline-offset-4 hover:text-kumo-link hover:underline">
+          <a href={`#step-${item.step}`} className={`${item.tone} underline-offset-4 hover:underline`}>
             {item.count} {item.count === 1 ? item.one : item.many}
           </a>
         </span>
@@ -241,7 +236,7 @@ function Summary({ steps, supersededIn }: { steps: readonly Step[]; supersededIn
 
 function Pick({ label, onPick }: { label: string; onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer text-sm text-kumo-link opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100">
+    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer text-[13px] text-accent-text opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100">
       {label}
     </button>
   );
@@ -250,9 +245,31 @@ function Pick({ label, onPick }: { label: string; onPick: () => void }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <dt className="text-kumo-subtle max-sm:-mb-2">{label}</dt>
+      <dt className="sign pt-0.5 text-faint max-sm:-mb-1.5">{label}</dt>
       <dd className="m-0 min-w-0">{children}</dd>
     </>
+  );
+}
+
+/** A commit body as paragraphs and lists: hard-wrapped lines are joined, list items keep their own lines. */
+function Prose({ text }: { text: string }) {
+  const blocks = text.split(/\n{2,}/).map((block) => block.split("\n"));
+  return (
+    <div className="flex max-w-[72ch] flex-col gap-2.5 text-[14px] leading-relaxed text-ink">
+      {blocks.map((lines, index) =>
+        lines.every((line) => /^\s*[-*] /.test(line)) ? (
+          <ul key={index} className="m-0 flex list-disc flex-col gap-1 pl-5 marker:text-faint">
+            {lines.map((line) => (
+              <li key={line}>{line.replace(/^\s*[-*] /, "")}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={index} className="m-0">
+            {lines.join(" ")}
+          </p>
+        ),
+      )}
+    </div>
   );
 }
 
@@ -262,84 +279,143 @@ function Decision({ record, before, supersededIn }: { record: DecisionRecord; be
   const superseded = supersededIn !== undefined;
   const touches = [...record.affectedComponents, ...record.evidence];
   return (
-    <div id={record.decisionId} className="flex scroll-mt-20 flex-col gap-3">
-      <LayerCard className={superseded ? "opacity-60" : ""}>
-        <LayerCard.Secondary className="flex items-start justify-between gap-3 font-normal">
-          <p className={`m-0 font-semibold text-kumo-default ${superseded ? "line-through" : ""}`}>{record.decision}</p>
+    <div id={record.decisionId} className="flex scroll-mt-24 flex-col gap-3">
+      <div className={`overflow-hidden rounded-panel bg-panel ${superseded ? "opacity-60" : ""}`}>
+        <div className="flex items-start justify-between gap-4 px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
+          <p className={`m-0 text-[14px] leading-snug font-semibold text-ink ${superseded ? "line-through decoration-faint" : ""}`}>{record.decision}</p>
           {superseded ? (
             <a href={`#step-${supersededIn}`} className="shrink-0">
               <Badge variant="secondary">Reconsidered in step {supersededIn}</Badge>
             </a>
           ) : (
             draft === null && (
-              <Button type="button" variant="secondary" size="sm" icon={<CompassIcon size={16} />} onClick={() => setDraft("")} className="shrink-0">
+              <Button type="button" variant="secondary" size="sm" icon={<CompassIcon />} onClick={() => setDraft("")} className="shrink-0">
                 Steer
               </Button>
             )
           )}
-        </LayerCard.Secondary>
-        <LayerCard.Primary>
-          <dl className="m-0 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[6.5rem_minmax(0,1fr)]">
-            <Field label="Why">
+        </div>
+        <dl className="m-0 grid gap-x-6 gap-y-2.5 px-4 py-3 text-[13px] sm:grid-cols-[6rem_minmax(0,1fr)]">
+          <Field label="Why">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {record.reason.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </Field>
+          {record.assumptions.length > 0 && (
+            <Field label="Assumes">
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                {record.reason.map((reason) => (
-                  <li key={reason}>{reason}</li>
+                {record.assumptions.map((assumption) => (
+                  <li key={assumption} className="group flex items-baseline justify-between gap-3">
+                    <span className="text-caution">{assumption}</span>
+                    {!superseded && <Pick label="Challenge" onPick={() => setDraft(`This assumption doesn't hold: "${assumption}". `)} />}
+                  </li>
                 ))}
               </ul>
             </Field>
-            {record.assumptions.length > 0 && (
-              <Field label="Assumes">
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                  {record.assumptions.map((assumption) => (
-                    <li key={assumption} className="group flex items-baseline justify-between gap-3">
-                      <span>{assumption}</span>
-                      {!superseded && <Pick label="Challenge" onPick={() => setDraft(`This assumption doesn't hold: "${assumption}". `)} />}
-                    </li>
-                  ))}
-                </ul>
-              </Field>
-            )}
-            {notTaken.length > 0 && (
-              <Field label="Not taken">
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                  {notTaken.map((name) => (
-                    <li key={name} className="group flex items-baseline justify-between gap-3">
-                      <span>
-                        <span className="font-medium">{name}</span>
-                        {record.rejected[name] && <span className="text-kumo-subtle"> — {record.rejected[name]}</span>}
-                      </span>
-                      {!superseded && <Pick label="Take this path" onPick={() => setDraft(`Go with ${name} instead. `)} />}
-                    </li>
-                  ))}
-                </ul>
-              </Field>
-            )}
-            {touches.length > 0 && (
-              <Field label="Touches">
-                <span className="flex flex-wrap gap-1.5">
-                  {touches.map((item) => (
-                    <code key={item} className="rounded bg-kumo-recessed px-1.5 py-0.5 text-xs">
-                      {item}
-                    </code>
-                  ))}
-                </span>
-              </Field>
-            )}
-          </dl>
-        </LayerCard.Primary>
-      </LayerCard>
+          )}
+          {notTaken.length > 0 && (
+            <Field label="Not taken">
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {notTaken.map((name) => (
+                  <li key={name} className="group flex items-baseline justify-between gap-3">
+                    <span>
+                      <span className="font-medium">{name}</span>
+                      {record.rejected[name] && <span className="text-muted"> — {record.rejected[name]}</span>}
+                    </span>
+                    {!superseded && <Pick label="Take this path" onPick={() => setDraft(`Go with ${name} instead. `)} />}
+                  </li>
+                ))}
+              </ul>
+            </Field>
+          )}
+          {touches.length > 0 && (
+            <Field label="Touches">
+              <span className="flex flex-wrap gap-1.5">
+                {touches.map((item) => (
+                  <code key={item} className="rounded-control bg-sunken px-1.5 py-0.5 text-xs text-muted">
+                    {item}
+                  </code>
+                ))}
+              </span>
+            </Field>
+          )}
+        </dl>
+      </div>
       <Steer record={record} before={before} draft={draft} onDraft={setDraft} />
       <Threads decision={record.decisionId} />
     </div>
   );
 }
 
+/** The step whose heading is nearest the top of the viewport, so the line diagram can mark where the reader is. */
+function useCurrentStep(count: number): number {
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    const elements = Array.from({ length: count }, (_, index) => document.getElementById(`step-${index + 1}`)).filter((element): element is HTMLElement => element !== null);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((entry) => entry.isIntersecting).map((entry) => Number(entry.target.id.slice(5)) - 1);
+        if (visible.length) setCurrent(Math.min(...visible));
+      },
+      { rootMargin: "-96px 0px -60% 0px" },
+    );
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [count]);
+  return current;
+}
+
+function OnThisLine({ agents, branches }: { agents: readonly OnlineAgent[]; branches: Steering["branches"] }) {
+  return (
+    <aside className="flex flex-col gap-5 xl:sticky xl:top-24 xl:self-start">
+      <section className="flex flex-col gap-2">
+        <h2 className="sign m-0 text-faint">On this line</h2>
+        {agents.length ? (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {agents.map((agent) => (
+              <li key={agent.session} className="flex items-start gap-2.5 text-[13px]">
+                <AgentAvatar name={agent.runtime} size="xs" className="mt-0.5" />
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate font-medium">
+                    {agent.runtime} <span className="font-normal text-muted">for {agent.onBehalfOf.name}</span>
+                  </span>
+                  <span className="truncate text-xs text-faint">{[agent.machine, agent.branch].filter(Boolean).join(" · ") || "idle"}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-0 text-[13px] text-muted">No agent is working on this branch now.</p>
+        )}
+      </section>
+      {branches.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="sign m-0 text-faint">Branches from this line</h2>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+            {branches.map(({ pull }) => (
+              <li key={pull.number} className="flex items-center gap-2">
+                <GitBranchIcon className="shrink-0 text-ochre" />
+                <a href={`${pullLink(pull.repo, pull.number)}/reasoning`} className="truncate text-accent-text hover:underline">
+                  {pull.title} #{pull.number}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
+  );
+}
+
 export default function PullReasoning({ loaderData }: Route.ComponentProps) {
-  const { pull, changes, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
+  const { pull, changes, now, permissions } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
   useLive(pull.repo);
+  const current = useCurrentStep(changes?.commits.length ?? 0);
   if (!changes?.commits.length)
     return (
-      <Empty icon={<ArrowBendDownRightIcon size={40} className="text-kumo-subtle" />} title="No reasoning yet" description={changes ? `${pull.base} already contains every commit on ${pull.head}.` : `The ${pull.head} branch no longer exists.`} />
+      <Empty icon={<ArrowBendDownRightIcon size={40} />} title="No reasoning yet" description={changes ? `${pull.base} already contains every commit on ${pull.head}.` : `The ${pull.head} branch no longer exists.`} />
     );
 
   const steps: Step[] = changes.commits.map((commit) => {
@@ -358,80 +434,94 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
     now,
     onTask: agentsOn(loaderData.agents, { branch: pull.head, task }),
   };
+  const steered = new Set(loaderData.threads.map((thread) => thread.decision));
+  const stations = steps.map((step, index) => ({
+    key: step.commit.hash,
+    href: `#step-${index + 1}`,
+    title: step.commit.title,
+    decisions: step.decisions.length,
+    steered: step.decisions.some((record) => steered.has(record.decisionId)),
+  }));
+  const lines = loaderData.branches.map(({ commit, pull: branched }) => ({
+    at: steps.findIndex((step) => step.commit.hash === commit),
+    label: `${branched.title} #${branched.number}`,
+    href: `${pullLink(branched.repo, branched.number)}/reasoning`,
+  }));
 
   return (
     <SteeringContext.Provider value={steering}>
-      <Summary steps={steps} supersededIn={supersededIn} />
-      {steering.branches.some((branch) => branch.commit === changes.base) && (
-        <div className="mb-6">
-          <Branches commit={changes.base} />
-        </div>
-      )}
-      <ol className="m-0 flex list-none flex-col p-0">
-        {steps.map((step, index) => {
-          const { commit, story, decisions, problems } = step;
-          const files = commit.files ?? [];
-          const last = index === steps.length - 1;
-          return (
-            <li key={commit.hash} id={`step-${index + 1}`} className="relative grid scroll-mt-20 grid-cols-[2rem_minmax(0,1fr)] gap-x-4">
-              <span id={commit.hash} className="absolute -top-20" />
-              <span className="flex flex-col items-center">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-kumo-line bg-kumo-base text-sm font-semibold tabular-nums">{index + 1}</span>
-                {!last && <span aria-hidden="true" className="w-px flex-1 bg-kumo-line" />}
-              </span>
-              <div className={`flex min-w-0 flex-col gap-3 ${last ? "" : "pb-10"}`}>
-                <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 className="m-0 text-base font-semibold">{commit.title}</h3>
-                  <span className="text-sm text-kumo-subtle">
-                    {commit.author} · {formatAgo(commit.committedAt, now)} ·{" "}
-                    <a href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono hover:text-kumo-link">
-                      {commit.hash.slice(0, 7)}
-                    </a>
-                  </span>
-                  {loaderData.canResolve && (
-                    <span className="-ml-2 sm:ml-auto">
-                      <BranchFrom commit={commit.hash} step={index + 1} title={pull.title} />
+      <div className="flex flex-col gap-3">
+        <LineDiagram stations={stations} branches={lines} base={pull.base} head={pull.head} status={pull.status} needsYou={permissions.some((request) => request.canDecide)} current={current} />
+        <Summary steps={steps} supersededIn={supersededIn} />
+      </div>
+      <div className={`mt-8 grid gap-10 ${steering.onTask.length || loaderData.branches.length ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+        <ol className="m-0 flex w-full max-w-[60rem] min-w-0 list-none flex-col p-0">
+          {steps.map((step, index) => {
+            const { commit, story, decisions, problems } = step;
+            const files = commit.files ?? [];
+            const last = index === steps.length - 1;
+            return (
+              <li key={commit.hash} id={`step-${index + 1}`} className="relative grid scroll-mt-24 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-4">
+                <span id={commit.hash} className="absolute -top-24" />
+                <span className="flex flex-col items-center pt-1">
+                  <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${index === current ? "text-ink shadow-[inset_0_0_0_3px_var(--porcelain)]" : "text-muted shadow-[inset_0_0_0_1.5px_var(--porcelain)]"}`}>{index + 1}</span>
+                  {!last && <span aria-hidden="true" className="mt-1 w-0.5 flex-1 rounded-full bg-hairline" />}
+                </span>
+                <div className={`flex min-w-0 flex-col gap-3.5 ${last ? "" : "pb-12"}`}>
+                  <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 className="m-0 text-[16px] leading-snug font-semibold">{commit.title}</h3>
+                    <span className="text-[13px] text-muted">
+                      {commit.pushedBy && isAgent(commit.pushedBy) ? <Opener by={commit.pushedBy} /> : commit.author} · <Ago at={commit.committedAt} now={now} /> ·{" "}
+                      <a href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono text-xs hover:text-accent-text">
+                        {commit.hash.slice(0, 7)}
+                      </a>
                     </span>
+                    {loaderData.canResolve && (
+                      <span className="-ml-2 sm:ml-auto">
+                        <BranchFrom commit={commit.hash} step={index + 1} title={pull.title} />
+                      </span>
+                    )}
+                  </div>
+                  {story && <Prose text={story} />}
+                  {unexplained(step) && (
+                    <p className="m-0 flex items-center gap-1.5 text-[13px] text-caution">
+                      <QuestionIcon className="shrink-0" />
+                      This commit changes code without saying why.
+                    </p>
                   )}
+                  {problems.map((problem) => (
+                    <p key={problem} className="m-0 flex items-start gap-1.5 text-[13px] text-danger">
+                      <WarningIcon className="mt-0.5 shrink-0" />
+                      <span>
+                        A decision record here could not be read. <span className="text-muted">{problem}</span>
+                      </span>
+                    </p>
+                  ))}
+                  {decisions.map((record) => (
+                    <Decision key={record.decisionId} record={record} before={index === 0 ? changes.base : steps[index - 1].commit.hash} supersededIn={supersededIn.get(record.decisionId)} />
+                  ))}
+                  {files.length > 0 && (
+                    <details className="text-[13px]">
+                      <summary className="w-fit cursor-pointer text-muted select-none hover:text-ink">
+                        {files.length} {files.length === 1 ? "file" : "files"} changed
+                      </summary>
+                      <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 font-mono text-xs text-muted">
+                        {files.map((path) => (
+                          <li key={path} className="truncate">
+                            {path}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  <Branches commit={commit.hash} />
                 </div>
-                {story && <p className="m-0 max-w-[72ch] text-sm leading-relaxed whitespace-pre-line text-kumo-strong">{story}</p>}
-                {unexplained(step) && (
-                  <p className="m-0 flex items-center gap-1.5 text-sm text-kumo-warning">
-                    <QuestionIcon className="shrink-0" />
-                    This commit changes code without saying why.
-                  </p>
-                )}
-                {problems.map((problem) => (
-                  <p key={problem} className="m-0 flex items-start gap-1.5 text-sm text-kumo-warning">
-                    <WarningIcon className="mt-0.5 shrink-0" />
-                    <span>
-                      A decision record here could not be read. <span className="text-kumo-subtle">{problem}</span>
-                    </span>
-                  </p>
-                ))}
-                {decisions.map((record) => (
-                  <Decision key={record.decisionId} record={record} before={index === 0 ? changes.base : steps[index - 1].commit.hash} supersededIn={supersededIn.get(record.decisionId)} />
-                ))}
-                {files.length > 0 && (
-                  <details className="text-sm">
-                    <summary className="w-fit cursor-pointer text-kumo-subtle select-none hover:text-kumo-default">
-                      {files.length} {files.length === 1 ? "file" : "files"} changed
-                    </summary>
-                    <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0 font-mono text-xs">
-                      {files.map((path) => (
-                        <li key={path} className="truncate">
-                          {path}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                <Branches commit={commit.hash} />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+              </li>
+            );
+          })}
+        </ol>
+        {(steering.onTask.length > 0 || loaderData.branches.length > 0) && <OnThisLine agents={steering.onTask} branches={loaderData.branches} />}
+      </div>
     </SteeringContext.Provider>
   );
 }

@@ -76,3 +76,8 @@ export function formText(form: FormData, name: string): string {
 export function formList(form: FormData, name: string): string[] {
   return form.getAll(name).filter((value): value is string => typeof value === "string");
 }
+
+/** The current time in seconds, the unit every timestamp from the backend uses. */
+export function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000);
+}

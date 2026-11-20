@@ -1,15 +1,9 @@
-import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE } from "@refs/backend/contract";
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Dialog } from "@cloudflare/kumo/components/dialog";
-import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { Input, InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { MAX_BODY_LENGTH, NONE } from "@refs/backend/contract";
+import { AgentAvatar, Ago, Avatar, Banner, Button, Dialog, DropdownMenu, InputArea, LayerCard } from "@refs/design-system";
 import {
   ArrowsLeftRightIcon,
   CheckCircleIcon,
   DotsThreeIcon,
-  GearIcon,
   PencilSimpleIcon,
   RecordIcon,
   TagIcon,
@@ -20,15 +14,17 @@ import {
 import { Fragment, useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
-import { pullLink, taskLink, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
-import { Avatar } from "@refs/design-system";
+import { pullLink, taskLink, type Attribution, type Choice, type Label, type MentionState, type OnlineAgent, type Outcome, type TaskStatus, type TimelineItem } from "@refs/backend/contract";
 import { LabelBadge, LabelPicker, StatusBadge, StatusIcon } from "@refs/design-system";
-import { formatAgo, formatDate } from "@refs/design-system";
 import { useLive } from "../components/live";
 import { PullStatusIcon } from "../components/pull-status";
-import { MentionStates, MentionTools, RUN_STATES, RunRows, agentLabel } from "../components/mentions";
+import { MentionStates, MentionTools, RUN_STATES, RunRows } from "../components/mentions";
 import { PermissionRequests } from "../components/permission-requests";
-import { failed, formList, formText, found, signedIn, fullName } from "../lib/session";
+import { failed, formList, formText, found, signedIn, fullName, nowSeconds } from "../lib/session";
+import { TitleEditor } from "../components/title-editor";
+import { decidePermission } from "../lib/permissions";
+import { useOnSuccess } from "../components/use-on-success";
+import { ActorMark, ActorName, AgentName, EventLine, Field, GearButton, Timeline, TimelineRow, human, toneOf } from "../components/timeline";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData ? `${loaderData.task.title} · ${loaderData.task.repo}#${loaderData.task.number} · refs` : "Task · refs" }];
 
@@ -43,7 +39,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   if (detail.repo !== fullName(params) || String(detail.number) !== params.number) throw redirect(taskLink(detail.repo, detail.number));
   const repo = await refs.repo(detail.repo);
   const [timeline, choices, agents, mentions, permissions, pulls] = await Promise.all([task.timeline(), refs.taskChoices(), repo.agents(), task.mentions(), task.permissions(), task.pulls()]);
-  return { task: detail, timeline, choices, agents, mentions, permissions, pulls, now: Math.floor(Date.now() / 1000) };
+  return { task: detail, timeline, choices, agents, mentions, permissions, pulls, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -76,7 +72,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       return respond(await task.setLabels(formList(form, "label")));
     case "permission": {
       const repo = await refs.repo(task.detail.repo);
-      return respond(await repo.decidePermission(formText(form, "session"), formText(form, "request"), formText(form, "behavior") === "allow" ? "allow" : "deny"));
+      return respond(await decidePermission(repo, form));
     }
     case "edit-comment":
       return respond(await found(task.editComment(formText(form, "comment"), formText(form, "body"))));
@@ -88,48 +84,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 type Event = Exclude<TimelineItem, { kind: "task.commented" | "task.opened" }>;
-
-function TitleEditor({ title, number, meta }: { title: string; number: number; meta: (edit: React.ReactNode) => React.ReactNode }) {
-  const fetcher = useFetcher<typeof action>();
-  const [editing, setEditing] = useState(false);
-  const saving = fetcher.state !== "idle";
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) setEditing(false);
-  }, [fetcher.state, fetcher.data]);
-
-  if (!editing) {
-    return (
-      <div className="flex flex-col gap-3">
-        <h1 className="m-0 min-w-0 text-3xl font-semibold break-words">
-          {title} <span className="font-normal text-kumo-subtle">#{number}</span>
-        </h1>
-        {meta(
-          <Button variant="secondary" icon={<PencilSimpleIcon />} onClick={() => setEditing(true)}>
-            Edit title
-          </Button>,
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      <fetcher.Form method="post" className="flex flex-wrap items-end gap-2">
-        <input type="hidden" name="intent" value="title" />
-        <div className="min-w-72 flex-1">
-          <Input key={title} aria-label="Title" name="title" defaultValue={title} maxLength={MAX_TITLE_LENGTH} required autoFocus size="lg" />
-        </div>
-        <Button type="submit" variant="primary" loading={saving}>
-          Save
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-          Cancel
-        </Button>
-        {fetcher.data?.error && <p className="m-0 w-full text-sm text-kumo-danger">{fetcher.data.error}</p>}
-      </fetcher.Form>
-      {meta(null)}
-    </div>
-  );
-}
 
 function MarkdownEditor({
   intent,
@@ -150,9 +104,7 @@ function MarkdownEditor({
 }) {
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState(initial);
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) onDone();
-  }, [fetcher.state, fetcher.data]);
+  useOnSuccess(fetcher, onDone);
   return (
     <fetcher.Form method="post" className="flex flex-col gap-3">
       <input type="hidden" name="intent" value={intent} />
@@ -178,7 +130,7 @@ function DeleteComment({ commentId, open, onOpenChange }: { commentId: string; o
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog size="sm" className="p-6">
         <Dialog.Title className="m-0 text-lg font-semibold">Delete comment?</Dialog.Title>
-        <Dialog.Description className="mt-2 mb-5 text-kumo-subtle">This can't be undone.</Dialog.Description>
+        <Dialog.Description className="mt-2 mb-5 text-muted">This can't be undone.</Dialog.Description>
         <fetcher.Form method="post" className="flex justify-end gap-2">
           <input type="hidden" name="intent" value="delete-comment" />
           <input type="hidden" name="comment" value={commentId} />
@@ -193,7 +145,7 @@ function DeleteComment({ commentId, open, onOpenChange }: { commentId: string; o
 }
 
 function CommentCard({
-  author,
+  by,
   verb,
   at,
   edited,
@@ -209,7 +161,7 @@ function CommentCard({
   mentions,
   canAssign = false,
 }: {
-  author: string;
+  by: Attribution;
   verb: string;
   at: number;
   edited: boolean;
@@ -228,21 +180,21 @@ function CommentCard({
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   return (
-    <div className="relative flex gap-3">
-      <span className="relative z-1 mt-1 hidden sm:block">
-        <Avatar name={author} size="base" />
-      </span>
-      <LayerCard className="min-w-0 flex-1">
-        <LayerCard.Secondary className="flex items-center justify-between gap-3 font-normal">
-          <span className="min-w-0 truncate">
-            <span className="font-semibold text-kumo-default">{author}</span> {verb} {formatAgo(at, current)}
-            {edited && <span className="text-kumo-subtle"> · edited</span>}
+    <TimelineRow tone={toneOf(by)}>
+      <LayerCard>
+        <LayerCard.Secondary className="flex items-center justify-between gap-3 py-1.5 font-normal">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1">
+            <ActorMark by={by} />
+            <ActorName by={by} />
+            <span>{verb}</span>
+            <Ago at={at} now={current} />
+            {edited && <span className="text-faint">· edited</span>}
           </span>
           {(canEdit || canDelete) && (
             <DropdownMenu>
               <DropdownMenu.Trigger
                 render={
-                  <Button variant="ghost" size="sm" shape="square" aria-label="Comment actions">
+                  <Button variant="ghost" size="sm" shape="square" className="hit-area" aria-label="Comment actions">
                     <DotsThreeIcon size={18} weight="bold" />
                   </Button>
                 }
@@ -262,38 +214,38 @@ function CommentCard({
             </DropdownMenu>
           )}
         </LayerCard.Secondary>
-        <LayerCard.Primary className="px-5 py-4">
+        <LayerCard.Primary className="px-4 py-3">
           {editing ? (
             <MarkdownEditor intent={editIntent} body={body} commentId={commentId} onDone={() => setEditing(false)} submit="Save" agents={agents} canAssign={canAssign} />
           ) : html ? (
             <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} />
           ) : (
-            <p className="m-0 text-kumo-subtle italic">{emptyText}</p>
+            <p className="m-0 text-muted italic">{emptyText}</p>
           )}
         </LayerCard.Primary>
         <MentionStates mentions={mentions} />
       </LayerCard>
       {commentId !== undefined && canDelete && <DeleteComment commentId={commentId} open={deleting} onOpenChange={setDeleting} />}
-    </div>
+    </TimelineRow>
   );
 }
 
 function eventIcon(kind: Event["kind"]) {
   switch (kind) {
     case "task.closed":
-      return <CheckCircleIcon size={16} weight="fill" className="text-kumo-subtle" />;
+      return <CheckCircleIcon size={14} weight="fill" />;
     case "task.reopened":
-      return <RecordIcon size={16} className="text-kumo-success" />;
+      return <RecordIcon size={14} className="text-success" />;
     case "task.assigned":
     case "task.unassigned":
-      return <UserCircleIcon size={16} />;
+      return <UserCircleIcon size={14} />;
     case "task.transferred":
-      return <ArrowsLeftRightIcon size={16} />;
+      return <ArrowsLeftRightIcon size={14} />;
     case "task.labeled":
     case "task.unlabeled":
-      return <TagIcon size={16} />;
+      return <TagIcon size={14} />;
     default:
-      return <TextAaIcon size={16} />;
+      return <TextAaIcon size={14} />;
   }
 }
 
@@ -303,7 +255,7 @@ function EventDescription({ event, repo }: { event: Event; repo: string }) {
       return event.data.pull ? (
         <>
           closed this by merging{" "}
-          <Link to={pullLink(repo, event.data.pull)} className="font-medium text-kumo-link">
+          <Link to={pullLink(repo, event.data.pull)} className="font-medium text-accent-text">
             #{event.data.pull}
           </Link>
         </>
@@ -315,20 +267,20 @@ function EventDescription({ event, repo }: { event: Event; repo: string }) {
     case "task.assigned":
       return (
         <>
-          assigned <span className="font-medium text-kumo-default">{event.data.assignee.name}</span>
+          assigned <span className="font-medium text-ink">{event.data.assignee.name}</span>
         </>
       );
     case "task.unassigned":
       return (
         <>
-          unassigned <span className="font-medium text-kumo-default">{event.data.assignee.name}</span>
+          unassigned <span className="font-medium text-ink">{event.data.assignee.name}</span>
         </>
       );
     case "task.transferred":
       return (
         <>
-          transferred this from <span className="font-medium text-kumo-default">{event.data.from.repo}</span> to{" "}
-          <span className="font-medium text-kumo-default">{event.data.to.repo}</span>
+          transferred this from <span className="font-medium text-ink">{event.data.from.repo}</span> to{" "}
+          <span className="font-medium text-ink">{event.data.to.repo}</span>
         </>
       );
     case "task.labeled":
@@ -346,7 +298,7 @@ function EventDescription({ event, repo }: { event: Event; repo: string }) {
     case "task.renamed":
       return (
         <>
-          changed the title <span className="line-through">{event.data.from}</span> <span className="font-medium text-kumo-default">{event.data.to}</span>
+          changed the title <span className="line-through">{event.data.from}</span> <span className="font-medium text-ink">{event.data.to}</span>
         </>
       );
     default:
@@ -354,19 +306,14 @@ function EventDescription({ event, repo }: { event: Event; repo: string }) {
   }
 }
 
-function actorName(by: TimelineItem["by"]): string {
-  return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
-}
-
-function EventRow({ event, repo, now: current }: { event: Event; repo: string; now: number }) {
+function TaskEvent({ event, repo, now: current }: { event: Event; repo: string; now: number }) {
   return (
-    <div className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
-      <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">{eventIcon(event.kind)}</span>
-      <span className="flex min-w-0 flex-wrap items-center gap-1">
-        <Avatar name={event.by.actor.name} />
-        <span className="font-semibold text-kumo-default">{actorName(event.by)}</span> <EventDescription event={event} repo={repo} /> {formatAgo(event.at, current)}
+    <EventLine by={event.by} icon={eventIcon(event.kind)}>
+      <span className="min-w-0">
+        <EventDescription event={event} repo={repo} />
       </span>
-    </div>
+      <Ago at={event.at} now={current} />
+    </EventLine>
   );
 }
 
@@ -375,25 +322,19 @@ function Composer({ status, agents }: { status: "open" | "closed"; agents: reado
   const [body, setBody] = useState("");
   const [round, setRound] = useState(0);
   const busy = fetcher.state !== "idle";
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error && fetcher.data.intent === "comment") {
-      setBody("");
-      setRound((value) => value + 1);
-    }
-  }, [fetcher.state, fetcher.data]);
+  useOnSuccess(fetcher, (answer) => {
+    if (answer.intent !== "comment") return;
+    setBody("");
+    setRound((value) => value + 1);
+  });
   const toggleLabel = status === "open" ? (body ? "Close with comment" : "Close task") : body ? "Reopen with comment" : "Reopen task";
 
   return (
-    <div className="relative flex gap-3">
-      <span className="relative z-1 mt-1 hidden sm:block">
-        <span className="flex size-8 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
-          <PencilSimpleIcon size={16} className="text-kumo-subtle" />
-        </span>
-      </span>
-      <LayerCard className="min-w-0 flex-1 p-4">
+    <TimelineRow tone="event">
+      <LayerCard className="p-4">
         <fetcher.Form key={round} method="post" className="flex flex-col gap-3">
           <input type="hidden" name="intent" value="comment" />
-          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={5} description="Markdown is supported. Mention an online agent to send it this comment." />
+          <InputArea label="Add a comment" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={4} description="Markdown is supported. Mention an online agent to send it this comment." />
           <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />
           {fetcher.data?.intent === "comment" && fetcher.data.error && <Banner variant="error" description={fetcher.data.error} />}
           <div className="flex flex-wrap justify-end gap-2">
@@ -406,28 +347,12 @@ function Composer({ status, agents }: { status: "open" | "closed"; agents: reado
           </div>
         </fetcher.Form>
       </LayerCard>
-    </div>
-  );
-}
-
-function SidebarSection({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 border-b border-kumo-hairline pb-4 last:border-b-0">
-      <div className="flex items-center justify-between">
-        <h2 className="m-0 text-sm font-semibold text-kumo-subtle">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
+    </TimelineRow>
   );
 }
 
 function settingsTrigger(label: string) {
-  return (
-    <Button variant="ghost" size="sm" shape="square" aria-label={label}>
-      <GearIcon size={16} />
-    </Button>
-  );
+  return <GearButton label={label} />;
 }
 
 function SinglePicker({ intent, field, label, options, current, empty }: { intent: string; field: string; label: string; options: readonly Choice[]; current: string | null; empty?: string }) {
@@ -438,7 +363,7 @@ function SinglePicker({ intent, field, label, options, current, empty }: { inten
     <DropdownMenu>
       <DropdownMenu.Trigger render={settingsTrigger(label)} />
       <DropdownMenu.Content align="end" className="max-h-96 min-w-56 overflow-y-auto">
-        <div className="px-2 py-1.5 text-sm font-semibold text-kumo-subtle">{label}</div>
+        <div className="sign px-2 py-1.5 text-faint">{label}</div>
         <DropdownMenu.RadioGroup value={value} onValueChange={(next) => fetcher.submit({ intent, [field]: String(next) }, { method: "post" })}>
           {empty && <DropdownMenu.RadioItem value={NONE}>{empty}</DropdownMenu.RadioItem>}
           {options.map((option) => (
@@ -466,7 +391,7 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
   };
   const shown = all.filter((label) => selected.includes(label.id));
   return (
-    <SidebarSection title="Labels" action={<LabelPicker labels={all} selected={selected} onToggle={(id, checked) => setSelected((previous) => (checked ? [...new Set([...previous, id])] : previous.filter((value) => value !== id)))} onClose={save} trigger={settingsTrigger("Edit labels")} />}>
+    <Field label="Labels" action={<LabelPicker labels={all} selected={selected} onToggle={(id, checked) => setSelected((previous) => (checked ? [...new Set([...previous, id])] : previous.filter((value) => value !== id)))} onClose={save} trigger={settingsTrigger("Edit labels")} />}>
       {shown.length ? (
         <div className="flex flex-wrap gap-1.5">
           {shown.map((label) => (
@@ -474,9 +399,9 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
           ))}
         </div>
       ) : (
-        <span className="text-sm text-kumo-subtle">None yet</span>
+        <span className="text-muted">None yet</span>
       )}
-    </SidebarSection>
+    </Field>
   );
 }
 
@@ -489,22 +414,24 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      <div className="mb-8 border-b border-kumo-line pb-6">
+      <div className="mb-5 pb-5 shadow-[inset_0_-1px_0_var(--hairline)]">
         <TitleEditor
           title={task.title}
           number={task.number}
           meta={(edit) => (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-kumo-subtle">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] text-muted">
               <StatusBadge status={task.status} />
-              <span>
-                <span className="font-medium text-kumo-default">{task.author.name}</span> opened this {formatAgo(task.createdAt, current)}
-                {task.comments > 0 && ` · ${task.comments} ${task.comments === 1 ? "comment" : "comments"}`}
+              <span aria-hidden className="text-faint">·</span>
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <Avatar name={task.author.name} size="xs" />
+                <span className="font-medium text-ink">{task.author.name}</span> opened this <Ago at={task.createdAt} now={current} />
+                {task.comments > 0 && <span className="tabular-nums">· {task.comments} {task.comments === 1 ? "comment" : "comments"}</span>}
               </span>
               {working.map((agent) => (
                 <span key={agent.session} className="flex items-center gap-1.5">
-                  <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden />
-                  <span className="font-medium text-kumo-default">{agent.runtime}</span>
-                  {agent.machine ? `on ${agent.machine} ` : ""}is working on this
+                  <AgentAvatar name={agent.runtime} size="xs" />
+                  <AgentName agent={agent} />
+                  <span>{agent.machine ? `on ${agent.machine} ` : ""}is working on this</span>
                 </span>
               ))}
               {edit && <span className="sm:ml-auto">{edit}</span>}
@@ -513,15 +440,14 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
         />
       </div>
       {permissions.length > 0 && (
-        <div className="mb-8">
+        <div className="mb-5">
           <PermissionRequests requests={permissions} now={current} />
         </div>
       )}
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="relative flex flex-col gap-4">
-          <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <Timeline>
           <CommentCard
-            author={task.author.name}
+            by={human(task.author.name)}
             verb="opened this"
             at={task.createdAt}
             edited={task.updatedAt > task.createdAt && task.body !== ""}
@@ -541,7 +467,7 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
             event.kind === "task.opened" ? null : event.kind === "task.commented" ? (
               <Fragment key={event.id}>
                 <CommentCard
-                  author={actorName(event.by)}
+                  by={event.by}
                   verb="commented"
                   at={event.at}
                   edited={event.data.editedAt !== null}
@@ -558,53 +484,64 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
                 <RunRows mentions={runsOf(event.id)} />
               </Fragment>
             ) : (
-              <EventRow key={event.id} event={event} repo={task.repo} now={current} />
+              <TaskEvent key={event.id} event={event} repo={task.repo} now={current} />
             ),
           )}
           <Composer status={task.status} agents={agents} />
-        </div>
-        <aside className="flex flex-col gap-4">
-          <SidebarSection title="Assignee" action={<SinglePicker intent="assignee" field="assignee" label="Assign to" options={choices.people} current={task.assignee?.id ?? null} empty="Unassigned" />}>
+        </Timeline>
+        <aside className="flex flex-col">
+          <Field label="Assignee" action={<SinglePicker intent="assignee" field="assignee" label="Assign to" options={choices.people} current={task.assignee?.id ?? null} empty="Unassigned" />}>
             {task.assignee ? (
               <span className="flex items-center gap-2">
-                <Avatar name={task.assignee.name} /> {task.assignee.name}
+                <Avatar name={task.assignee.name} size="xs" /> {task.assignee.name}
               </span>
             ) : (
-              <span className="text-sm text-kumo-subtle">No one assigned</span>
+              <span className="text-muted">No one assigned</span>
             )}
-          </SidebarSection>
-          <SidebarSection title="Agents">
+          </Field>
+          <Field label="Agents">
             {working.length ? (
-              working.map((agent) => (
-                <span key={agent.session} className="flex items-center gap-2 text-sm">
-                  <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden /> {agentLabel(agent)}
-                </span>
-              ))
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {working.map((agent) => (
+                  <li key={agent.session} className="flex items-start gap-2">
+                    <AgentAvatar name={agent.runtime} size="xs" className="mt-0.5" />
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <AgentName agent={agent} />
+                      {agent.machine && <span className="truncate text-xs text-faint">{agent.machine}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <span className="text-sm text-kumo-subtle">No agent is working on this. Mention one and assign the task.</span>
+              <span className="text-muted">No agent is working on this. Mention one and assign the task.</span>
             )}
-          </SidebarSection>
-          <SidebarSection title="Pull requests">
+          </Field>
+          <Field label="Pull requests">
             {pulls.length ? (
-              pulls.map((pull) => (
-                <Link key={pull.number} to={pullLink(pull.repo, pull.number)} className="flex items-center gap-2 text-sm text-kumo-link">
-                  <PullStatusIcon status={pull.status} size={16} /> #{pull.number} {pull.title}
-                </Link>
-              ))
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {pulls.map((pull) => (
+                  <li key={pull.number}>
+                    <Link to={pullLink(pull.repo, pull.number)} className="flex items-start gap-2 text-accent-text hover:underline">
+                      <span className="mt-0.5">
+                        <PullStatusIcon status={pull.status} size={14} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="tabular-nums">#{pull.number}</span> {pull.title}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <span className="text-sm text-kumo-subtle">No pull request yet. Write "Closes #{task.number}" in one to link it.</span>
+              <span className="text-muted">No pull request yet. Write "Closes #{task.number}" in one to link it.</span>
             )}
-          </SidebarSection>
+          </Field>
           <LabelsSection repo={task.repo} all={choices.labels} current={task.labels} />
-          <SidebarSection title="Repository" action={<SinglePicker intent="repo" field="repo" label="Transfer to repository" options={choices.repos} current={task.repo} />}>
-            <Link to={`/${task.repo}`} className="text-kumo-link">
+          <Field label="Repository" action={<SinglePicker intent="repo" field="repo" label="Transfer to repository" options={choices.repos} current={task.repo} />}>
+            <Link to={`/${task.repo}`} className="text-accent-text hover:underline">
               {task.repo}
             </Link>
-          </SidebarSection>
-          <SidebarSection title="Details">
-            <span className="text-sm text-kumo-subtle">Opened {formatDate(task.createdAt)}</span>
-            {task.status === "closed" && task.closedAt && <span className="text-sm text-kumo-subtle">Closed {formatDate(task.closedAt)}</span>}
-          </SidebarSection>
+          </Field>
         </aside>
       </div>
     </>

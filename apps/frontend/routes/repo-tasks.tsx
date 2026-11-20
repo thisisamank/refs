@@ -1,6 +1,6 @@
 import type { Route } from "./+types/repo-tasks";
 import { TaskList } from "@refs/design-system";
-import { found, signedIn, fullName } from "../lib/session";
+import { found, signedIn, fullName, nowSeconds } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `Tasks · ${fullName(params)} · refs` }];
 
@@ -9,7 +9,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const status = search.get("state") === "closed" ? ("closed" as const) : ("open" as const);
   const label = search.get("label") || null;
   const list = await found(signedIn(context).tasks({ status, repo: fullName(params), label: label ?? undefined }));
-  return { repo: fullName(params), status, label, now: Math.floor(Date.now() / 1000), ...list };
+  return { repo: fullName(params), status, label, now: nowSeconds(), ...list };
 }
 
 export default function RepoTasks({ loaderData }: Route.ComponentProps) {

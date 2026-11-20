@@ -1,20 +1,18 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { GitMergeIcon, GitPullRequestIcon, PencilSimpleIcon, TextAaIcon } from "@phosphor-icons/react";
-import { MAX_BODY_LENGTH, pullLink, taskLink, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
-import { Avatar, formatAgo } from "@refs/design-system";
-import { Fragment, useEffect, useState } from "react";
+import { AgentAvatar, Ago, Banner, Button, InputArea, LayerCard } from "@refs/design-system";
+import { GitMergeIcon, GitPullRequestIcon, TextAaIcon } from "@phosphor-icons/react";
+import { MAX_BODY_LENGTH, pullLink, taskLink, type Attribution, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
+import { Fragment, useState } from "react";
 import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
-import { MentionStates, MentionTools, RUN_STATES, RunRows, agentLabel, agentsOn } from "../components/mentions";
+import { MentionStates, MentionTools, RUN_STATES, RunRows, agentsOn } from "../components/mentions";
 import { MergeBox } from "../components/merge-box";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn, fullName } from "../lib/session";
+import { useOnSuccess } from "../components/use-on-success";
+import { ActorMark, ActorName, AgentName, EventLine, Field, Timeline, TimelineRow, openerOf, toneOf } from "../components/timeline";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
@@ -49,47 +47,40 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
 }
 
-function actorName(by: TimelineItem["by"]): string {
-  return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
-}
-
-function Comment({ author, verb, at, html, now, mentions = [] }: { author: string; verb: string; at: number; html: string | null; now: number; mentions?: readonly MentionState[] }) {
+function Comment({ by, verb, at, html, now, mentions = [] }: { by: Attribution; verb: string; at: number; html: string | null; now: number; mentions?: readonly MentionState[] }) {
   return (
-    <div className="relative flex gap-3">
-      <span className="relative z-1 mt-1 hidden sm:block">
-        <Avatar name={author} size="base" />
-      </span>
-      <LayerCard className="min-w-0 flex-1">
+    <TimelineRow tone={toneOf(by)}>
+      <LayerCard>
         <LayerCard.Secondary className="font-normal">
-          <span className="font-semibold text-kumo-default">{author}</span> {verb} {formatAgo(at, now)}
+          <ActorMark by={by} />
+          <ActorName by={by} />
+          <span>{verb}</span>
+          <Ago at={at} now={now} />
         </LayerCard.Secondary>
-        <LayerCard.Primary className="px-5 py-4">{html ? <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} /> : <p className="m-0 text-kumo-subtle italic">No description provided.</p>}</LayerCard.Primary>
+        <LayerCard.Primary className="px-4 py-3">{html ? <article className="markdown" dangerouslySetInnerHTML={{ __html: html }} /> : <p className="m-0 text-muted italic">No description provided.</p>}</LayerCard.Primary>
         <MentionStates mentions={mentions} />
       </LayerCard>
-    </div>
+    </TimelineRow>
   );
 }
 
-function EventRow({ event, now }: { event: Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>; now: number }) {
+function PullEvent({ event, now }: { event: Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>; now: number }) {
   const [icon, text] =
     event.kind === "pull.merged"
-      ? [<GitMergeIcon size={16} className="text-[var(--color-kumo-badge-purple)]" />, <>merged commit <code className="text-xs">{event.data.head.slice(0, 7)}</code></>]
+      ? [<GitMergeIcon size={14} className="text-success" />, <>merged commit <code className="font-mono text-xs">{event.data.head.slice(0, 7)}</code></>]
       : event.kind === "pull.closed"
-        ? [<GitPullRequestIcon size={16} className="text-kumo-danger" />, "closed this"]
+        ? [<GitPullRequestIcon size={14} className="text-danger" />, "closed this"]
         : event.kind === "pull.reopened"
-          ? [<GitPullRequestIcon size={16} className="text-kumo-success" />, "reopened this"]
+          ? [<GitPullRequestIcon size={14} className="text-success" />, "reopened this"]
           : event.kind === "pull.renamed"
-            ? [<TextAaIcon size={16} />, <>changed the title from <s>{event.data.from}</s> to {event.data.to}</>]
+            ? [<TextAaIcon size={14} />, <>changed the title from <s>{event.data.from}</s> to <span className="text-ink">{event.data.to}</span></>]
             : [null, null];
   if (!text) return null;
   return (
-    <div className="relative flex items-center gap-3 py-1 text-sm text-kumo-subtle sm:pl-[52px]">
-      <span className="relative z-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">{icon}</span>
-      <span className="flex min-w-0 flex-wrap items-center gap-1">
-        <Avatar name={event.by.actor.name} />
-        <span className="font-semibold text-kumo-default">{actorName(event.by)}</span> {text} {formatAgo(event.at, now)}
-      </span>
-    </div>
+    <EventLine by={event.by} icon={icon}>
+      <span>{text}</span>
+      <Ago at={event.at} now={now} />
+    </EventLine>
   );
 }
 
@@ -98,22 +89,15 @@ function Composer({ status, agents }: { status: "open" | "closed" | "merged"; ag
   const [body, setBody] = useState("");
   const [round, setRound] = useState(0);
   const busy = fetcher.state !== "idle";
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error) {
-      setBody("");
-      setRound((value) => value + 1);
-    }
-  }, [fetcher.state, fetcher.data]);
+  useOnSuccess(fetcher, () => {
+    setBody("");
+    setRound((value) => value + 1);
+  });
   const toggleLabel = status === "open" ? (body ? "Close with comment" : "Close pull request") : body ? "Reopen with comment" : "Reopen pull request";
 
   return (
-    <div className="relative flex gap-3">
-      <span className="relative z-1 mt-1 hidden sm:block">
-        <span className="flex size-8 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
-          <PencilSimpleIcon size={16} className="text-kumo-subtle" />
-        </span>
-      </span>
-      <LayerCard className="min-w-0 flex-1 p-4">
+    <TimelineRow tone="event">
+      <LayerCard className="p-4">
         <fetcher.Form key={round} method="post" className="flex flex-col gap-3">
           <input type="hidden" name="intent" value="comment" />
           <InputArea
@@ -122,7 +106,7 @@ function Composer({ status, agents }: { status: "open" | "closed" | "merged"; ag
             value={body}
             onValueChange={setBody}
             maxLength={MAX_BODY_LENGTH}
-            rows={5}
+            rows={4}
             description="Markdown is supported. Mentioned agents receive it here, and can be assigned this pull request's branch."
           />
           <MentionTools agents={agents} body={body} onBody={setBody} canAssign={status === "open"} />
@@ -139,16 +123,7 @@ function Composer({ status, agents }: { status: "open" | "closed" | "merged"; ag
           </div>
         </fetcher.Form>
       </LayerCard>
-    </div>
-  );
-}
-
-function SidebarSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 border-b border-kumo-hairline pb-4 last:border-b-0">
-      <h2 className="m-0 text-sm font-semibold text-kumo-subtle">{title}</h2>
-      {children}
-    </section>
+    </TimelineRow>
   );
 }
 
@@ -162,17 +137,13 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
   const working = agentsOn(agents, { branch: pull.head, task: pull.task?.number ?? null });
   useLive(pull.repo);
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
-      <div className="relative flex flex-col gap-4">
-        <span aria-hidden="true" className="absolute top-0 bottom-0 left-4 hidden w-0.5 bg-kumo-hairline sm:block" />
-        <Comment author={pull.author.name} verb="opened this" at={pull.createdAt} html={pull.bodyHtml} now={now} />
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <Timeline>
+        <Comment by={openerOf(pull)} verb="opened this" at={pull.createdAt} html={pull.bodyHtml} now={now} />
         {timeline.map((event) =>
           event.kind === "pull.opened" ? null : event.kind === "pull.commented" && event.data.thread !== undefined ? (
             threadById.get(event.data.thread)?.comments[0] === event.id ? (
-              <div key={event.id} className="relative flex gap-3">
-                <span className="relative z-1 mt-1 hidden sm:block">
-                  <Avatar name={event.by.actor.name} size="base" />
-                </span>
+              <TimelineRow key={event.id} tone={toneOf(event.by)}>
                 <ReviewThreadCard
                   thread={threadById.get(event.data.thread)!}
                   comments={threadComments(threadById.get(event.data.thread)!)}
@@ -183,55 +154,51 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
                   mentionsOf={(comment) => mentions.filter((mention) => mention.comment === comment)}
                   now={now}
                 />
-              </div>
+              </TimelineRow>
             ) : null
           ) : event.kind === "pull.commented" ? (
             <Fragment key={event.id}>
-              <Comment author={actorName(event.by)} verb="commented" at={event.at} html={event.data.html} now={now} mentions={mentionsOf(event.id)} />
+              <Comment by={event.by} verb="commented" at={event.at} html={event.data.html} now={now} mentions={mentionsOf(event.id)} />
               <RunRows mentions={runsOf(event.id)} />
             </Fragment>
           ) : (
-            <EventRow key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
+            <PullEvent key={event.id} event={event as Exclude<TimelineItem, { kind: "pull.commented" | "pull.opened" }>} now={now} />
           ),
         )}
-        {mergeability && (
-          <div className="relative flex gap-3">
-            <span className="relative z-1 mt-1 hidden sm:block">
-              <span className="flex size-8 items-center justify-center rounded-full bg-kumo-recessed ring-4 ring-kumo-canvas">
-                <GitMergeIcon size={16} className="text-kumo-subtle" />
-              </span>
-            </span>
+        {(mergeability || pull.status === "merged") && (
+          <TimelineRow tone="event" offset="top-5">
             <MergeBox mergeability={mergeability} base={pull.base} head={pull.head} canMerge={canResolve} />
-          </div>
+          </TimelineRow>
         )}
         <Composer status={pull.status} agents={agents} />
-      </div>
-      <aside className="flex flex-col gap-4">
-        <SidebarSection title="Task">
+      </Timeline>
+      <aside className="flex flex-col">
+        <Field label="Task">
           {pull.task ? (
-            <Link to={taskLink(pull.repo, pull.task.number)} className="text-sm text-kumo-link">
+            <Link to={taskLink(pull.repo, pull.task.number)} className="text-accent-text hover:underline">
               #{pull.task.number} {pull.task.title}
             </Link>
           ) : (
-            <span className="text-sm text-kumo-subtle">Not linked to a task</span>
+            <span className="text-muted">Not linked to a task</span>
           )}
-        </SidebarSection>
-        <SidebarSection title="Branches">
-          <span className="font-mono text-sm">
-            {pull.head} → {pull.base}
-          </span>
-        </SidebarSection>
-        <SidebarSection title="Agents">
+        </Field>
+        <Field label="Agents">
           {working.length ? (
-            working.map((agent) => (
-              <span key={agent.session} className="flex items-center gap-2 text-sm">
-                <span className="size-2 shrink-0 rounded-full bg-kumo-success" aria-hidden /> {agentLabel(agent)}
-              </span>
-            ))
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {working.map((agent) => (
+                <li key={agent.session} className="flex items-start gap-2">
+                  <AgentAvatar name={agent.runtime} size="xs" className="mt-0.5" />
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <AgentName agent={agent} />
+                    {agent.machine && <span className="truncate text-xs text-faint">{agent.machine}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
           ) : (
-            <span className="text-sm text-kumo-subtle">No agent is working on {pull.head}.</span>
+            <span className="text-muted">No agent is working on {pull.head}.</span>
           )}
-        </SidebarSection>
+        </Field>
       </aside>
     </div>
   );

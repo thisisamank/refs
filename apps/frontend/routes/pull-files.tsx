@@ -1,17 +1,14 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Banner, Button, Empty, InputArea } from "@refs/design-system";
+import { LayerCard } from "@refs/design-system";
 import { CheckCircleIcon, GitDiffIcon, XCircleIcon } from "@phosphor-icons/react";
-import { pullLink, refsErrorCode } from "@refs/backend/contract";
+import { isReviewVerdict, pullLink, refsErrorCode } from "@refs/backend/contract";
 import { redirect, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-files";
 import type { loader as pullLoader } from "./pull-layout";
 import { DiffView } from "../components/diff-view";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
-import { failed, formText, found, signedIn, fullName } from "../lib/session";
+import { failed, formText, found, signedIn, fullName, nowSeconds } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `Files changed · Pull request #${params.number} · ${fullName(params)} · refs` }];
 
@@ -31,7 +28,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     }),
   ]);
   const comments = timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread !== undefined);
-  return { human: refs.viewer.agent === null, canResolve: refs.viewer.agent === null && repo.summary.can.write, agents, people: choices.people, threads, comments, mentions, changes, now: Math.floor(Date.now() / 1000) };
+  return { human: refs.viewer.agent === null, canResolve: refs.viewer.agent === null && repo.summary.can.write, agents, people: choices.people, threads, comments, mentions, changes, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -42,7 +39,6 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = formText(form, "intent");
   const revision = formText(form, "revision");
-  const changes = await found(pull.changes());
   if (THREAD_INTENTS.has(intent)) {
     const outcome = await threadAction(pull, intent, form);
     return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
@@ -55,12 +51,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     return outcome.ok ? redirect(`${link}/files`) : failed(outcome.problem, { intent });
   }
   if (intent === "review") {
-    if (refs.viewer.agent) return failed({ code: "invalid", message: "Only humans can submit a review verdict." }, { intent });
-    if (revision !== changes.head) return failed({ code: "conflict", message: "A newer revision was pushed. Reload it before submitting your review." }, { intent });
     const verdict = formText(form, "verdict");
-    const summary = formText(form, "body");
-    const label = verdict === "approve" ? "Approved" : verdict === "request-changes" ? "Requested changes" : "Reviewed";
-    const outcome = await pull.comment(`**${label} revision \`${revision.slice(0, 12)}\`**${summary ? `\n\n${summary}` : ""}`);
+    if (!isReviewVerdict(verdict)) return failed({ code: "invalid", message: "Choose comment, approve or request changes." }, { intent });
+    const outcome = await found(pull.review({ revision, verdict, body: formText(form, "body") }));
     return outcome.ok ? redirect(link) : failed(outcome.problem, { intent });
   }
   return failed({ code: "invalid", message: "Unknown review action." }, { intent });
@@ -69,9 +62,9 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 export default function PullFiles({ loaderData, actionData }: Route.ComponentProps) {
   const { human, canResolve, agents, people, threads, comments, mentions, changes, now } = loaderData;
   const { pull } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
-  if (!changes) return <Empty icon={<GitDiffIcon size={40} className="text-kumo-subtle" />} title="Changes unavailable" description={`The ${pull.head} or ${pull.base} branch no longer exists.`} />;
+  if (!changes) return <Empty icon={<GitDiffIcon size={40} />} title="Changes unavailable" description={`The ${pull.head} or ${pull.base} branch no longer exists.`} />;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {actionData?.error && <Banner variant="error" description={actionData.error} />}
       <DiffView
         changes={changes}
@@ -96,7 +89,7 @@ export default function PullFiles({ loaderData, actionData }: Route.ComponentPro
       />
       {human && (
         <LayerCard id="review" className="scroll-mt-32">
-          <LayerCard.Secondary className="font-semibold">Submit review</LayerCard.Secondary>
+          <LayerCard.Secondary className="text-ink">Submit review</LayerCard.Secondary>
           <LayerCard.Primary>
             <form method="post" className="flex flex-col gap-4">
               <input type="hidden" name="intent" value="review" />

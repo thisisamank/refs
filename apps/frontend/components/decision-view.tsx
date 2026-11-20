@@ -9,7 +9,7 @@ export interface DecisionPicks {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h4 className="m-0 text-xs font-medium text-kumo-subtle">{title}</h4>
+      <h4 className="sign m-0 text-faint">{title}</h4>
       {children}
     </section>
   );
@@ -17,7 +17,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Pick({ label, onPick }: { label: string; onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer rounded text-sm text-kumo-link opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-kumo-brand max-sm:opacity-100">
+    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer rounded-control text-[13px] text-accent-text opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent-hover max-sm:opacity-100">
       {label}
     </button>
   );
@@ -31,12 +31,12 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
   const notTaken = [...new Set([...record.alternativesConsidered, ...Object.keys(record.rejected)])];
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 wrap-anywhere">
-      <p className={`m-0 max-w-[60ch] text-lg leading-snug font-semibold text-balance ${muted ? "text-kumo-subtle line-through decoration-1" : "text-kumo-default"}`}>{record.decision}</p>
+    <div className="flex min-w-0 flex-col gap-5 wrap-anywhere">
+      <p className={`m-0 max-w-[60ch] text-[16px] leading-snug font-semibold text-balance ${muted ? "text-muted line-through decoration-1" : "text-ink"}`}>{record.decision}</p>
 
       {record.reason.length > 0 && (
         <Section title="Why">
-          <ul className="m-0 flex max-w-[70ch] list-none flex-col gap-1.5 p-0 text-sm leading-relaxed">
+          <ul className="m-0 flex max-w-[70ch] list-none flex-col gap-1.5 p-0 text-[13px] leading-relaxed">
             {record.reason.map((reason) => (
               <li key={reason} className="flex gap-2.5">
                 <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-current opacity-50" />
@@ -51,17 +51,17 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
         <Section title="Paths considered">
           <ol className="m-0 flex max-w-[70ch] list-none flex-col p-0 text-sm">
             <li className="relative flex items-center gap-3 pb-3">
-              <span aria-hidden="true" className="relative z-1 size-2.5 shrink-0 rounded-full bg-kumo-brand ring-4 ring-kumo-base" />
+              <span aria-hidden="true" className="relative z-1 size-2.5 shrink-0 rounded-full bg-accent-hover ring-4 ring-panel" />
               <span className="font-medium">Chosen</span>
-              <span aria-hidden="true" className="absolute top-3 bottom-0 left-[4.5px] w-px bg-kumo-line" />
+              <span aria-hidden="true" className="absolute top-3 bottom-0 left-[4.5px] w-px bg-line" />
             </li>
             {notTaken.map((name, index) => (
               <li key={name} className="group relative flex items-start gap-3 pb-3 last:pb-0">
-                <span aria-hidden="true" className="relative z-1 mt-1 size-2.5 shrink-0 rounded-full border border-kumo-line bg-kumo-base" />
-                <span aria-hidden="true" className={`absolute top-0 left-[4.5px] w-px bg-kumo-line ${index < notTaken.length - 1 ? "bottom-0" : "h-2"}`} />
+                <span aria-hidden="true" className="relative z-1 mt-1 size-2.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--line)] bg-panel" />
+                <span aria-hidden="true" className={`absolute top-0 left-[4.5px] w-px bg-line ${index < notTaken.length - 1 ? "bottom-0" : "h-2"}`} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-kumo-default">{name}</span>
-                  {record.rejected[name] && <span className="text-kumo-subtle">{record.rejected[name]}</span>}
+                  <span className="text-ink">{name}</span>
+                  {record.rejected[name] && <span className="text-muted">{record.rejected[name]}</span>}
                 </span>
                 {picks && <Pick label="Take this path" onPick={() => picks.takePath(name)} />}
               </li>
@@ -72,10 +72,10 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
 
       {record.assumptions.length > 0 && (
         <Section title="Assumes">
-          <ul className="m-0 flex max-w-[70ch] list-none flex-col gap-1.5 p-0 text-sm leading-relaxed">
+          <ul className="m-0 flex max-w-[70ch] list-none flex-col gap-1.5 p-0 text-[13px] leading-relaxed">
             {record.assumptions.map((assumption) => (
               <li key={assumption} className="group flex items-start gap-2.5">
-                <WarningCircleIcon size={16} className="mt-0.5 shrink-0 text-kumo-warning" aria-hidden="true" />
+                <WarningCircleIcon size={16} className="mt-0.5 shrink-0 text-caution" aria-hidden="true" />
                 <span className="min-w-0 flex-1">{assumption}</span>
                 {picks && <Pick label="Challenge" onPick={() => picks.challenge(assumption)} />}
               </li>
@@ -89,7 +89,7 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {record.affectedComponents.map((path) => (
               <li key={path}>
-                <code title={path} className="rounded bg-kumo-recessed px-1.5 py-0.5 text-xs">
+                <code title={path} className="rounded-control bg-sunken px-1.5 py-0.5 font-mono text-xs text-muted">
                   {basename(path)}
                 </code>
               </li>
@@ -99,11 +99,11 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
       )}
 
       {record.evidence.length > 0 && (
-        <details className="group/evidence text-sm">
-          <summary className="w-fit cursor-pointer rounded text-xs font-medium text-kumo-subtle select-none hover:text-kumo-default focus-visible:outline-2 focus-visible:outline-kumo-brand">
+        <details className="group/evidence text-[13px]">
+          <summary className="w-fit cursor-pointer rounded text-xs font-medium text-muted select-none hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-hover">
             Evidence · {record.evidence.length}
           </summary>
-          <ul className="m-0 mt-2 flex max-w-[70ch] list-none flex-col gap-1 p-0 text-kumo-subtle">
+          <ul className="m-0 mt-2 flex max-w-[70ch] list-none flex-col gap-1 p-0 text-muted">
             {record.evidence.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </details>

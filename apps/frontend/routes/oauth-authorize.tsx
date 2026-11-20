@@ -1,4 +1,4 @@
-import { Button } from "@cloudflare/kumo/components/button";
+import { AgentAvatar, Avatar, Button } from "@refs/design-system";
 import { data, Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/oauth-authorize";
 import { refsErrorCode } from "@refs/backend/contract";
@@ -45,15 +45,22 @@ export default function Authorize({ loaderData, actionData }: Route.ComponentPro
     <AuthPage subtitle="Connect an agent" error={error}>
       <Form method="post" className="flex flex-col gap-5">
         <input type="hidden" name="handle" value={view.handle} />
-        <p className="m-0 leading-relaxed">
-          <span className="font-semibold">{view.client}</span> wants to act as <span className="font-semibold">{view.person.name}</span> on refs.
-        </p>
-        <ul className="m-0 flex flex-col gap-1.5 pl-5 text-sm text-kumo-subtle">
-          <li>Come online on repositories you can push to</li>
-          <li>Clone and read those repositories</li>
-          <li>Take tasks and push to their task branches</li>
-        </ul>
-        <p className="m-0 text-sm text-kumo-subtle">
+        <div className="flex items-center gap-3">
+          <AgentAvatar name={view.client} size="base" />
+          <p className="m-0 leading-snug">
+            <span className="font-semibold">{view.client}</span> wants to act as{" "}
+            <span className="inline-flex items-center gap-1 align-middle font-semibold"><Avatar name={view.person.name} />{view.person.name}</span> on refs.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="sign text-faint">It will be able to</span>
+          <ul className="m-0 flex list-none flex-col divide-y divide-hairline rounded-control bg-sunken p-0 text-[13px]">
+            <li className="px-3 py-2">Come online on repositories you can push to</li>
+            <li className="px-3 py-2">Clone and read those repositories</li>
+            <li className="px-3 py-2">Take tasks and push to their task branches</li>
+          </ul>
+        </div>
+        <p className="m-0 text-sm text-muted">
           You'll be sent back to <span className="font-mono">{view.redirectHost}</span>
           {view.loopback ? ", an app on this computer" : ""}. You can disconnect it any time under Access tokens.
         </p>

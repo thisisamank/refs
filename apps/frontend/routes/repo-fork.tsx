@@ -24,8 +24,8 @@ export default function RepoFork({ loaderData, actionData }: Route.ComponentProp
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-xl font-semibold">Fork {loaderData.source}</h2>
-        <p className="m-0 text-kumo-subtle">A fork copies every branch and tag into a new repository in a namespace you choose.</p>
+        <h1 className="m-0 text-[22px] leading-tight font-semibold">Fork {loaderData.source}</h1>
+        <p className="m-0 text-[13px] text-muted">A fork copies every branch and tag into a new repository in a namespace you choose.</p>
       </div>
       <RepoForm submit="Create fork" error={actionData?.error} values={actionData?.values ?? loaderData.values} owners={loaderData.owners} />
     </div>

@@ -1,5 +1,7 @@
-import { LinkProvider } from "@cloudflare/kumo/utils";
+import { Tooltip } from "@base-ui/react/tooltip";
 import { createContext, forwardRef, useContext } from "react";
+
+const TooltipProvider = Tooltip.Provider;
 
 export type LinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
 export type LinkComponent = React.ForwardRefExoticComponent<React.AnchorHTMLAttributes<HTMLAnchorElement> & React.RefAttributes<HTMLAnchorElement>>;
@@ -21,7 +23,7 @@ const Context = createContext<DesignSystem>({
 export function DesignSystemProvider({ link, navigate, children }: DesignSystem & { children: React.ReactNode }) {
   return (
     <Context.Provider value={{ link, navigate }}>
-      <LinkProvider component={link}>{children}</LinkProvider>
+      <TooltipProvider delay={400}>{children}</TooltipProvider>
     </Context.Provider>
   );
 }

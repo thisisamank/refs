@@ -1,21 +1,19 @@
-export { DesignSystemProvider, Link, useNavigate, type LinkComponent, type LinkProps } from "./provider";
-export { Avatar, LogoMark, Wordmark } from "./components/brand";
-export { AppShell, AuthPage, PageHeader, type Crumb, type ShellState } from "./components/shell";
-export {
-  About,
-  BranchPicker,
-  CloneMenu,
-  CommitBar,
-  FileList,
-  PathBreadcrumbs,
-  Preparing,
-  QuickSetup,
-  Readme,
-  RepoTabs,
-  RepoTitle,
-  TreeView,
-  type RepoTab,
-} from "./components/repo";
+export { DesignSystemProvider, Link, useNavigate } from "./provider";
+export { AgentAvatar, Avatar, LogoMark, Wordmark } from "./components/brand";
+export { LineBadge } from "./components/line-badge";
+export { LineDiagram, type LineBranch, type LineDiagramProps, type LineStation } from "./components/line-diagram";
+export { AppShell, AuthPage, PageHeader, type Crumb } from "./components/shell";
+export { About, BranchPicker, PathBreadcrumbs, Preparing, QuickSetup, RepoTabs, RepoTitle, TreeView, type RepoTab } from "./components/repo";
 export { SettingsHeader } from "./components/settings";
+export { Empty } from "./components/empty";
+export { LayerCard } from "./components/surface";
+export { SwapIcon } from "./components/swap-icon";
 export { LabelBadge, LabelPicker, StatusBadge, StatusIcon, TaskList } from "./components/tasks";
+export { Ago } from "./components/ago";
 export { formatAgo, formatDate } from "./format";
+export { Button, LinkButton, type ButtonProps, type ButtonSize, type ButtonVariant } from "./ui/button";
+export { Badge, Banner, ClipboardText, type BadgeVariant } from "./ui/feedback";
+export { Checkbox, Input, InputArea, Radio, Select } from "./ui/form";
+export { Dialog, DropdownMenu, Popover, Tooltip } from "./ui/overlay";
+export { Breadcrumbs, Pagination, TabCount, Table, Tabs, type TabItem } from "./ui/navigation";
+export { cn } from "./ui/cn";

@@ -1,6 +1,4 @@
-import { Button } from "@cloudflare/kumo/components/button";
-import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
-import { InputArea } from "@cloudflare/kumo/components/input";
+import { Button, DropdownMenu, InputArea } from "@refs/design-system";
 import { getFiletypeFromFileName, parseDiffFromFile, type DiffLineAnnotation, type SelectedLineRange, type SelectionSide } from "@pierre/diffs";
 import { FileDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
@@ -8,7 +6,7 @@ import { UserIcon, XIcon } from "@phosphor-icons/react";
 import type { ChangeFile, ReviewThread } from "@refs/backend/contract";
 import { useEffect, useMemo, useState } from "react";
 import { Form } from "react-router";
-import type { DiffStyle, ReviewContext } from "./diff-view";
+import { FileFrame, type DiffStyle, type ReviewContext } from "./diff-view";
 import { MentionTools } from "./mentions";
 
 /** Highlights in Web Workers, preloaded with every language `paths` need, so the page stays responsive and shows lines before their colors. */
@@ -38,7 +36,7 @@ function LineComposer({ file, range, revision, review, onClose }: { file: Change
   const single = range.start === range.end && range.side === range.endSide;
   const insert = (text: string) => setBody(`${body}${body && !/\s$/.test(body) ? " " : ""}${text} `);
   return (
-    <div className="border-y border-kumo-line bg-kumo-tint p-4 font-sans">
+    <div className="bg-raised p-4 font-sans shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
       <Form method="post" className="mx-auto flex max-w-3xl flex-col gap-3">
         <input type="hidden" name="intent" value="inline-comment" />
         <input type="hidden" name="revision" value={revision} />
@@ -48,10 +46,10 @@ function LineComposer({ file, range, revision, review, onClose }: { file: Change
         <input type="hidden" name="end" value={range.end} />
         <input type="hidden" name="endSide" value={range.endSide} />
         <div className="flex items-center justify-between gap-3">
-          <strong className="text-sm">
+          <strong className="text-[13px] font-semibold">
             Comment on {single ? `line ${label(range.side, range.start)}` : `lines ${label(range.side, range.start)}–${label(range.endSide, range.end)}`}
           </strong>
-          <Button type="button" variant="ghost" size="sm" shape="square" aria-label="Cancel line comment" onClick={onClose}>
+          <Button type="button" variant="ghost" size="sm" shape="square" className="hit-area" aria-label="Cancel line comment" onClick={onClose}>
             <XIcon />
           </Button>
         </div>
@@ -85,6 +83,13 @@ function LineComposer({ file, range, revision, review, onClose }: { file: Change
   );
 }
 
+const DIFF_THEME = [
+  "[--diffs-font-family:var(--font-mono)] [--diffs-font-size:12px]",
+  "[--diffs-bg-context-override:var(--panel)] [--diffs-bg-context-gutter-override:var(--panel)] [--diffs-bg-buffer-override:var(--sunken)] [--diffs-bg-separator-override:var(--sunken)]",
+  "[--diffs-addition-color-override:var(--success)] [--diffs-deletion-color-override:var(--danger)]",
+  "[--diffs-bg-hover-override:var(--hover)] [--diffs-bg-selection-override:var(--accent-tint)] [--diffs-bg-selection-number-override:var(--accent-tint)] [--diffs-fg-number-override:var(--faint)]",
+].join(" ");
+
 export default function PierreFile({ file, revision, diffStyle, review }: { file: ChangeFile; revision: string; diffStyle: DiffStyle; review: ReviewContext | null }) {
   const fileDiff = useMemo(
     () => parseDiffFromFile(file.before === null ? null : { name: file.path, contents: file.before }, file.after === null ? null : { name: file.path, contents: file.after }),
@@ -108,6 +113,8 @@ export default function PierreFile({ file, revision, diffStyle, review }: { file
   ];
 
   return (
+    <FileFrame file={file} flush>
+      <div className={DIFF_THEME}>
     <FileDiff<Note>
       fileDiff={fileDiff}
       selectedLines={selected}
@@ -115,7 +122,7 @@ export default function PierreFile({ file, revision, diffStyle, review }: { file
       renderAnnotation={({ metadata }) =>
         review &&
         (metadata.kind === "thread" ? (
-          <div className="border-y border-kumo-line p-3 font-sans">{review.renderThread?.(metadata.thread)}</div>
+          <div className="p-3 font-sans shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">{review.renderThread?.(metadata.thread)}</div>
         ) : (
           <LineComposer file={file} range={metadata.range} revision={revision} review={review} onClose={() => open(null)} />
         ))
@@ -130,7 +137,10 @@ export default function PierreFile({ file, revision, diffStyle, review }: { file
         enableGutterUtility: review !== null,
         onGutterUtilityClick: open,
         onLineSelectionEnd: open,
+        disableFileHeader: true,
       }}
     />
+      </div>
+    </FileFrame>
   );
 }

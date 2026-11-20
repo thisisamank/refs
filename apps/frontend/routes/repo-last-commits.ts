@@ -1,9 +1,9 @@
 import type { Route } from "./+types/repo-last-commits";
 import { refsErrorCode, splatSegments, type LastChanges } from "@refs/backend/contract";
-import { refs, fullName } from "../lib/session";
+import { refs, fullName, nowSeconds } from "../lib/session";
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const none: LastChanges = { asOf: Math.floor(Date.now() / 1000), changes: {} };
+  const none: LastChanges = { asOf: nowSeconds(), changes: {} };
   const segments = splatSegments(params["*"]);
   if (!segments) return Response.json(none, { status: 404 });
   try {

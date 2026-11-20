@@ -1,10 +1,4 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Checkbox } from "@cloudflare/kumo/components/checkbox";
-import { Input } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Radio } from "@cloudflare/kumo/components/radio";
-import { Select } from "@cloudflare/kumo/components/select";
+import { Banner, Button, Checkbox, Input, LayerCard, LinkButton, Radio, Select } from "@refs/design-system";
 import { useState } from "react";
 import { Form, useNavigation } from "react-router";
 import type { NamespaceRef, Visibility } from "@refs/backend/contract";
@@ -36,43 +30,36 @@ export function RepoForm({ submit, error, values, owners, allowImport }: { submi
   const [setUp, setSetUp] = useState(values?.setUp ?? true);
   const submitting = useNavigation().state === "submitting";
   return (
-    <Form key={JSON.stringify({ error, values })} method="post" className="flex max-w-2xl flex-col gap-6">
+    <Form key={JSON.stringify({ error, values })} method="post" className="flex max-w-xl flex-col gap-5">
       {error && <Banner variant="error" description={error} />}
-      <LayerCard className="flex flex-col gap-5 p-6">
-        <Select label="Owner" name="owner" defaultValue={values?.owner ?? owners[0]?.slug} items={Object.fromEntries(owners.map((owner) => [owner.slug, owner.slug]))} />
-        <Input
-          label="Repository name"
-          name="name"
-          defaultValue={values?.name}
-          maxLength={100}
-          pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"
-          description="Letters, numbers, '.', '-' and '_'."
-          required
-          autoFocus
-        />
-        <Input label="Description" name="description" defaultValue={values?.description} maxLength={350} />
-        {allowImport && (
-          <Input
-            label="Import from URL"
-            name="import_url"
-            type="url"
-            defaultValue={values?.importUrl}
-            placeholder="https://github.com/owner/repo.git"
-            description="Optional. Copies an existing public Git repository over HTTPS instead of starting empty."
-          />
-        )}
+      <LayerCard className="flex flex-col gap-4 p-5">
+        <div className="grid grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)] items-start gap-2">
+          <Select label="Owner" name="owner" defaultValue={values?.owner ?? owners[0]?.slug} items={Object.fromEntries(owners.map((owner) => [owner.slug, owner.slug]))} />
+          <span aria-hidden className="mt-8 text-lg text-faint">/</span>
+          <Input label="Repository name" name="name" defaultValue={values?.name} maxLength={100} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" description="Letters, numbers, '.', '-' and '_'." required autoFocus />
+        </div>
+        <Input label="Description" name="description" defaultValue={values?.description} maxLength={350} description="Optional." />
         <VisibilityField defaultValue={values?.visibility ?? "private"} />
         {allowImport && (
           <>
-            <Checkbox checked={setUp} onCheckedChange={(checked) => setSetUp(checked === true)} label="Set up for agents: start with AGENTS.md, CLAUDE.md and README.md. Clear this to push an existing project. Ignored for imports." />
+            <Checkbox checked={setUp} onCheckedChange={(checked) => setSetUp(checked === true)} label="Add AGENTS.md, CLAUDE.md and README.md so agents can start" />
             <input type="hidden" name="set_up" value={setUp ? "1" : ""} />
+            <details open={Boolean(values?.importUrl)} className="group text-[13px]">
+              <summary className="w-fit cursor-pointer text-muted select-none hover:text-ink">Import an existing repository instead</summary>
+              <div className="mt-3">
+                <Input label="Git URL" name="import_url" type="url" defaultValue={values?.importUrl} placeholder="https://github.com/owner/repo.git" description="A public repository over HTTPS. Its files replace the starter files." />
+              </div>
+            </details>
           </>
         )}
       </LayerCard>
-      <div>
+      <div className="flex items-center gap-2">
         <Button type="submit" variant="primary" loading={submitting}>
           {submit}
         </Button>
+        <LinkButton href="/" variant="secondary">
+          Cancel
+        </LinkButton>
       </div>
     </Form>
   );

@@ -1,11 +1,4 @@
-import { Badge } from "@cloudflare/kumo/components/badge";
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { ClipboardText } from "@cloudflare/kumo/components/clipboard-text";
-import { Input } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Select } from "@cloudflare/kumo/components/select";
-import { Table } from "@cloudflare/kumo/components/table";
+import { Badge, Banner, Button, ClipboardText, Empty, Input, LayerCard, Select, Table } from "@refs/design-system";
 import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/members";
 import type { Role } from "@refs/backend/contract";
@@ -30,14 +23,19 @@ export async function action({ request, context }: Route.ActionArgs) {
   const members = await found(signedIn(context).members());
   const form = await request.formData();
 
-  if (formText(form, "intent") === "revoke") {
-    await members.revokeInvitation(formText(form, "id"));
-    return { error: null, invite: null };
+  switch (formText(form, "intent")) {
+    case "revoke": {
+      const outcome = await members.revokeInvitation(formText(form, "id"));
+      return outcome.ok ? { error: null, invite: null } : failed(outcome.problem, { invite: null });
+    }
+    case "invite": {
+      const outcome = await members.invite({ invitee: formText(form, "invitee"), role: formText(form, "role") as Role });
+      if (!outcome.ok) return failed(outcome.problem, { invite: null });
+      return { error: null, invite: { email: outcome.value.invitation.email, link: outcome.value.link } };
+    }
+    default:
+      return failed({ code: "invalid", message: "Unknown member action." }, { invite: null });
   }
-
-  const outcome = await members.invite({ invitee: formText(form, "invitee"), role: formText(form, "role") as Role });
-  if (!outcome.ok) return failed(outcome.problem, { invite: null });
-  return { error: null, invite: { email: outcome.value.invitation.email, link: outcome.value.link } };
 }
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
@@ -48,7 +46,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
   return (
     <AppShell>
       <SettingsHeader current="members" description="Invite people and see who belongs to this namespace." showMembers={showMembers} />
-      <div className="flex max-w-4xl flex-col gap-8">
+      <div className="flex max-w-4xl flex-col gap-6">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.invite && (
           <Banner
@@ -63,7 +61,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
             }
           />
         )}
-        <LayerCard className="p-5">
+        <LayerCard className="p-4">
           <Form key={actionData?.invite?.link ?? "invite"} method="post" className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="intent" value="invite" />
             <div className="min-w-60 flex-1">
@@ -79,9 +77,16 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
         </LayerCard>
 
         <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-xl font-semibold">Members</h2>
+          <h2 className="m-0 text-base font-semibold">Members</h2>
           <LayerCard className="p-0">
             <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Person</Table.Head>
+                  <Table.Head>Role</Table.Head>
+                  <Table.Head className="text-right">Joined</Table.Head>
+                </Table.Row>
+              </Table.Header>
               <Table.Body>
                 {members.map((member) => (
                   <Table.Row key={member.id}>
@@ -90,15 +95,16 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
                         <Avatar name={member.name} size="base" />
                         <span className="flex flex-col">
                           <span className="font-medium">
-                            {member.name} {member.id === userId && <span className="font-normal text-kumo-subtle">(you)</span>}
+                            {member.name} {member.id === userId && <span className="font-normal text-muted">(you)</span>}
                           </span>
-                          <span className="text-sm text-kumo-subtle">{member.email}</span>
+                          <span className="text-xs text-muted">{member.email}</span>
                         </span>
                       </span>
                     </Table.Cell>
-                    <Table.Cell className="text-right">
+                    <Table.Cell>
                       <Badge variant={member.role === "owner" ? "primary" : "secondary"}>{ROLE_LABELS[member.role]}</Badge>
                     </Table.Cell>
+                    <Table.Cell className="text-right text-muted">{formatDate(member.joinedAt)}</Table.Cell>
                   </Table.Row>
                 ))}
               </Table.Body>
@@ -107,9 +113,11 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
         </section>
 
         <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-xl font-semibold">Pending invitations</h2>
+          <h2 className="m-0 text-base font-semibold">Pending invitations</h2>
           {invitations.length === 0 ? (
-            <p className="m-0 text-kumo-subtle">No pending invitations.</p>
+            <LayerCard>
+              <Empty size="sm" title="No pending invitations" description="Invite someone above. Their link shows here until they join." />
+            </LayerCard>
           ) : (
             <LayerCard className="p-0">
               <Table>
@@ -129,8 +137,8 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
                       <Table.Cell>
                         <Badge variant="secondary">{ROLE_LABELS[invite.role]}</Badge>
                       </Table.Cell>
-                      <Table.Cell className="text-kumo-subtle">{invite.invitedBy.name}</Table.Cell>
-                      <Table.Cell>{invite.expired ? <Badge variant="warning">Expired</Badge> : <span className="text-kumo-subtle">{formatDate(invite.expiresAt)}</span>}</Table.Cell>
+                      <Table.Cell className="text-muted">{invite.invitedBy.name}</Table.Cell>
+                      <Table.Cell>{invite.expired ? <Badge variant="warning">Expired</Badge> : <span className="text-muted">{formatDate(invite.expiresAt)}</span>}</Table.Cell>
                       <Table.Cell className="text-right">
                         {roles.includes(invite.role) && (
                           <Form method="post" className="inline-flex">

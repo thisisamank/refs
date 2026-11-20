@@ -1,19 +1,15 @@
 import { LABEL_COLORS, MAX_LABEL_NAME_LENGTH } from "@refs/backend/contract";
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { Dialog } from "@cloudflare/kumo/components/dialog";
-import { Empty } from "@cloudflare/kumo/components/empty";
-import { Input } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Select } from "@cloudflare/kumo/components/select";
+import { Banner, Button, Dialog, Empty, Input, Select, Table } from "@refs/design-system";
+import { LayerCard } from "@refs/design-system";
 import { PencilSimpleIcon, TagIcon, TrashIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useFetcher } from "react-router";
 import type { Route } from "./+types/labels";
-import type { Label, LabelColor, LabelWithUsage } from "@refs/backend/contract";
+import type { Label, LabelColor, LabelInput, Labels, LabelWithUsage, Outcome } from "@refs/backend/contract";
 import { AppShell, PageHeader } from "../components/shell";
 import { LabelBadge } from "@refs/design-system";
 import { failed, formText, found, signedIn } from "../lib/session";
+import { useOnSuccess } from "../components/use-on-success";
 
 const COLOR_NAMES: Record<LabelColor, string> = { blue: "Blue", green: "Green", orange: "Orange", purple: "Purple", red: "Red", teal: "Teal", neutral: "Grey" };
 
@@ -29,15 +25,23 @@ export async function action({ request, context }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = formText(form, "intent");
 
-  if (intent === "delete") {
-    await found(labels.delete(formText(form, "id")));
-    return { intent, error: null };
-  }
-
   const input = { name: formText(form, "name"), color: formText(form, "color") as LabelColor, description: formText(form, "description") };
-  const outcome = await found(intent === "update" ? labels.update(formText(form, "id"), input) : labels.create(input));
+  const outcome = await found(labelAction(labels, intent, formText(form, "id"), input));
   if (!outcome.ok) return failed(outcome.problem, { intent });
   return { intent, error: null };
+}
+
+function labelAction(labels: Labels, intent: string, id: string, input: LabelInput): Promise<Outcome<unknown>> {
+  switch (intent) {
+    case "create":
+      return labels.create(input);
+    case "update":
+      return labels.update(id, input);
+    case "delete":
+      return labels.delete(id);
+    default:
+      return Promise.resolve({ ok: false, problem: { code: "invalid", message: "Unknown label action." } });
+  }
 }
 
 function LabelFields({ label, intent, submit, onDone }: { label?: Label; intent: "create" | "update"; submit: string; onDone?: () => void }) {
@@ -45,20 +49,19 @@ function LabelFields({ label, intent, submit, onDone }: { label?: Label; intent:
   const [name, setName] = useState(label?.name ?? "");
   const [color, setColor] = useState<LabelColor>(label?.color ?? "blue");
   const [round, setRound] = useState(0);
-  useEffect(() => {
-    if (fetcher.state !== "idle" || !fetcher.data || fetcher.data.error) return;
+  useOnSuccess(fetcher, () => {
     if (intent === "create") {
       setName("");
       setRound((value) => value + 1);
     }
     onDone?.();
-  }, [fetcher.state, fetcher.data]);
+  });
 
   return (
     <fetcher.Form key={round} method="post" className="flex flex-col gap-4">
       <input type="hidden" name="intent" value={intent} />
       {label && <input type="hidden" name="id" value={label.id} />}
-      <div className="flex min-h-7 items-center gap-2 text-sm text-kumo-subtle">
+      <div className="flex min-h-7 items-center gap-2 text-[13px] text-muted">
         Preview <LabelBadge label={{ name: name || "Label preview", color }} />
       </div>
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_10rem]">
@@ -87,14 +90,14 @@ function DeleteLabel({ label }: { label: Label }) {
     <Dialog.Root>
       <Dialog.Trigger
         render={(props) => (
-          <Button {...props} variant="ghost" size="sm" shape="square" aria-label={`Delete ${label.name}`}>
-            <TrashIcon size={16} />
+          <Button {...props} variant="ghost" size="sm" shape="square" className="hit-area" aria-label={`Delete ${label.name}`}>
+            <TrashIcon size={14} />
           </Button>
         )}
       />
       <Dialog size="sm" className="p-6">
         <Dialog.Title className="m-0 text-lg font-semibold">Delete {label.name}?</Dialog.Title>
-        <Dialog.Description className="mt-2 mb-5 text-kumo-subtle">It's removed from every task. Past timeline entries keep its name.</Dialog.Description>
+        <Dialog.Description className="mt-2 mb-5 text-muted">It's removed from every task. Past timeline entries keep its name.</Dialog.Description>
         <fetcher.Form method="post" className="flex justify-end gap-2">
           <input type="hidden" name="intent" value="delete" />
           <input type="hidden" name="id" value={label.id} />
@@ -112,27 +115,33 @@ function LabelRow({ label }: { label: LabelWithUsage }) {
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
-      <li className="border-b border-kumo-hairline px-4 py-4 last:border-b-0">
-        <LabelFields label={label} intent="update" submit="Save label" onDone={() => setEditing(false)} />
-      </li>
+      <Table.Row>
+        <Table.Cell colSpan={4} className="py-4">
+          <LabelFields label={label} intent="update" submit="Save label" onDone={() => setEditing(false)} />
+        </Table.Cell>
+      </Table.Row>
     );
   }
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-kumo-hairline px-4 py-3 last:border-b-0 md:grid-cols-[14rem_minmax(0,1fr)_8rem_auto]">
-      <span>
+    <Table.Row>
+      <Table.Cell className="py-2">
         <LabelBadge label={label} href={`/tasks?label=${encodeURIComponent(label.name)}`} />
-      </span>
-      <span className="hidden truncate text-sm text-kumo-subtle md:block">{label.description}</span>
-      <Link to={`/tasks?label=${encodeURIComponent(label.name)}`} className="hidden text-sm text-kumo-subtle hover:text-kumo-link md:block">
-        {label.openTasks} open {label.openTasks === 1 ? "task" : "tasks"}
-      </Link>
-      <span className="flex items-center gap-1">
-        <Button variant="ghost" size="sm" shape="square" aria-label={`Edit ${label.name}`} onClick={() => setEditing(true)}>
-          <PencilSimpleIcon size={16} />
-        </Button>
-        <DeleteLabel label={label} />
-      </span>
-    </li>
+      </Table.Cell>
+      <Table.Cell className="hidden max-w-0 truncate py-2 text-muted md:table-cell">{label.description}</Table.Cell>
+      <Table.Cell className="py-2 whitespace-nowrap text-muted tabular-nums">
+        <Link to={`/tasks?label=${encodeURIComponent(label.name)}`} className="hover:text-accent-text">
+          {label.openTasks} open
+        </Link>
+      </Table.Cell>
+      <Table.Cell className="py-2">
+        <span className="flex items-center justify-end gap-3.5">
+          <Button variant="ghost" size="sm" shape="square" className="hit-area" aria-label={`Edit ${label.name}`} onClick={() => setEditing(true)}>
+            <PencilSimpleIcon size={14} />
+          </Button>
+          <DeleteLabel label={label} />
+        </span>
+      </Table.Cell>
+    </Table.Row>
   );
 }
 
@@ -141,7 +150,7 @@ export default function Labels({ loaderData }: Route.ComponentProps) {
   return (
     <AppShell crumbs={[{ label: "Tasks", href: "/tasks" }]}>
       <PageHeader title="Labels" description="Group and filter tasks across every repository." />
-      <div className="flex max-w-5xl flex-col gap-6">
+      <div className="flex max-w-5xl flex-col gap-4">
         <LayerCard>
           <LayerCard.Secondary>New label</LayerCard.Secondary>
           <LayerCard.Primary className="p-4">
@@ -149,19 +158,31 @@ export default function Labels({ loaderData }: Route.ComponentProps) {
           </LayerCard.Primary>
         </LayerCard>
         {labels.length === 0 ? (
-          <Empty icon={<TagIcon size={40} className="text-kumo-subtle" />} title="No labels yet" description="Create labels like bug, feature or docs to organize tasks." />
+          <Empty icon={<TagIcon size={40} />} title="No labels yet" description="Create labels like bug, feature or docs to organize tasks." />
         ) : (
           <LayerCard>
             <LayerCard.Secondary>
-              {labels.length} {labels.length === 1 ? "label" : "labels"}
+              <span className="tabular-nums">
+                {labels.length} {labels.length === 1 ? "label" : "labels"}
+              </span>
             </LayerCard.Secondary>
-            <LayerCard.Primary className="gap-0 p-0">
-              <ul className="m-0 list-none p-0">
+            <Table>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head className="py-2">Label</Table.Head>
+                  <Table.Head className="hidden py-2 md:table-cell">Description</Table.Head>
+                  <Table.Head className="py-2">Tasks</Table.Head>
+                  <Table.Head className="py-2">
+                    <span className="sr-only">Actions</span>
+                  </Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {labels.map((label) => (
                   <LabelRow key={label.id} label={label} />
                 ))}
-              </ul>
-            </LayerCard.Primary>
+              </Table.Body>
+            </Table>
           </LayerCard>
         )}
       </div>

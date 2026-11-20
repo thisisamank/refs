@@ -49,7 +49,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         <Links />
       </head>
-      <body className="min-h-screen bg-kumo-canvas text-kumo-default">
+      <body className="min-h-screen bg-ground text-ink">
         {children}
         <ScrollRestoration nonce={nonce} />
         <Scripts nonce={nonce} />
@@ -82,8 +82,8 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     <Providers>
       <AppShell>
         <div className="mx-auto flex max-w-xl flex-col gap-2 py-16 text-center">
-          <h1 className="m-0 text-3xl font-semibold">{notFound ? "Page not found" : "Something went wrong"}</h1>
-          <p className="m-0 text-lg text-kumo-subtle">
+          <h1 className="m-0 text-2xl font-semibold">{notFound ? "Page not found" : "Something went wrong"}</h1>
+          <p className="m-0 text-[15px] text-muted">
             {notFound ? "It doesn't exist, or you need to sign in to see it." : "The request failed. Try again in a moment."}
           </p>
         </div>

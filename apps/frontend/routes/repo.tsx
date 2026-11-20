@@ -14,8 +14,10 @@ export default function RepoLayout({ loaderData }: Route.ComponentProps) {
   const { repo, signedIn } = loaderData;
   const { pathname } = useLocation();
   const current: RepoTab = pathname.startsWith(`/${repo.name}/tasks`) ? "tasks" : pathname.startsWith(`/${repo.name}/pulls`) || pathname === `/${repo.name}/compare` ? "pulls" : pathname === `/${repo.name}/settings` ? "settings" : "code";
+  const crumbs = [{ label: repo.name.slice(repo.name.indexOf("/") + 1), href: `/${repo.name}` }];
+  const pull = pathname.match(/\/pulls\/(\d+)/)?.[1];
   return (
-    <AppShell crumbs={[{ label: repo.name.slice(repo.name.indexOf("/") + 1), href: `/${repo.name}` }]} subnav={<RepoTabs repo={repo} current={current} signedIn={signedIn} />}>
+    <AppShell crumbs={pull ? [...crumbs, { label: "Pull requests", href: `/${repo.name}/pulls` }, { label: `#${pull}`, href: `/${repo.name}/pulls/${pull}` }] : crumbs} subnav={pull ? undefined : <RepoTabs repo={repo} current={current} signedIn={signedIn} />}>
       <Outlet />
     </AppShell>
   );

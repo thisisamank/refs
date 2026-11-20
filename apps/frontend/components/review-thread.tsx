@@ -1,20 +1,14 @@
-import { Badge } from "@cloudflare/kumo/components/badge";
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button } from "@cloudflare/kumo/components/button";
-import { InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Ago, Badge, Banner, Button, InputArea, LayerCard } from "@refs/design-system";
 import { ArrowCounterClockwiseIcon, CheckCircleIcon } from "@phosphor-icons/react";
 import type { Attribution, LineRange, MentionState, OnlineAgent, ReviewThread, TimelineItem } from "@refs/backend/contract";
-import { Avatar, formatAgo } from "@refs/design-system";
 import { useEffect, useState } from "react";
 import { Link, useFetcher } from "react-router";
 import { MentionStates, MentionTools } from "./mentions";
+import { useOnSuccess } from "./use-on-success";
+import { actorName } from "./attribution";
+import { ActorMark, ActorName } from "./timeline";
 
 export type ThreadComment = Extract<TimelineItem, { kind: "pull.commented" }>;
-
-function who(by: Attribution): string {
-  return by.onBehalfOf ? `${by.actor.name} for ${by.onBehalfOf.name}` : by.actor.name;
-}
 
 export function rangeLabel(range: LineRange): string {
   const label = (side: LineRange["side"], line: number) => `${side === "deletions" ? "L" : "R"}${line}`;
@@ -22,11 +16,11 @@ export function rangeLabel(range: LineRange): string {
 }
 
 function StatusBadge({ thread, now }: { thread: ReviewThread; now: number }) {
-  if (thread.status === "resolved") return <Badge variant="success">Resolved{thread.resolved && ` by ${who(thread.resolved.by)} ${formatAgo(thread.resolved.at, now)}`}</Badge>;
+  if (thread.status === "resolved") return <Badge variant="success">Resolved{thread.resolved && <> by {actorName(thread.resolved.by)} <Ago at={thread.resolved.at} now={now} /></>}</Badge>;
   if (thread.status === "addressed")
     return (
-      <Badge variant="warning">
-        {thread.addressed ? `${who(thread.addressed.by)} says ${thread.addressed.commit.slice(0, 7)} addresses this` : "Addressed"} · awaiting confirmation
+      <Badge variant="primary">
+        {thread.addressed ? `${actorName(thread.addressed.by)} says ${thread.addressed.commit.slice(0, 7)} addresses this` : "Addressed"} · awaiting confirmation
       </Badge>
     );
   return <Badge variant="secondary">Open</Badge>;
@@ -60,18 +54,17 @@ export function ReviewThreadCard({
   const [round, setRound] = useState(0);
   const [open, setOpen] = useState(thread.status !== "resolved");
   const busy = fetcher.state !== "idle";
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.error && fetcher.data.intent === "thread-reply") {
-      setBody("");
-      setRound((value) => value + 1);
-    }
-  }, [fetcher.state, fetcher.data]);
+  useOnSuccess(fetcher, (answer) => {
+    if (answer.intent !== "thread-reply") return;
+    setBody("");
+    setRound((value) => value + 1);
+  });
   useEffect(() => setOpen(thread.status !== "resolved"), [thread.status]);
 
   return (
     <LayerCard className="min-w-0 flex-1">
-      <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 font-normal">
-        <Link to={thread.range ? `${pullBase}/files` : `${pullBase}/reasoning#${thread.decision}`} className="min-w-0 truncate font-mono text-sm text-kumo-link">
+      <LayerCard.Secondary className="flex flex-wrap items-center justify-between gap-2 py-2 font-normal">
+        <Link to={thread.range ? `${pullBase}/files` : `${pullBase}/reasoning#${thread.decision}`} className="min-w-0 truncate font-mono text-xs text-accent-text hover:underline">
           {thread.range ? `${thread.path}:${rangeLabel(thread.range)}` : `Decision ${thread.decision}`}
         </Link>
         <span className="flex items-center gap-2">
@@ -87,15 +80,16 @@ export function ReviewThreadCard({
       {open && (
         <LayerCard.Primary className="gap-0 p-0">
           {thread.range ? (
-            <pre className="m-0 overflow-x-auto border-b border-kumo-hairline bg-kumo-recessed px-4 py-3 font-mono text-xs">{thread.code}</pre>
+            <pre className="m-0 overflow-x-auto bg-sunken px-4 py-2.5 font-mono text-xs shadow-[inset_0_-1px_0_var(--hairline)]">{thread.code}</pre>
           ) : (
-            <p className="m-0 border-b border-kumo-hairline bg-kumo-recessed px-4 py-3 font-medium">{thread.code}</p>
+            <p className="m-0 bg-sunken px-4 py-2.5 text-[13px] font-medium shadow-[inset_0_-1px_0_var(--hairline)]">{thread.code}</p>
           )}
           {comments.map((comment) => (
-            <div key={comment.id} className="border-b border-kumo-hairline px-4 py-3">
-              <p className="m-0 mb-2 flex items-center gap-2 text-sm text-kumo-subtle">
-                <Avatar name={comment.by.actor.name} />
-                <span className="font-semibold text-kumo-default">{who(comment.by)}</span> {formatAgo(comment.at, now)}
+            <div key={comment.id} className="px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
+              <p className="m-0 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <ActorMark by={comment.by} />
+                <ActorName by={comment.by} />
+                <Ago at={comment.at} now={now} />
               </p>
               <article className="markdown" dangerouslySetInnerHTML={{ __html: comment.data.html }} />
               <MentionStates mentions={mentionsOf(comment.id)} />

@@ -1,8 +1,4 @@
-import { Banner } from "@cloudflare/kumo/components/banner";
-import { Button, LinkButton } from "@cloudflare/kumo/components/button";
-import { Input, InputArea } from "@cloudflare/kumo/components/input";
-import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Select } from "@cloudflare/kumo/components/select";
+import { Banner, Button, Input, InputArea, LayerCard, LinkButton, Select } from "@refs/design-system";
 import { TagIcon } from "@phosphor-icons/react";
 import { LabelBadge, LabelPicker } from "@refs/design-system";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE, type Choice, type Label } from "@refs/backend/contract";
@@ -41,17 +37,17 @@ export function TaskForm({
   const [selected, setSelected] = useState(initialLabels);
   const chosen = labels.filter((label) => selected.includes(label.id));
   return (
-    <Form key={JSON.stringify({ values, error })} method="post" className="flex max-w-3xl flex-col gap-6">
+    <Form key={JSON.stringify({ values, error })} method="post" className="flex max-w-3xl flex-col gap-4">
       {error && <Banner variant="error" description={error} />}
-      <LayerCard className="flex flex-col gap-5 p-6">
+      <LayerCard className="flex flex-col gap-4 p-4">
         <Input label="Title" name="title" defaultValue={values.title} maxLength={MAX_TITLE_LENGTH} required autoFocus />
-        <InputArea label="Description" name="body" defaultValue={values.body} maxLength={MAX_BODY_LENGTH} rows={10} description="Markdown is supported." />
+        <InputArea label="Description" name="body" defaultValue={values.body} maxLength={MAX_BODY_LENGTH} rows={8} description="Markdown is supported." />
         <div className="grid gap-5 sm:grid-cols-2">
           <Select label="Repository" name="repo" defaultValue={values.repo || repos[0]?.id} items={optionItems(repos)} />
           <Select label="Assignee" name="assignee" defaultValue={values.assignee || NONE} items={optionItems(people, "Unassigned")} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className="text-base font-medium">Labels</span>
+          <span className="sign text-faint">Labels</span>
           <div className="flex flex-wrap items-center gap-2">
             {chosen.map((label) => (
               <LabelBadge key={label.id} label={label} />
