@@ -25,11 +25,33 @@ const OPENCODE_SESSIONS = path.join(HOME, "opencode-sessions.json");
 const OPENCODE_CONFIG = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode");
 const OPENCODE_SERVICE = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "opencode", "service.json");
 const WORK = path.join(HOME, "work");
+const NETWORK_TIMEOUT_MS = 30_000;
+const MCP_TIMEOUT_MS = 12 * 60 * 1000;
+const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
+const SUBAGENT_TIMEOUT_MS = 60 * 60 * 1000;
+const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600;
+const RECONNECT_MAX_SECONDS = 60;
+const SIGNED_OUT_RETRY_SECONDS = 5 * 60;
+const PING_INTERVAL_MS = 30_000;
+const SUMMARY_LIMIT = 2000;
 
 class CliError extends Error {}
 
 function fail(message) {
   throw new CliError(message);
+}
+
+/** Writes through a temporary file and a rename, so a crash never leaves a half-written file behind. */
+function writeFileAtomic(file, data, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  fs.writeFileSync(temporary, data, mode === undefined ? undefined : { mode });
+  fs.renameSync(temporary, file);
+}
+
+function request(url, init = {}, timeoutMs = NETWORK_TIMEOUT_MS) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return fetch(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
 }
 
 function readCredentials() {
@@ -41,8 +63,7 @@ function readCredentials() {
 }
 
 function writeCredentials(credentials) {
-  fs.mkdirSync(HOME, { recursive: true });
-  fs.writeFileSync(CREDENTIALS, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+  writeFileAtomic(CREDENTIALS, JSON.stringify(credentials, null, 2), 0o600);
 }
 
 function readGitTokens() {
@@ -57,8 +78,7 @@ function saveGitToken(remote, value) {
   const tokens = readGitTokens();
   if (value) tokens[remote] = value;
   else delete tokens[remote];
-  fs.mkdirSync(HOME, { recursive: true });
-  fs.writeFileSync(GIT_TOKENS, JSON.stringify(tokens, null, 2), { mode: 0o600 });
+  writeFileAtomic(GIT_TOKENS, JSON.stringify(tokens, null, 2), 0o600);
 }
 
 function gitRemote(url) {
@@ -129,17 +149,24 @@ function credentials() {
   return readCredentials() ?? fail("Not signed in. Run `refs setup <origin>`.");
 }
 
+let refreshing = null;
+
 async function token() {
   const saved = credentials();
   if (saved.expiresAt - 60 > Date.now() / 1000) return saved.accessToken;
-  const response = await fetch(`${saved.origin}/oauth/token`, {
+  refreshing ??= refreshToken(saved).finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function refreshToken(saved) {
+  const response = await request(`${saved.origin}/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: saved.refreshToken, client_id: saved.clientId, resource: saved.origin }),
   });
   const refreshed = await response.json().catch(() => ({}));
   if (!refreshed.access_token) fail("Your refs sign-in expired. Run `refs login`.");
-  writeCredentials({ ...saved, accessToken: refreshed.access_token, refreshToken: refreshed.refresh_token ?? saved.refreshToken, expiresAt: Date.now() / 1000 + (refreshed.expires_in ?? 3600) });
+  writeCredentials({ ...saved, accessToken: refreshed.access_token, refreshToken: refreshed.refresh_token ?? saved.refreshToken, expiresAt: Date.now() / 1000 + (refreshed.expires_in ?? DEFAULT_TOKEN_LIFETIME_SECONDS) });
   return refreshed.access_token;
 }
 
@@ -159,7 +186,7 @@ async function login(origin) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const redirectUri = `http://127.0.0.1:${server.address().port}/callback`;
   const registered = await (
-    await fetch(`${origin}/oauth/register`, {
+    await request(`${origin}/oauth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ client_name: `refs CLI on ${MACHINE}`, redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
@@ -184,32 +211,37 @@ async function login(origin) {
   openBrowser(authorize.href);
 
   const code = await new Promise((resolve, reject) => {
-    server.on("request", (request, response) => {
-      const url = new URL(request.url, redirectUri);
+    const timer = setTimeout(() => {
+      server.close();
+      reject(new CliError("Sign-in timed out. Run `refs login` again."));
+    }, SIGN_IN_TIMEOUT_MS);
+    server.on("request", (incoming, response) => {
+      const url = new URL(incoming.url, redirectUri);
       if (url.pathname !== "/callback") return response.writeHead(404).end();
       const ok = url.searchParams.get("state") === state && url.searchParams.get("code");
       response.writeHead(200, { "content-type": "text/html" }).end(ok ? "<p>Signed in to refs. You can close this tab.</p>" : "<p>Sign-in was cancelled.</p>");
+      clearTimeout(timer);
       server.close();
       ok ? resolve(url.searchParams.get("code")) : reject(new CliError(`Sign-in failed: ${url.searchParams.get("error") ?? "state mismatch"}.`));
     });
   });
 
   const issued = await (
-    await fetch(`${origin}/oauth/token`, {
+    await request(`${origin}/oauth/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: registered.client_id, code_verifier: verifier, resource: origin }),
     })
   ).json();
   if (!issued.access_token) fail(`Sign-in failed: ${issued.error_description ?? issued.error ?? "no token"}.`);
-  writeCredentials({ origin, clientId: registered.client_id, accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: Date.now() / 1000 + (issued.expires_in ?? 3600) });
+  writeCredentials({ origin, clientId: registered.client_id, accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: Date.now() / 1000 + (issued.expires_in ?? DEFAULT_TOKEN_LIFETIME_SECONDS) });
   const me = await whoami();
   console.log(`Signed in to ${origin} as ${me.name}.`);
 }
 
 async function api(pathname, init = {}) {
   const { origin } = credentials();
-  return fetch(`${origin}${pathname}`, { ...init, headers: { authorization: `Bearer ${await token()}`, ...init.headers } });
+  return request(`${origin}${pathname}`, { ...init, headers: { authorization: `Bearer ${await token()}`, ...init.headers } });
 }
 
 async function whoami() {
@@ -231,7 +263,11 @@ function askDaemon(message, timeoutMs = 1000) {
       readline.createInterface({ input: socket }).once("line", (line) => {
         clearTimeout(timer);
         socket.end();
-        resolve(JSON.parse(line));
+        try {
+          resolve(JSON.parse(line));
+        } catch {
+          resolve(null);
+        }
       });
       socket.write(JSON.stringify(message) + "\n");
     });
@@ -272,21 +308,31 @@ async function daemon() {
 
   const log = (text) => console.log(`${new Date().toISOString()} ${text}`);
   let retry = 1;
+  const reconnect = (seconds) => setTimeout(connect, seconds * 1000 * (0.5 + Math.random() / 2));
   const connect = async () => {
     let socket;
     try {
       socket = new WebSocket(`${origin.replace(/^http/, "ws")}/api/cli/connect`, { headers: { authorization: `Bearer ${await token()}` } });
     } catch (error) {
+      if (error instanceof CliError) {
+        log(`${error.message} Retrying in ${SIGNED_OUT_RETRY_SECONDS / 60} minutes.`);
+        return reconnect(SIGNED_OUT_RETRY_SECONDS);
+      }
       log(`cannot connect: ${error.message}`);
-      return setTimeout(connect, Math.min((retry *= 2), 60) * 1000);
+      return reconnect(Math.min((retry *= 2), RECONNECT_MAX_SECONDS));
     }
     let ping;
     socket.addEventListener("open", () => {
       socket.send(JSON.stringify({ type: "hello", machine: MACHINE, runtimes: runtimes(), version: VERSION }));
-      ping = setInterval(() => socket.send(JSON.stringify({ type: "ping" })), 30_000);
+      ping = setInterval(() => socket.send(JSON.stringify({ type: "ping" })), PING_INTERVAL_MS);
     });
     socket.addEventListener("message", ({ data }) => {
-      const message = JSON.parse(String(data));
+      let message;
+      try {
+        message = JSON.parse(String(data));
+      } catch {
+        return log("ignored a malformed message from refs");
+      }
       if (message.type === "welcome") {
         retry = 1;
         Object.assign(state, { connected: true, since: new Date().toISOString() });
@@ -299,7 +345,7 @@ async function daemon() {
       clearInterval(ping);
       if (state.connected) log("disconnected");
       Object.assign(state, { connected: false, since: null });
-      setTimeout(connect, Math.min((retry *= 2), 60) * 1000);
+      reconnect(Math.min((retry *= 2), RECONNECT_MAX_SECONDS));
     });
     socket.addEventListener("error", () => {});
   };
@@ -326,7 +372,7 @@ const woken = new Map();
 /** Starts a turn in a live OpenCode session through the OpenCode service, so it answers a mention now. */
 async function wakeOpenCode(wake, log) {
   const service = openCodeService();
-  const response = await fetch(`${service.url}/api/session/${encodeURIComponent(wake.session)}/prompt`, {
+  const response = await request(`${service.url}/api/session/${encodeURIComponent(wake.session)}/prompt`, {
     method: "POST",
     headers: { authorization: service.authorization, "content-type": "application/json" },
     body: JSON.stringify({
@@ -363,10 +409,17 @@ async function watchOpenCode(log) {
             .map((line) => line.slice(5).trim())
             .join("");
           buffer = buffer.slice(end + 2);
-          if (data) openCodeEvent(JSON.parse(data), service, pending, log);
+          if (!data) continue;
+          try {
+            openCodeEvent(JSON.parse(data), service, pending, log);
+          } catch (error) {
+            log(`ignored an OpenCode event: ${error.message}`);
+          }
         }
       }
-    } catch {}
+    } catch (error) {
+      if (!(error?.code === "ENOENT")) log(`OpenCode event stream stopped: ${error.message}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 5000));
   }
 }
@@ -391,7 +444,7 @@ function openCodeEvent(event, service, pending, log) {
         if (!pending.delete(data.id)) return;
         const { behavior, message, expired } = JSON.parse(answer);
         if (expired || (behavior !== "allow" && behavior !== "deny")) return;
-        await fetch(`${service.url}/api/session/${encodeURIComponent(data.sessionID)}/permission/${encodeURIComponent(data.id)}/reply`, {
+        await request(`${service.url}/api/session/${encodeURIComponent(data.sessionID)}/permission/${encodeURIComponent(data.id)}/reply`, {
           method: "POST",
           headers: { authorization: service.authorization, "content-type": "application/json" },
           body: JSON.stringify({ decision: behavior === "allow" ? "once" : "reject", ...(message ? { message } : {}) }),
@@ -410,7 +463,10 @@ const runQueues = new Map();
 
 function queueRun(run, log) {
   const previous = runQueues.get(run.parent) ?? Promise.resolve();
-  const next = previous.then(() => runSubAgent(run, log)).catch((error) => log(`run for mention ${run.mention} failed: ${error.message}`));
+  const next = previous
+    .then(() => runSubAgent(run, log))
+    .catch((error) => log(`run for mention ${run.mention} failed: ${error.message}`))
+    .finally(() => runQueues.get(run.parent) === next && runQueues.delete(run.parent));
   runQueues.set(run.parent, next);
 }
 
@@ -420,6 +476,13 @@ function readRuns() {
   } catch {
     return {};
   }
+}
+
+/** Changes one parent's run record. Reads and writes with no await between them, so concurrent runs never overwrite each other. */
+function updateRun(parent, change) {
+  const runs = readRuns();
+  runs[parent] = change(runs[parent]);
+  writeFileAtomic(RUNS, JSON.stringify(runs, null, 2));
 }
 
 function mentionPlace(mention) {
@@ -446,8 +509,7 @@ function subAgentPrompt(run) {
  * to the portal. The parent session hears how it went at its next turn.
  */
 async function runSubAgent(run, log) {
-  const runs = readRuns();
-  const known = runs[run.parent];
+  const known = readRuns()[run.parent];
   const conversation = known?.conversation ?? randomUUID();
   const dir = known?.dir ?? path.join(WORK, run.repo, run.parent.slice(0, 8));
   log(`mention ${run.mention} on ${run.repo} ${mentionPlace(run)}: starting a sub-agent`);
@@ -458,17 +520,17 @@ async function runSubAgent(run, log) {
     await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo: run.repo, client_session: conversation, machine: MACHINE, parent: run.parent, credentials: "helper" } } }, connection)
   ).json();
   const rules = connected.result?.content?.[0]?.text ?? "";
-  const child = rules.match(/session ([0-9a-f-]{36})/)?.[1];
+  const child = connected.result?._meta?.session;
   if (connected.result?.isError || !child) throw new CliError(rules || "refs did not start a sub-agent session");
 
   const { remote, token: sessionToken } = connected.result._meta?.refs ?? {};
   if (!sessionToken) throw new CliError("refs gave no git credential for the sub-agent");
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(path.dirname(dir), { recursive: true });
-    execFileSync("git", ["-c", `http.${remote}.extraHeader=Authorization: Bearer ${sessionToken}`, "clone", "-q", remote, dir], { stdio: "ignore" });
+    const header = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `http.${remote}.extraHeader`, GIT_CONFIG_VALUE_0: `Authorization: Bearer ${sessionToken}` };
+    execFileSync("git", ["clone", "-q", remote, dir], { stdio: "ignore", env: { ...process.env, ...header } });
   }
-  runs[run.parent] = { conversation, dir, child, started: known?.started === true };
-  fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
+  updateRun(run.parent, (current) => ({ conversation, dir, child, started: current?.started === true }));
 
   const config = path.join(HOME, "runs", `${conversation}.mcp.json`);
   fs.mkdirSync(path.dirname(config), { recursive: true });
@@ -494,36 +556,39 @@ async function runSubAgent(run, log) {
     ...(process.env.REFS_SUBAGENT_MODEL ? ["--model", process.env.REFS_SUBAGENT_MODEL] : []),
   ];
   const { code, stdout, stderr } = await new Promise((resolve) => {
-    const child = spawn("claude", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+    const agent = spawn("claude", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
-    child.stdout.on("data", (chunk) => (stdout += chunk));
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-    child.on("error", (error) => resolve({ code: -1, stdout, stderr: error.message }));
-    child.on("exit", (code) => resolve({ code, stdout, stderr }));
+    const limit = setTimeout(() => {
+      stderr += `\nThe sub-agent ran longer than ${SUBAGENT_TIMEOUT_MS / 60_000} minutes and was stopped.`;
+      agent.kill("SIGTERM");
+    }, SUBAGENT_TIMEOUT_MS);
+    agent.stdout.on("data", (chunk) => (stdout += chunk));
+    agent.stderr.on("data", (chunk) => (stderr += chunk));
+    agent.on("error", (error) => (clearTimeout(limit), resolve({ code: -1, stdout, stderr: error.message })));
+    agent.on("exit", (code) => (clearTimeout(limit), resolve({ code, stdout, stderr })));
   });
   let result = {};
   try {
     result = JSON.parse(stdout);
   } catch {}
   const ok = code === 0 && !result.is_error;
-  if (result.session_id && !runs[run.parent].started) {
-    runs[run.parent].started = true;
-    fs.writeFileSync(RUNS, JSON.stringify(runs, null, 2));
-  }
+  if (result.session_id) updateRun(run.parent, (current) => ({ ...current, started: true }));
   log(`mention ${run.mention}: sub-agent ${ok ? "finished" : `failed (exit ${code})`}`);
-  const summary = String(result.result ?? stderr ?? "").trim().slice(0, 2000);
+  const summary = String(result.result ?? stderr ?? "").trim().slice(0, SUMMARY_LIMIT);
   await reportRun({ session: child, mention: run.mention, ok, summary });
 }
 
 async function reportRun(report) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await api("/api/cli/runs/finished", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, summary: report.summary.slice(0, 2000) }) });
+      const response = await api("/api/cli/runs/finished", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...report, summary: report.summary.slice(0, SUMMARY_LIMIT) }) });
       if (response.ok || response.status === 404) return;
-      throw new Error(`HTTP ${response.status}`);
+      const error = new Error(`HTTP ${response.status}`);
+      if (response.status < 500 && response.status !== 429) throw new CliError(`refs refused the run report (${error.message}).`);
+      throw error;
     } catch (error) {
-      if (attempt === 5) throw error;
+      if (error instanceof CliError || attempt === 5) throw error;
       await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
     }
   }
@@ -531,12 +596,12 @@ async function reportRun(report) {
 
 async function mcpRequest(body, session, signal) {
   const send = async (bearer) =>
-    fetch(`${credentials().origin}/mcp`, {
+    request(`${credentials().origin}/mcp`, {
       method: "POST",
       headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
       body: JSON.stringify(body),
       signal,
-    });
+    }, MCP_TIMEOUT_MS);
   return send(await token());
 }
 
@@ -603,7 +668,7 @@ async function mcp() {
   });
   lines.on("close", async () => {
     if (session) {
-      await fetch(`${credentials().origin}/mcp`, { method: "DELETE", headers: { authorization: `Bearer ${await token()}`, "mcp-session-id": session } }).catch(() => {});
+      await request(`${credentials().origin}/mcp`, { method: "DELETE", headers: { authorization: `Bearer ${await token()}`, "mcp-session-id": session } }).catch(() => {});
     }
     process.exit(0);
   });
@@ -630,7 +695,7 @@ async function connectSession(runtime, clientSession, cwd) {
     await mcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "refs_connect", arguments: { repo, client_session: clientSession, machine: MACHINE, credentials: "helper" } } }, connection)
   ).json();
   const text = connected.result?.content?.[0]?.text ?? "";
-  const id = text.match(/session ([0-9a-f-]{36})/)?.[1];
+  const id = connected.result?._meta?.session;
   if (connected.result?.isError || !id) return { error: `[refs] Could not connect to ${saved.origin}: ${text || "no answer"}` };
   const me = await whoami();
   const daemonState = await askDaemon({ type: "status" });
@@ -671,7 +736,7 @@ async function openCodePrompt() {
     const session = await connectSession("opencode", input.session_id, input.cwd);
     if (session?.error) return console.log(session.error);
     known[input.session_id] = session.id;
-    fs.writeFileSync(OPENCODE_SESSIONS, JSON.stringify(known, null, 2));
+    writeFileAtomic(OPENCODE_SESSIONS, JSON.stringify(known, null, 2));
     parts.push(`${session.banner}\n\n${session.text}`);
   }
   const updates = await callTool("opencode", "refs_events", { client_session: input.session_id });
@@ -857,9 +922,20 @@ async function status() {
 
 async function update() {
   const { origin } = credentials();
-  const response = await fetch(`${origin}/cli/refs.mjs`);
+  const response = await request(`${origin}/cli/refs.mjs`);
   if (!response.ok) fail(`Could not download the CLI from ${origin} (HTTP ${response.status}).`);
-  fs.writeFileSync(SCRIPT, await response.text());
+  const script = await response.text();
+  const expected = response.headers.get("x-refs-sha256");
+  if (expected && createHash("sha256").update(script).digest("hex") !== expected) fail("The downloaded CLI does not match its checksum. Nothing was changed. Try again.");
+  const candidate = path.join(path.dirname(SCRIPT), "refs.download.mjs");
+  fs.writeFileSync(candidate, script);
+  try {
+    execFileSync(process.execPath, ["--check", candidate], { stdio: "ignore" });
+  } catch {
+    fs.rmSync(candidate, { force: true });
+    fail("The downloaded CLI is not valid JavaScript. Nothing was changed. Try again.");
+  }
+  fs.renameSync(candidate, SCRIPT);
   if (installed("claude")) execFileSync(BIN, ["hook", "refresh-claude"], { stdio: "ignore" });
   if (installed("opencode") && fs.existsSync(path.join(OPENCODE_CONFIG, "plugins", "refs.js"))) execFileSync(BIN, ["hook", "refresh-opencode"], { stdio: "ignore" });
   restartService();
@@ -873,7 +949,8 @@ function uninstall() {
   } catch {}
   editClaudeHooks(false);
   if (fs.existsSync(path.join(OPENCODE_CONFIG, "opencode.json"))) editOpenCode(false);
-  fs.rmSync(HOME, { recursive: true, force: true });
+  if (fs.existsSync(CREDENTIALS) || fs.existsSync(SCRIPT) || HOME === path.join(os.homedir(), ".refs")) fs.rmSync(HOME, { recursive: true, force: true });
+  else console.log(`${HOME} does not look like a refs home, so it was left in place.`);
   console.log("refs is uninstalled: the daemon, the Claude Code and OpenCode setup, and ~/.refs are gone.");
 }
 
