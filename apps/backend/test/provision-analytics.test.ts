@@ -1,18 +1,10 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { createSession } from "../auth.ts";
 import { SESSION_COOKIE } from "../contract/limits.ts";
 import { d1, migrated } from "./d1.ts";
 
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    return specifier === "cloudflare:workers"
-      ? { url: "data:text/javascript,export class DurableObject {} export class WorkerEntrypoint {}", shortCircuit: true }
-      : nextResolve(specifier, context);
-  },
-});
-const { createBackend } = await import("../index.ts").finally(() => hooks.deregister());
+const { createBackend } = await import("../index.ts");
 
 async function setup(failStorage = false) {
   const sqlite = migrated();

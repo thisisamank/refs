@@ -28,7 +28,7 @@ const TOOLS: readonly Tool[] = [
       },
       required: ["repo"],
     },
-    run: (sessions, args) => sessions.connect(args.repo, args.resume, args.machine, args.parent, args.credentials),
+    run: (sessions, args) => sessions.connect({ repo: args.repo, resume: args.resume, machine: args.machine, parent: args.parent, credentials: args.credentials }),
   },
   {
     name: "refs_take",
@@ -125,6 +125,12 @@ function runtimeOf(connection: string): string {
   return connection.slice(connection.indexOf(".") + 1) || "agent";
 }
 
+/** The OAuth grant behind the request's access token, which the provider issues as `{userId}:{grantId}:{secret}`. */
+function grantOf(request: Request): string | null {
+  const parts = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").split(":");
+  return parts.length === 3 && parts[1] ? parts[1] : null;
+}
+
 function reply(body: Json, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", ...headers } });
 }
@@ -175,12 +181,13 @@ export const mcpApi = {
         if (!connection) return result({ content: [{ type: "text", text: "This client did not send an Mcp-Session-Id. Reconnect the refs MCP server." }], isError: true });
         const args = (params.arguments ?? {}) as Json;
         const clientSession = typeof args.client_session === "string" && args.client_session ? args.client_session.slice(0, 128) : null;
-        const sessions = agentSessions(env, ctx, userId, connection, runtimeOf(connection), origin, clientSession);
+        const sessions = agentSessions(env, ctx, userId, connection, runtimeOf(connection), origin, clientSession, grantOf(request));
         try {
           const answer = await tool.run(sessions, args);
-          const { text, refs } = typeof answer === "string" ? { text: answer, refs: undefined } : answer;
+          const { text, refs, session } = typeof answer === "string" ? { text: answer } : answer;
           ctx.waitUntil(sessions.touch());
-          return result({ content: [{ type: "text", text }], ...(refs ? { _meta: { refs } } : {}) });
+          const meta = { ...(refs ? { refs } : {}), ...(session ? { session } : {}) };
+          return result({ content: [{ type: "text", text }], ...(Object.keys(meta).length ? { _meta: meta } : {}) });
         } catch (error) {
           if (!(error instanceof AgentError)) console.error("refs mcp tool failed", tool.name, error);
           return result({ content: [{ type: "text", text: error instanceof AgentError ? error.message : "Something went wrong on the refs server." }], isError: true });

@@ -23,6 +23,10 @@ export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number" | "
 
 const MENTION = /@agent\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const MAX_MENTION_BODY = 4000;
+/** The runtime the refs daemon answers a mention for with a headless sub-agent run. */
+const SUBAGENT_RUNTIME = "claude-code";
+/** The runtime the refs daemon answers a mention for by starting a turn in the live session. */
+const WAKEABLE_RUNTIME = "opencode";
 const MAX_REASON = 300;
 
 export function mentionedSessions(text: string): string[] {
@@ -36,8 +40,19 @@ export function mentionedSessions(text: string): string[] {
  * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
  * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
  * On a pull request, the agent's reply goes back there; with `thread`, into that review thread.
+ * The comment is already saved, so a failure here is logged, not thrown: failing the request would make the human post it again.
  */
-export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: { before?: string; assign?: boolean; thread?: number } = {}): Promise<void> {
+export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: MentionOptions = {}): Promise<void> {
+  try {
+    await sendMentions(env, ctx, actor, subject, text, comment, options);
+  } catch (error) {
+    console.error(`mentions not delivered for comment ${comment ?? "none"} in repo ${subject.repoId}`, error);
+  }
+}
+
+type MentionOptions = { before?: string; assign?: boolean; thread?: number };
+
+async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: MentionOptions): Promise<void> {
   const { task, pull } = subject;
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
@@ -65,10 +80,10 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
   const wakes: { userId: string; machine: string; index: number; clientSession: string }[] = [];
   for (const session of results) {
     const reachable = ours(session) && online.has(session.machine!);
-    const run = reachable && session.runtime === "claude-code";
+    const run = reachable && session.runtime === SUBAGENT_RUNTIME;
     if (work) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.task?.id ?? null, work.branch, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: work.task?.number ?? null, branch: work.branch }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
-    const wake = reachable && session.runtime === "opencode" && session.client_session !== null;
+    const wake = reachable && session.runtime === WAKEABLE_RUNTIME && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
     statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task?.number ?? null, title: subject.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), ...(pull ? { pull } : {}), ...(options.thread ? { thread: options.thread } : {}) }, at));
   }

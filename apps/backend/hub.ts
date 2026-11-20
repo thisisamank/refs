@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
+import { now } from "./auth.ts";
 import { hinting, repoStream, type Hint } from "./events.ts";
-import { APPROVAL_WAIT_SECONDS, expirePermissions, type Verdict } from "./sessions.ts";
+import { APPROVAL_WAIT_SECONDS, expirePermissions, type Verdict } from "./permissions.ts";
 
 interface Machine {
   userId: string;
@@ -86,7 +87,7 @@ export class UserHub extends DurableObject<Env> {
       await this.env.DB.prepare(
         "INSERT INTO machines (user_id, name, runtimes, version, connected, last_seen_at) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (user_id, name) DO UPDATE SET runtimes = excluded.runtimes, version = excluded.version, connected = 1, last_seen_at = excluded.last_seen_at",
       )
-        .bind(machine.userId, message.machine, JSON.stringify(runtimes), String(message.version ?? "").slice(0, 32), seconds())
+        .bind(machine.userId, message.machine, JSON.stringify(runtimes), String(message.version ?? "").slice(0, 32), now())
         .run();
       ws.send(JSON.stringify({ type: "welcome", machine: message.machine }));
       return;
@@ -112,8 +113,6 @@ export class UserHub extends DurableObject<Env> {
 
 const CAP_GRACE_MS = 5000;
 
-/** Socket tag for viewers who are not signed in. */
-export const ANONYMOUS = "anonymous";
 
 /**
  * One per repository. Holds the browser sockets watching the repository and its tasks, and tells them when a
@@ -178,7 +177,7 @@ export class RepoHub extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const repoId = await this.ctx.storage.get<string>("repo");
     if (!repoId) return;
-    const { expired, next } = await expirePermissions(this.env.DB, repoId, seconds());
+    const { expired, next } = await expirePermissions(this.env.DB, repoId, now());
     for (const { session_id, request_id } of expired) this.settle(`${session_id} ${request_id}`, "expired");
     if (expired.length) await this.notify({ latestId: 0, stream: repoStream(repoId) });
     if (next !== null) await this.ctx.storage.setAlarm(next * 1000);
@@ -198,8 +197,4 @@ export class RepoHub extends DurableObject<Env> {
 /** The request's bindings, with a database that hints each repository's hub after every event it commits. */
 export function withHints(env: Env, ctx: ExecutionContext): Env {
   return { ...env, DB: hinting(env.DB, ({ repoId, ...hint }) => ctx.waitUntil(env.REPO_HUB.get(env.REPO_HUB.idFromName(repoId)).notify(hint).catch(() => undefined))) };
-}
-
-function seconds(): number {
-  return Math.floor(Date.now() / 1000);
 }

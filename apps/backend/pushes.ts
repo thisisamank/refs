@@ -7,6 +7,8 @@ import { recordEvent, repoStream, type Recorder } from "./events.ts";
 import { readRefs, type RefUpdate } from "./git.ts";
 import { agentActor, toPerson } from "./identity.ts";
 import * as pulls from "./pulls.ts";
+import { raise } from "./outcomes.ts";
+import { heldTask } from "./policy.ts";
 import { findRepoRecordById, type RepoRecord } from "./repos.ts";
 
 export type Pusher = { readonly kind: "human"; readonly person: string; readonly via: "session" | "token" } | { readonly kind: "agent"; readonly person: string; readonly session: string; readonly task: number | null } | { readonly kind: "system" };
@@ -21,8 +23,8 @@ export interface PushMessage {
 
 export function pusher(actor: Actor): Pusher {
   if (actor.kind === "human") return { kind: "human", person: actor.person.id, via: actor.via };
-  if (actor.kind === "agent") return { kind: "agent", person: actor.onBehalfOf.id, session: actor.sessionId, task: actor.grant.tasks === "all" ? null : (actor.grant.tasks[0]?.number ?? null) };
-  throw new Error("refs:sign_in_required Only signed-in actors can push.");
+  if (actor.kind === "agent") return { kind: "agent", person: actor.onBehalfOf.id, session: actor.sessionId, task: heldTask(actor.grant) };
+  return raise("sign_in_required", "Only signed-in actors can push.");
 }
 
 async function resolvePusher(db: D1Database, by: Pusher): Promise<Recorder | null> {
@@ -60,7 +62,7 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
 
 /** The task a push works on: the one its agent held, or for a push refs found itself, the task its `tasks/<n>` branch names. */
 function pushedTask(actor: Recorder, updates: readonly RefUpdate[]): number | null {
-  if (actor.kind === "agent") return actor.grant.tasks === "all" ? null : (actor.grant.tasks[0]?.number ?? null);
+  if (actor.kind === "agent") return heldTask(actor.grant);
   if (actor.kind !== "system" || updates.length !== 1) return null;
   const match = updates[0].ref.match(/^refs\/heads\/tasks\/(\d+)$/);
   return match ? Number(match[1]) : null;

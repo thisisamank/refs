@@ -14,7 +14,7 @@
     "preview": "npm run build && vite preview",
     "types": "wrangler types",
     "typecheck": "wrangler types && react-router typegen && tsc -b",
-    "test": "node --test 'apps/*/test/**/*.test.ts' 'packages/*/test/**/*.test.ts'"
+    "test": "node --import ./apps/backend/test/workers-runtime.ts --test 'apps/*/test/**/*.test.ts' 'packages/*/test/**/*.test.ts'"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.62.5",

@@ -5,6 +5,7 @@ import type { Actor } from "../contract/actor.ts";
 import { addressSteers } from "../decisions.ts";
 import { createPull, findPull, listBranches, toPullDetail } from "../pulls.ts";
 import type { RepoRecord } from "../repos.ts";
+import { createTaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
 
 const agent: Actor = {
@@ -61,10 +62,30 @@ test("a branched pull request knows where it started, and its source lists it", 
   const db = d1(sqlite);
   const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
   const pull = { repoId: "repo", title: "Sessions in DOs", body: "", authorId: "u1", taskId: null, base: "main" };
-  const source = (await findPull(db, "repo", await createPull(db, human, { ...pull, head: "tasks/7" })))!;
-  const branched = await createPull(db, human, { ...pull, title: "Sessions in D1", head: "tasks/8", branchedFrom: { pull: source.id, commit: "c0ffee" } });
+  const number = async (created: Awaited<ReturnType<typeof createPull>>) => (created.kind === "created" ? created.number : assert.fail("the pull request was not created"));
+  const source = (await findPull(db, "repo", await number(await createPull(db, human, { ...pull, head: "tasks/7" }))))!;
+  const branched = await number(await createPull(db, human, { ...pull, title: "Sessions in D1", head: "tasks/8", branchedFrom: { pull: source.id, commit: "c0ffee" } }));
 
   assert.deepEqual(toPullDetail((await findPull(db, "repo", branched))!).branchedFrom, { number: source.number, title: "Sessions in DOs", commit: "c0ffee" });
   assert.equal(toPullDetail(source).branchedFrom, null);
   assert.deepEqual((await listBranches(db, source)).map((row) => [row.number, row.branched_at]), [[branched, "c0ffee"]]);
+  assert.equal((sqlite.prepare("SELECT count(*) AS n FROM events WHERE stream = ? AND kind = 'pull.opened'").get(`pull:${source.id}`) as { n: number }).n, 1);
+  assert.deepEqual(await createPull(db, human, { ...pull, head: "tasks/7" }), { kind: "already_open" });
+});
+
+test("a new task gets its number, its opened event and its labels in one write", async () => {
+  const sqlite = migrated();
+  sqlite.exec("INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@example.com', 'Aman', 'x', 0)");
+  sqlite.exec("INSERT INTO namespaces (id, slug, name, created_at) VALUES ('ns', 'refs', 'refs', 0)");
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'source', 'private', 'source', 'u1', 0)");
+  sqlite.exec("INSERT INTO labels (id, namespace_id, name, color, description, created_at) VALUES ('bug', 'ns', 'bug', 'red', '', 0)");
+  const db = d1(sqlite);
+  const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
+  const input = { repoId: "repo", title: "Fix it", body: "", authorId: "u1", assigneeId: null, labelIds: ["bug"] };
+  await createTaskRecord(db, human, input);
+  const second = await createTaskRecord(db, human, input);
+
+  assert.equal(second.number, 2);
+  assert.equal((sqlite.prepare("SELECT count(*) AS n FROM events WHERE stream = ? AND kind = 'task.opened'").get(`task:${second.id}`) as { n: number }).n, 1);
+  assert.deepEqual(sqlite.prepare("SELECT label_id FROM task_labels WHERE task_id = ?").all(second.id).map((row) => row.label_id), ["bug"]);
 });

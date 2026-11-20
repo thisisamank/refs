@@ -101,14 +101,20 @@ export async function createPull(
   db: D1Database,
   actor: Actor,
   input: { repoId: string; title: string; body: string; authorId: string; taskId: number | null; base: string; head: string; branchedFrom?: { pull: number; commit: string } },
-): Promise<number> {
+): Promise<{ kind: "created"; number: number } | { kind: "already_open" }> {
   const at = now();
-  const created = await db
-    .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, task_id, base_ref, head_ref, branched_from, branched_at, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8, ?8) RETURNING id, number`)
-    .bind(input.repoId, input.title, input.body, input.authorId, input.taskId, input.base, input.head, at, input.branchedFrom?.pull ?? null, input.branchedFrom?.commit ?? null)
-    .first<{ id: number; number: number }>();
-  await recordEvent(db, actor, pullStream(created!.id), "pull.opened", { title: input.title }, at).run();
-  return created!.number;
+  try {
+    const [inserted] = await db.batch<{ number: number }>([
+      db
+        .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, task_id, base_ref, head_ref, branched_from, branched_at, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8, ?8) RETURNING number`)
+        .bind(input.repoId, input.title, input.body, input.authorId, input.taskId, input.base, input.head, at, input.branchedFrom?.pull ?? null, input.branchedFrom?.commit ?? null),
+      recordEvent(db, actor, { newest: "pull", repoId: input.repoId }, "pull.opened", { title: input.title }, at),
+    ]);
+    return { kind: "created", number: inserted.results[0].number };
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed: pulls\.repo_id, pulls\.base_ref, pulls\.head_ref/.test(error.message)) return { kind: "already_open" };
+    throw error;
+  }
 }
 
 function statusChange(db: D1Database, actor: Actor, pull: PullRecord, status: "open" | "closed", at: number, tips: { base: string; head: string } | null): D1PreparedStatement[] {

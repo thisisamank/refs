@@ -1,6 +1,7 @@
 import type { Actor, Attribution } from "./contract/actor.ts";
 import type { EventKind, EventOf, RefsEvent, Stream } from "./contract/events.ts";
 import { renderMarkdown } from "./markdown.ts";
+import { raise } from "./outcomes.ts";
 import { principal } from "./policy.ts";
 
 type StoredData<K extends EventKind> = K extends "task.commented" ? { body: string } : K extends "pull.commented" ? { body: string; thread?: number } : EventOf<K>["data"];
@@ -34,6 +35,22 @@ export function repoStream(repoId: string): Stream {
   return `repo:${repoId}`;
 }
 
+/** Live socket tag for viewers who are not signed in. */
+export const ANONYMOUS = "anonymous";
+
+/** The stream of the task or pull request that an earlier statement in the same batch inserted: the newest row of that repository. */
+export interface NewRowStream {
+  readonly newest: "task" | "pull";
+  readonly repoId: string;
+}
+
+const NEW_ROW_TABLE = { task: "tasks", pull: "pulls" } as const;
+
+function streamValue(stream: Stream | NewRowStream): { sql: string; value: string } {
+  if (typeof stream === "string") return { sql: "?", value: stream };
+  return { sql: `'${stream.newest}:' || (SELECT max(id) FROM ${NEW_ROW_TABLE[stream.newest]} WHERE repo_id = ?)`, value: stream.repoId };
+}
+
 /** Whoever an event is recorded for: an actor, or refs itself for work no one asked for, such as recording a push it found by reconciling. */
 export type Recorder = Actor | { readonly kind: "system" };
 
@@ -42,7 +59,7 @@ export const SYSTEM_ACTOR_ID = "refs";
 function actorColumns(actor: Recorder): [kind: "human" | "agent", id: string, onBehalfOf: string | null, session: string | null] {
   if (actor.kind === "system") return ["agent", SYSTEM_ACTOR_ID, null, null];
   const person = principal(actor);
-  if (!person) throw new Error("refs:sign_in_required Only signed-in actors can make changes.");
+  if (!person) raise("sign_in_required", "Only signed-in actors can make changes.");
   return actor.kind === "agent" ? ["agent", actor.agent.id, person.id, actor.sessionId] : ["human", person.id, null, null];
 }
 
@@ -66,12 +83,13 @@ const recorded = new WeakSet<D1PreparedStatement>();
  * Builds the statement that records one attributed event, to run in the same batch as the change it describes.
  * An event with a `dedupe` key is recorded at most once per stream and kind, so redelivered work can record it again safely.
  */
-export function recordEvent<K extends EventKind>(db: D1Database, actor: Recorder, stream: Stream, kind: K, data: StoredData<K>, at: number, parent: number | null = null, dedupe: string | null = null): D1PreparedStatement {
+export function recordEvent<K extends EventKind>(db: D1Database, actor: Recorder, stream: Stream | NewRowStream, kind: K, data: StoredData<K>, at: number, parent: number | null = null, dedupe: string | null = null): D1PreparedStatement {
+  const target = streamValue(stream);
   const statement = db
     .prepare(
-      `INSERT${dedupe === null ? "" : " OR IGNORE"} INTO events (stream, kind, data, actor_kind, actor_id, on_behalf_of, session_id, parent, created_at, dedupe) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, stream, CASE substr(stream, 1, 5) WHEN 'repo:' THEN substr(stream, 6) WHEN 'task:' THEN (SELECT repo_id FROM tasks WHERE id = CAST(substr(stream, 6) AS INTEGER)) WHEN 'pull:' THEN (SELECT repo_id FROM pulls WHERE id = CAST(substr(stream, 6) AS INTEGER)) END AS repo_id`,
+      `INSERT${dedupe === null ? "" : " OR IGNORE"} INTO events (stream, kind, data, actor_kind, actor_id, on_behalf_of, session_id, parent, created_at, dedupe) VALUES (${target.sql}, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, stream, CASE substr(stream, 1, 5) WHEN 'repo:' THEN substr(stream, 6) WHEN 'task:' THEN (SELECT repo_id FROM tasks WHERE id = CAST(substr(stream, 6) AS INTEGER)) WHEN 'pull:' THEN (SELECT repo_id FROM pulls WHERE id = CAST(substr(stream, 6) AS INTEGER)) END AS repo_id`,
     )
-    .bind(stream, kind, JSON.stringify(data), ...actorColumns(actor), parent, at, dedupe);
+    .bind(target.value, kind, JSON.stringify(data), ...actorColumns(actor), parent, at, dedupe);
   const hint = (db as D1Database & { [HINTS]?: (results: D1Result[]) => void })[HINTS];
   if (!hint) return statement;
   recorded.add(statement);
@@ -81,6 +99,10 @@ export function recordEvent<K extends EventKind>(db: D1Database, actor: Recorder
     hint([result]);
     return result;
   };
+  const unhinted = () => Promise.reject(new Error("Record an event with run() or db.batch(), so its live hint is sent."));
+  statement.first = unhinted;
+  statement.all = unhinted;
+  statement.raw = unhinted;
   return statement;
 }
 

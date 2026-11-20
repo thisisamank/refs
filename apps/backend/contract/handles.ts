@@ -288,6 +288,19 @@ export interface SteerInput {
   readonly assign?: boolean;
 }
 
+const REVIEW_VERDICTS = ["comment", "approve", "request-changes"] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+
+export function isReviewVerdict(value: string): value is ReviewVerdict {
+  return (REVIEW_VERDICTS as readonly string[]).includes(value);
+}
+
+export interface ReviewInput {
+  readonly revision: string;
+  readonly verdict: ReviewVerdict;
+  readonly body: string;
+}
+
 export interface BranchInput {
   /** The commit the new branch starts at: the pull request's merge base or one of its commits. */
   readonly from: string;
@@ -311,6 +324,8 @@ export interface Pull {
   reviewComment(input: ReviewCommentInput): Promise<Outcome<{ readonly thread: number }>>;
   /** Starts a review thread on one of the decision records in the diff at `revision`. */
   steer(input: SteerInput): Promise<Outcome<{ readonly thread: number }>>;
+  /** A human's verdict on the diff at `revision`, posted as a comment. Fails when `revision` is no longer the head. */
+  review(input: ReviewInput): Promise<Outcome>;
   threads(): Promise<ReviewThread[]>;
   /**
    * Explores another path from a point in this pull request's reasoning: a new branch, named from the title, that

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { now } from "../auth.ts";
 import type { Actor } from "../contract/actor.ts";
-import { agentSessions, APPROVAL_WAIT_SECONDS, decidePermission, expirePermissions, pendingPermissions } from "../sessions.ts";
+import { APPROVAL_WAIT_SECONDS, decidePermission, expirePermissions, pendingPermissions } from "../permissions.ts";
+import { agentSessions } from "../sessions.ts";
 import { d1, migrated, migration } from "./d1.ts";
 
 const human: Actor = { kind: "human", person: { id: "u1", email: "a@x", name: "Aman", role: "owner" }, via: "token" } as Actor;
@@ -80,7 +81,7 @@ test("expiry denies approvals past their window once, drops them from the portal
 test("connect records the session's start event on the session", async () => {
   const sqlite = seeded();
   const agent = agentSessions({ DB: d1(sqlite) } as Env, { waitUntil() {} }, "u1", "m2", "claude-code", "https://x");
-  await agent.connect("refs/refs");
+  await agent.connect({ repo: "refs/refs" });
   const row = sqlite.prepare("SELECT s.started_event, e.kind FROM agent_sessions s JOIN events e ON e.id = s.started_event WHERE s.mcp_session = 'm2'").get();
   assert.equal(row?.kind, "session.started");
 });

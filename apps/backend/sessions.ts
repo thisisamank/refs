@@ -2,7 +2,7 @@ import { branchProblem, describeDeliveries, hookOutput, taskBranch, type Deliver
 import { captureWorkEvent } from "./analytics.ts";
 import { createAgentSession, now, randomToken, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
-import type { PermissionRequest } from "./contract/views.ts";
+import type { Verdict } from "./permissions.ts";
 import { DELIVERABLE_KINDS, framesFor, type DeliverableRow } from "./deliveries.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { agentActor, resolveActor } from "./identity.ts";
@@ -11,14 +11,9 @@ import { findRepoRecord, findRepoRecordById, namespacePolicy, repoFacts, type Re
 import { deliverMentions, onPull, onTask } from "./mentions.ts";
 import { commentOnPull, findPull, findThread, mentionText, setThreadStatus, threadMentionText } from "./pulls.ts";
 import { addComment, bodyError, findTaskRecord, type TaskRecord } from "./tasks.ts";
+import { agentRepo } from "./handles/refs.ts";
 
-/** A session counts as online while it has called the origin within this window. */
-export const AGENT_ONLINE_SECONDS = 300;
-/** A session on a machine whose daemon is connected stays online, idle, this long after its last call. */
-export const AGENT_IDLE_SECONDS = 60 * 60;
 const MAX_INSTRUCTION_LENGTH = 10_000;
-/** How long a tool approval waits for its human before it expires as a denial. */
-export const APPROVAL_WAIT_SECONDS = 10 * 60;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_PREVIEW = 4000;
 const DELIVERY_BATCH = 200;
@@ -42,7 +37,10 @@ const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session,
   u.id AS user_id, u.email, u.name, s.started_event AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id`;
 
-/** Hands over the session's updates since its cursor, and moves the cursor past them. */
+/**
+ * Hands over the session's updates since its cursor, and moves the cursor past them. The cursor moves only from the
+ * value this call read, so when two calls race, one of them gets the updates and the other gets none.
+ */
 async function drainDeliveries(db: D1Database, row: SessionRow): Promise<Delivery[]> {
   const cursor = row.delivered_through ?? row.started ?? 0;
   const { results } = await db
@@ -52,7 +50,12 @@ async function drainDeliveries(db: D1Database, row: SessionRow): Promise<Deliver
     )
     .bind(cursor, repoStream(row.repo_id), ...DELIVERABLE_KINDS)
     .all<DeliverableRow>();
-  if (results.length) await db.prepare("UPDATE agent_sessions SET delivered_through = ? WHERE id = ?").bind(results[results.length - 1].id, row.id).run();
+  if (!results.length) return [];
+  const { meta } = await db
+    .prepare("UPDATE agent_sessions SET delivered_through = ?1 WHERE id = ?2 AND coalesce(delivered_through, started_event, 0) = ?3")
+    .bind(results[results.length - 1].id, row.id, cursor)
+    .run();
+  if (!meta.changes) return [];
   const recipient = { session: row.id, branchRef: row.branch === null ? null : `refs/heads/${row.branch}` };
   return results.flatMap((event) => framesFor(event, recipient));
 }
@@ -115,9 +118,20 @@ const RULES = `Rules for working here:
  * A tool's answer. `refs` carries the session's git credential outside the text, so the refs CLI can hand it to
  * git through its credential helper; with `credentials: "helper"` the text then leaves the token out.
  */
+/** What `refs_connect` receives, unchecked: it arrives from an MCP client as JSON. */
+export interface ConnectInput {
+  readonly repo: unknown;
+  readonly resume?: unknown;
+  readonly machine?: unknown;
+  readonly parent?: unknown;
+  readonly credentials?: unknown;
+}
+
 export interface Answer {
   text: string;
   refs?: { remote: string; token?: string };
+  /** The session the answer is about, for clients that act on it without reading the text. */
+  session?: string;
 }
 
 /**
@@ -125,7 +139,7 @@ export interface Answer {
  * client over OAuth, on one repository, and outlives the connection: it belongs to the client's
  * conversation (`clientSession`, sent by Claude Code's hooks), so a reconnect picks it back up.
  */
-export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null) {
+export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, userId: string, mcpSession: string, runtime: string, origin: string, clientSession: string | null = null, grantId: string | null = null) {
   const db = env.DB;
 
   function live(row: SessionRow | null): row is SessionRow {
@@ -181,7 +195,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       await db.prepare("UPDATE agent_sessions SET mcp_session = NULL, last_seen_at = 0 WHERE user_id = ? AND mcp_session = ? AND ended_at IS NULL").bind(userId, mcpSession).run();
     },
 
-    async connect(repoName: unknown, resume?: unknown, machine?: unknown, parent?: unknown, credentials?: unknown): Promise<string | Answer> {
+    async connect({ repo: repoName, resume, machine, parent, credentials }: ConnectInput): Promise<Answer> {
       if (typeof repoName !== "string" || !repoName) fail("repo must be the repository's full name, as in <origin>/<namespace>/<repo>.git.");
       const user = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").bind(userId).first<Person>();
       if (!user) fail("The human who authorized this client no longer exists. Sign in again.");
@@ -195,18 +209,19 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       if (live(previous) && previous.repo_id === repo.id) {
         await reattach(previous);
         if (machineName(machine)) await db.prepare("UPDATE agent_sessions SET machine = ? WHERE id = ?").bind(machineName(machine), previous.id).run();
-        return [
+        const text = [
           `You are back online on ${repo.full_name} as session ${previous.id}, ${working(previous)}. Humans can mention you as @agent/${previous.id}.`,
           "Your git setup is unchanged, and mentions sent to you while you were away are waiting in refs_events.",
           "",
           RULES.replace("<origin>", origin),
         ].join("\n");
+        return { text, session: previous.id };
       }
       if (live(previous)) await endRow(previous, agentActor(previous), "finished", "Moved to another repository.");
 
       const parentRow = typeof parent === "string" && parent ? await liveWhere("s.id = ?", parent) : null;
       if (parent && parentRow?.repo_id !== repo.id) fail("parent must be one of your live sessions on this repository.");
-      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null });
+      const session = await createAgentSession(db, { userId: user.id, repoId: repo.id, taskId: null, runtime, mcpSession, clientSession, machine: machineName(machine), parent: parentRow?.id ?? null, grantId });
       const actor = agentActor({ id: session.id, runtime, expires_at: session.expiresAt, task_id: null, task_number: null, branch: null, repo_id: repo.id, repo_name: repo.full_name, user_id: user.id, email: user.email, name: user.name });
       await db.batch([
         session.insert,
@@ -226,7 +241,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
               "Never print, log or commit a token.",
             ];
       const text = [`You are online on ${repo.full_name} as ${user.name}'s agent, idle (session ${session.id}). Humans can mention you as @agent/${session.id}.`, "", ...git, "", RULES.replace("<origin>", origin)].join("\n");
-      return { text, refs: { remote, token: session.token } };
+      return { text, refs: { remote, token: session.token }, session: session.id };
     },
 
     async take(target: unknown, credentials?: unknown): Promise<Answer> {
@@ -334,7 +349,6 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
       if (typeof title !== "string" || !title.trim()) fail("title must be the pull request's title.");
       if (row.branch === null) fail("Take a task or a branch with refs_take, push it, then open its pull request.");
       const record = (await findRepoRecordById(db, row.repo_id))!;
-      const { agentRepo } = await import("./index.ts");
       const repo = await agentRepo(env, ctx, origin, agentActor(row), row.repo_name);
       const outcome = await repo.openPull({
         title,
@@ -421,9 +435,6 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
   };
 }
 
-/** Where a tool approval ended up: a human's answer, the agent taking it back, or no answer in time. */
-export type Verdict = "allow" | "deny" | "withdrawn" | "expired";
-
 /** The SHA-256 of a tool call's input, binding an approval to the exact call it was asked for. */
 export async function inputHash(input: unknown): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input ?? {})));
@@ -438,61 +449,8 @@ function verdict(behavior: Verdict, sameInput: boolean, input: unknown): string 
   return JSON.stringify({ behavior: "deny", message: "No one answered this approval on refs in time.", expired: true });
 }
 
-/** Expires this repository's approvals that waited past their window, and says when the next pending one runs out. */
-export async function expirePermissions(db: D1Database, repoId: string, at: number): Promise<{ expired: { session_id: string; request_id: string }[]; next: number | null }> {
-  const [expired, pending] = await db.batch<{ session_id: string; request_id: string } | { created_at: number | null }>([
-    db.prepare("UPDATE permission_requests SET behavior = 'expired', decided_at = ? WHERE repo_id = ? AND decided_at IS NULL AND created_at <= ? RETURNING session_id, request_id").bind(at, repoId, at - APPROVAL_WAIT_SECONDS),
-    db.prepare("SELECT min(created_at) AS created_at FROM permission_requests WHERE repo_id = ? AND decided_at IS NULL").bind(repoId),
-  ]);
-  const oldest = (pending.results[0] as { created_at: number | null } | undefined)?.created_at ?? null;
-  return { expired: expired.results as { session_id: string; request_id: string }[], next: oldest === null ? null : oldest + APPROVAL_WAIT_SECONDS };
-}
-
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
-
-
-/** Pending tool approvals the agent's human can answer from the portal: recent, unanswered, from live sessions. */
-export async function pendingPermissions(db: D1Database, repoId: string, viewerId: string, task?: number): Promise<PermissionRequest[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT p.session_id AS session, p.request_id, p.tool, p.description, p.preview, p.task, p.created_at, s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, u.name AS person
-       FROM permission_requests p JOIN agent_sessions s ON s.id = p.session_id JOIN users u ON u.id = s.user_id
-       WHERE p.repo_id = ? AND p.decided_at IS NULL AND p.created_at > ? AND s.ended_at IS NULL AND s.expires_at > ?
-       ORDER BY p.created_at, p.rowid`,
-    )
-    .bind(repoId, now() - APPROVAL_WAIT_SECONDS, now())
-    .all<{ session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; shown: string; person: string }>();
-  return results
-    .filter((row) => task === undefined || row.task === task)
-    .map((row) => ({
-      session: row.session,
-      agent: `${row.runtime} · ${row.person} · ${row.shown.slice(0, 4)}`,
-      requestId: row.request_id,
-      tool: row.tool,
-      description: row.description,
-      preview: row.preview,
-      task: row.task,
-      at: row.created_at,
-      canDecide: row.user_id === viewerId,
-    }));
-}
-
-/** The agent's own human answers a pending tool approval; `refs_approve`, waiting on it, hands the verdict back to Claude Code. */
-export async function decidePermission(db: D1Database, actor: Actor, repoId: string, session: string, requestId: string, behavior: "allow" | "deny"): Promise<boolean> {
-  if (actor.kind !== "human") return false;
-  const at = now();
-  const { meta } = await db
-    .prepare(
-      `UPDATE permission_requests SET behavior = ?, decided_at = ? WHERE session_id = ? AND request_id = ? AND repo_id = ? AND decided_at IS NULL AND created_at > ?
-         AND EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = permission_requests.session_id AND s.user_id = ? AND s.ended_at IS NULL AND s.expires_at > ?)`,
-    )
-    .bind(behavior, at, session, requestId, repoId, at - APPROVAL_WAIT_SECONDS, actor.person.id, at)
-    .run();
-  if (!meta.changes) return false;
-  await recordEvent(db, actor, repoStream(repoId), "agent.permission_decided", { session, request_id: requestId, behavior }, at).run();
-  return true;
 }
 
 /**

@@ -1,0 +1,241 @@
+import { now } from "../auth.ts";
+import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "../browse.ts";
+import { commitDetail, rememberReads } from "../diff.ts";
+import type { Outcome } from "../contract/common.ts";
+import type { Pull, Repo, RepoSettings } from "../contract/handles.ts";
+import type { RepoSummary } from "../contract/views.ts";
+import { ANONYMOUS, recordEvent, repoStream, taskStream } from "../events.ts";
+import { readRefs, type Refs as GitRefs } from "../git.ts";
+import { conflict, firstInvalid, invalid, ok, raise } from "../outcomes.ts";
+import { Policy } from "../policy.ts";
+import { descriptionError, repoFacts, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "../repos.ts";
+import { decidePermission, pendingPermissions } from "../permissions.ts";
+import * as pulls from "../pulls.ts";
+import * as tasks from "../tasks.ts";
+import { cachedChanges, type Deps } from "./context.ts";
+import { openPull } from "./pull.ts";
+
+/** A session counts as online while it has called the origin within this window. */
+export const AGENT_ONLINE_SECONDS = 300;
+/** A session on a machine whose daemon is connected stays online, idle, this long after its last call. */
+export const AGENT_IDLE_SECONDS = 60 * 60;
+
+type Provision = (input: ProvisionInput, create: (id: string) => Promise<unknown>, event: "repo.forked", data: Record<string, string>, owner?: string) => Promise<Outcome<RepoSummary>>;
+
+export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provision: Provision): Repo {
+  const { env, ctx } = deps;
+  const db = env.DB;
+  const facts = repoFacts(record);
+
+  let artifacts: Promise<ArtifactsRepo> | undefined;
+  let advertised: Promise<GitRefs> | undefined;
+  const handle = () => (artifacts ??= env.ARTIFACTS.get(record.artifacts_name).then((opened) => rememberReads(opened, record.id)));
+  const gitRefs = () => (advertised ??= handle().then(readRefs));
+
+  async function at<T>(segments: readonly string[], load: (handle: ArtifactsRepo, ref: string, path: string[]) => Promise<T | null>) {
+    const opened = await handle().catch(() => raise("not_found", "The repository is not ready yet."));
+    const found = await locate(gitRefs(), [...segments], (ref, path) => load(opened, ref, path));
+    return found ?? raise("not_found", `Nothing at ${segments.join("/")} in ${record.full_name}.`);
+  }
+
+  return {
+    summary: repoSummary(record, policy, deps.origin),
+
+    async permissions() {
+      return policy.person ? pendingPermissions(db, record.id, policy.person.id) : [];
+    },
+
+    async latest(task) {
+      const taskId = task ? await db.prepare("SELECT id FROM tasks WHERE repo_id = ? AND number = ?").bind(record.id, task).first<number>("id") : null;
+      const row = await db
+        .prepare("SELECT max(id) AS latest FROM events WHERE stream IN (?, ?)")
+        .bind(repoStream(record.id), taskId === null ? repoStream(record.id) : taskStream(taskId))
+        .first<number | null>("latest");
+      return row ?? 0;
+    },
+
+    async decidePermission(session, requestId, behavior) {
+      if (!(await decidePermission(db, policy.actor, record.id, session, requestId, behavior))) return invalid("Only the agent's own human can answer this, and only while it is waiting.");
+      await env.REPO_HUB.get(env.REPO_HUB.idFromName(record.id)).decide(session, requestId, behavior).catch(() => undefined);
+      return ok();
+    },
+
+    async agents() {
+      if (!policy.canUseTasks()) return [];
+      const at = now();
+      const { results } = await db
+        .prepare(
+          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, s.branch, u.id AS person_id, u.name AS person_name, t.number, t.title
+           FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
+           WHERE s.repo_id = ? AND s.parent_session IS NULL AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND ((m.connected = 1 AND s.last_seen_at > ?) OR s.last_seen_at > ?)
+           ORDER BY s.last_seen_at DESC`,
+        )
+        .bind(record.id, at, at - AGENT_IDLE_SECONDS, at - AGENT_ONLINE_SECONDS)
+        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; branch: string | null; person_id: string; person_name: string; number: number | null; title: string | null }>();
+      return results.map((row) => ({
+        session: row.id,
+        runtime: row.runtime,
+        onBehalfOf: { id: row.person_id, name: row.person_name },
+        task: row.number !== null && policy.canOpenTask(record.full_name, row.number) ? { number: row.number, title: row.title! } : null,
+        branch: row.branch,
+        since: row.created_at,
+        lastSeen: row.last_seen_at,
+        machine: row.machine,
+      }));
+    },
+
+    async home() {
+      const opened = await handle().catch((error) => {
+        console.error("repository not ready", record.artifacts_name, error);
+        return null;
+      });
+      if (!opened) return { kind: "preparing" };
+
+      const speculative = loadTree(opened, record.full_name, record.default_branch, []).catch(() => null);
+      const refs = await gitRefs();
+      const ref = defaultRef(refs);
+      if (ref && ref !== record.default_branch) ctx.waitUntil(db.prepare("UPDATE repos SET default_branch = ? WHERE id = ?").bind(ref, record.id).run());
+      const tree = ref && (ref === record.default_branch ? await speculative : (await Promise.all([speculative, loadTree(opened, record.full_name, ref, [])]))[1]);
+      if (!ref || !tree) {
+        await speculative;
+        return { kind: "empty" };
+      }
+      return { kind: "tree", refs: listRefs(refs), tree };
+    },
+
+    async refs() {
+      await handle().catch(() => raise("not_found", "The repository is not ready yet."));
+      return listRefs(await gitRefs());
+    },
+
+    async tree(segments) {
+      return (await at(segments, (opened, ref, path) => loadTree(opened, record.full_name, ref, path))).data;
+    },
+
+    async file(segments) {
+      return (await at(segments, (opened, ref, path) => loadFile(opened, record.full_name, ref, path))).data;
+    },
+
+    async raw(segments) {
+      const found = await at(segments, (opened, ref, path) => readFileAt(opened, ref, path));
+      const name = found.path[found.path.length - 1];
+      const bytes = new Uint8Array(await found.data.arrayBuffer());
+      const contentType = imageType(name) ?? (isBinary(bytes) ? "application/octet-stream" : "text/plain; charset=utf-8");
+      return { name, contentType, body: new Response(bytes).body!, cacheable: record.visibility === "public" };
+    },
+
+    async history(segments, page) {
+      const number = Math.max(1, Number(page?.cursor) || 1);
+      const found = await at(segments, (opened, ref) => loadCommits(opened, ref, number));
+      return { location: { ref: found.ref, path: found.path }, page: { items: found.data.commits, next: found.data.hasOlder ? String(number + 1) : null } };
+    },
+
+    async lastChanges(segments) {
+      const found = await at(segments, (opened, ref, path) => lastChanges(opened, ref, path));
+      return { asOf: now(), changes: found.data };
+    },
+
+    async compare(base, head) {
+      const [opened, refs] = await Promise.all([handle(), gitRefs()]);
+      const baseTip = refs.branches.get(base);
+      const headTip = refs.branches.get(head);
+      if (!baseTip || !headTip) raise("not_found", `No branch named "${baseTip ? head : base}" in ${record.full_name}.`);
+      return cachedChanges(deps, record.id, opened, baseTip, headTip);
+    },
+
+    async pulls(query) {
+      if (!policy.canUseTasks()) raise("sign_in_required", "Sign in to see pull requests.");
+      const found = await pulls.listPulls(db, record.id, query.status);
+      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })).map(pulls.toPullSummary), counts: found.counts };
+    },
+
+    async pull(number) {
+      const row = await pulls.findPull(db, record.id, number);
+      if (!row || !policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
+      return openPull(deps, policy, row, facts, record.namespace_id, handle, gitRefs);
+    },
+
+    async openPull(input) {
+      const person = policy.person ?? raise("sign_in_required", "Sign in to open a pull request.");
+      const title = input.title.trim();
+      const body = input.body.trim();
+      const textProblem = firstInvalid({ title: tasks.titleError(title), body: tasks.bodyError(body) });
+      if (textProblem) return textProblem;
+      if (input.base === input.head) return invalid("Choose two different branches.", "head");
+      const task = input.task === null ? null : await tasks.findTaskRecord(db, record.id, input.task);
+      if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.full_name}.`, "task");
+      if (!policy.canOpenPull(record.full_name, { task: task?.number ?? null, head: input.head })) return invalid("You can only open pull requests for your task or from your branch.", "task");
+      const [opened, refs] = await Promise.all([handle(), gitRefs()]);
+      const baseTip = refs.branches.get(input.base);
+      const headTip = refs.branches.get(input.head);
+      if (!baseTip || !headTip) return invalid(`No branch named "${baseTip ? input.head : input.base}".`, baseTip ? "head" : "base");
+      const existing = await db.prepare("SELECT number FROM pulls WHERE repo_id = ? AND base_ref = ? AND head_ref = ? AND status = 'open'").bind(record.id, input.base, input.head).first<number>("number");
+      if (existing) return invalid(`Pull request #${existing} already proposes ${input.head} into ${input.base}.`, "head");
+      if (!(await cachedChanges(deps, record.id, opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
+      const created = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, taskId: task?.id ?? null, base: input.base, head: input.head });
+      if (created.kind === "already_open") return conflict(`A pull request already proposes ${input.head} into ${input.base}.`, "head");
+      return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, created.number))!));
+    },
+
+    async commit(hash) {
+      if (!/^[0-9a-f]{40}$/.test(hash)) raise("not_found", "Commit not found.");
+      return (await commitDetail(await handle(), hash)) ?? raise("not_found", "Commit not found.");
+    },
+
+    async fork(input) {
+      const values = { name: input.name.trim(), description: input.description.trim(), visibility: input.visibility, forkOf: record.id };
+      return provision(
+        values,
+        async (id) => {
+          const source = await handle();
+          await source.fork(id, { description: values.description || undefined });
+        },
+        "repo.forked",
+        { from: record.full_name },
+        input.owner,
+      );
+    },
+
+    async settings() {
+      if (!policy.canAdminRepo(facts)) raise("not_found", "Only admins can change repository settings.");
+      return openRepoSettings(env, policy, record);
+    },
+  };
+}
+
+function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSettings {
+  const db = env.DB;
+  return {
+    description: record.description,
+    visibility: record.visibility,
+
+    async update(changes) {
+      const description = changes.description?.trim() ?? record.description;
+      const visibility = changes.visibility ?? record.visibility;
+      const descriptionProblem = firstInvalid({ description: descriptionError(description) });
+      if (descriptionProblem) return descriptionProblem;
+      if (description === record.description && visibility === record.visibility) return ok();
+
+      const at = now();
+      const changed = { ...(description !== record.description ? { description } : {}), ...(visibility !== record.visibility ? { visibility } : {}) };
+      await db.batch([
+        db.prepare("UPDATE repos SET description = ?, visibility = ? WHERE id = ?").bind(description, visibility, record.id),
+        recordEvent(db, policy.actor, repoStream(record.id), "repo.updated", changed, at),
+      ]);
+      if (visibility === "private" && record.visibility !== "private") await env.REPO_HUB.get(env.REPO_HUB.idFromName(record.id)).disconnect(ANONYMOUS).catch(() => undefined);
+      return ok();
+    },
+
+    async delete(confirmName) {
+      if (confirmName !== record.full_name) return invalid("The confirmation didn't match the repository name.", "confirm");
+      await db.batch([
+        db.prepare("DELETE FROM events WHERE stream IN (SELECT 'task:' || id FROM tasks WHERE repo_id = ?)").bind(record.id),
+        db.prepare("DELETE FROM events WHERE stream IN (SELECT 'pull:' || id FROM pulls WHERE repo_id = ?)").bind(record.id),
+        db.prepare("DELETE FROM repos WHERE id = ?").bind(record.id),
+        recordEvent(db, policy.actor, repoStream(record.id), "repo.deleted", { name: record.full_name }, now()),
+      ]);
+      await env.ARTIFACTS.delete(record.artifacts_name).catch((error) => console.error(`storage ${record.artifacts_name} of deleted repo ${record.full_name} not removed`, error));
+      return ok();
+    },
+  };
+}

@@ -5,6 +5,7 @@ import { sha256 } from "../auth.ts";
 import type { Actor } from "../contract/actor.ts";
 import { resolveActor } from "../identity.ts";
 import { deliverMentions, onPull, onTask } from "../mentions.ts";
+import { endGrantSessions } from "../handles/account.ts";
 import { agentSessions } from "../sessions.ts";
 import type { TaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
@@ -69,6 +70,23 @@ test("a mention asks the hub, not the machines projection, whether the machine i
   assert.deepEqual(dispatched, ["laptop"]);
 });
 
+test("a hub that fails after the mention is saved does not fail the comment that made it", async () => {
+  const sqlite = seeded();
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'public', 'refs', 'u1', 0)");
+  const hub = { connected: async () => ["laptop"], dispatch: async () => Promise.reject(new Error("hub evicted")) };
+  const env = { DB: d1(sqlite), USER_HUB: { idFromName: (name: string) => name, get: () => hub } } as unknown as Env;
+  const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
+  const task = { id: 1, repo_id: "repo", number: 7, title: "t", status: "open" } as TaskRecord;
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} look`, null);
+  } finally {
+    console.error = logged;
+  }
+  assert.equal((sqlite.prepare("SELECT count(*) AS n FROM events WHERE kind = 'agent.mentioned'").get() as { n: number }).n, 1);
+});
+
 test("assigning on a pull request without a task hands the agent its branch, never the default branch", async () => {
   for (const [head, assigned] of [["queue-pushes", true], ["main", false]] as const) {
     const sqlite = seeded();
@@ -94,4 +112,17 @@ test("the SessionEnd hook takes the conversation's session offline without endin
 
   const row = sqlite.prepare("SELECT mcp_session, ended_at FROM agent_sessions WHERE id = ?").get(SESSION) as { mcp_session: string | null; ended_at: number | null };
   assert.deepEqual({ ...row }, { mcp_session: null, ended_at: null });
+});
+
+test("revoking one agent grant ends only the sessions that grant started, and sessions with no recorded grant", async () => {
+  const sqlite = seeded();
+  const at = Math.floor(Date.now() / 1000);
+  const insert = sqlite.prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, created_at, expires_at, grant_id) VALUES (?, ?, 'u1', 'repo', 'claude-code', ?, ?, ?)");
+  insert.run("revoked", "h1", at, at + 3600, "g1");
+  insert.run("kept", "h2", at, at + 3600, "g2");
+  await endGrantSessions(d1(sqlite), "u1", "g1", at);
+  const ended = (id: string) => (sqlite.prepare("SELECT ended_at FROM agent_sessions WHERE id = ?").get(id) as { ended_at: number | null }).ended_at !== null;
+  assert.equal(ended("revoked"), true);
+  assert.equal(ended("kept"), false);
+  assert.equal(ended(SESSION), true);
 });

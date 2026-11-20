@@ -1,6 +1,7 @@
 import { AuthorizationError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Person } from "./contract/actor.ts";
 import type { Outcome } from "./contract/common.ts";
+import { refsErrorCode } from "./contract/errors.ts";
 import type { AgentConsent } from "./contract/handles.ts";
 import type { AgentGrant } from "./contract/views.ts";
 import { resolveActor } from "./identity.ts";
@@ -19,7 +20,7 @@ async function settle<T>(work: () => Promise<T>): Promise<Outcome<T | { redirect
   } catch (error) {
     if (error instanceof AuthorizationError && error.redirectTo) return ok({ redirectTo: error.redirectTo, headers: new Headers() });
     if (error instanceof AuthorizationError) return problem("invalid", error.description);
-    if (error instanceof Error && !error.message.startsWith("refs:")) return problem("invalid", error.message);
+    if (error instanceof Error && !refsErrorCode(error)) return problem("invalid", error.message);
     throw error;
   }
 }

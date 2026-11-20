@@ -1,19 +1,9 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { agentActor } from "../identity.ts";
 import { Policy } from "../policy.ts";
 import { agentSessions, type Answer } from "../sessions.ts";
 import { d1, migrated } from "./d1.ts";
-
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    return specifier === "cloudflare:workers"
-      ? { url: "data:text/javascript,export class DurableObject {} export class WorkerEntrypoint {}", shortCircuit: true }
-      : nextResolve(specifier, context);
-  },
-});
-await import("../index.ts").finally(() => hooks.deregister());
 
 const ORIGIN = "https://refs.test";
 
@@ -32,7 +22,7 @@ function sessionsWithDb(clientSession: string) {
 test("connect and take keep the token out of the text for the credential helper, and in it for clients without one", async () => {
   for (const credentials of ["helper", undefined]) {
     const agent = sessions(`client-${credentials}`);
-    const connected = (await agent.connect("refs/demo", undefined, undefined, undefined, credentials)) as Answer;
+    const connected = (await agent.connect({ repo: "refs/demo", credentials })) as Answer;
     const taken = await agent.take({ task: 7 }, credentials);
     const released = await agent.release();
 
@@ -49,7 +39,7 @@ test("connect and take keep the token out of the text for the credential helper,
 
 test("refs_take hands a session a task, a named branch or a pull request's branch, and never the default branch", async () => {
   const agent = sessions("client-take");
-  await agent.connect("refs/demo", undefined, undefined, undefined, "helper");
+  await agent.connect({ repo: "refs/demo", credentials: "helper" });
   assert.match((await agent.take({ branch: "agent/fix-login" }, "helper")).text, /^You took branch agent\/fix-login\. You may push only agent\/fix-login\./);
   assert.match(await agent.status(), /on branch agent\/fix-login\.$/);
   assert.match((await agent.take({ task: 7 }, "helper")).text, /^You took task #7: Do it\. You may push only tasks\/7\./);
@@ -74,7 +64,7 @@ test("refs_take on a pull request takes its head branch, with its task when the 
   ] as const) {
     const { agent, sqlite } = sessionsWithDb(`client-pull-${head}`);
     sqlite.prepare("INSERT INTO pulls (id, repo_id, number, title, author_id, base_ref, head_ref, task_id, created_at, updated_at) VALUES (1, 'r1', 1, 'Fix login', 'u1', 'main', ?, ?, 0, 0)").run(head, linked);
-    await agent.connect("refs/demo", undefined, undefined, undefined, "helper");
+    await agent.connect({ repo: "refs/demo", credentials: "helper" });
     assert.match((await agent.take({ pull: 1 }, "helper")).text, expected);
     assert.deepEqual({ ...sqlite.prepare("SELECT task_id, branch FROM agent_sessions").get() }, { task_id: linked, branch: head });
   }
@@ -94,9 +84,30 @@ test("an agent sees the pull requests of its task or its branch, and no others",
 
 test("refs_open_pull needs a held branch and opens only from it", async () => {
   const agent = sessions("client-pull");
-  await agent.connect("refs/demo");
+  await agent.connect({ repo: "refs/demo" });
   await assert.rejects(agent.openPull("Fix it", "", undefined, undefined), /Take a task or a branch/);
   await agent.take({ branch: "fix-login" });
   await assert.rejects(agent.openPull("", "", undefined, undefined), /title must be/);
   await assert.rejects(agent.openPull("Fix it", "", "main", "other"), /only open pull requests for your task or from your branch/);
+});
+
+test("two refs_events calls at the same time hand an update to only one of them", async () => {
+  const { sqlite, agent } = sessionsWithDb("racing");
+  await agent.connect({ repo: "refs/demo" });
+  const session = (sqlite.prepare("SELECT id FROM agent_sessions").get() as { id: string }).id;
+  sqlite.prepare("INSERT INTO events (stream, kind, data, actor_kind, actor_id, created_at) VALUES ('repo:r1', 'session.instructed', ?, 'human', 'u1', 0)").run(JSON.stringify({ session, body: "Stop and write tests." }));
+
+  const answers = await Promise.all([agent.events(), agent.events()]);
+
+  assert.equal(answers.filter((answer) => answer.includes("Stop and write tests.")).length, 1);
+  assert.doesNotMatch(await agent.events(), /Stop and write tests\./);
+});
+
+test("refs_connect names the session outside the text, both for a new session and for a reconnect", async () => {
+  const agent = sessions("reconnecting");
+  const first = (await agent.connect({ repo: "refs/demo" })) as Answer;
+  const again = (await agent.connect({ repo: "refs/demo" })) as Answer;
+  assert.match(first.session!, /^[0-9a-f-]{36}$/);
+  assert.equal(again.session, first.session);
+  assert.equal(again.refs, undefined);
 });

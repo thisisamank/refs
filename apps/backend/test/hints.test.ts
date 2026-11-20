@@ -43,3 +43,9 @@ test("a failed batch hints nothing", async () => {
   await assert.rejects(db.batch([recordEvent(db, human, taskStream(5), "task.closed", {}, 0), db.prepare("INSERT INTO nowhere VALUES (1)")]));
   assert.deepEqual(hints, []);
 });
+
+test("reading an event statement with first() fails instead of skipping its hint", async () => {
+  const { db, hints } = setup();
+  await assert.rejects(recordEvent(db, human, repoStream("r4"), "repo.updated", { description: "x" }, 0).first(), /run\(\) or db\.batch\(\)/);
+  assert.deepEqual(hints, []);
+});

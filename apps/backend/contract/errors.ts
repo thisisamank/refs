@@ -20,6 +20,12 @@ export function refsErrorCode(error: unknown): RefsErrorCode | null {
   return CODES.find((candidate) => candidate === code) ?? null;
 }
 
+/** The human-readable part of a refs error, without its code. */
+export function refsErrorDescription(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/^refs:[a-z_]+\s*/, "");
+}
+
 export function refsErrorMessage(code: RefsErrorCode, description: string): string {
   return `refs:${code} ${description}`;
 }

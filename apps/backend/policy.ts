@@ -1,5 +1,6 @@
 import type { Actor, Grant, Person, RepoAccess, Role } from "./contract/actor.ts";
 import type { Visibility } from "./contract/views.ts";
+import { now } from "./auth.ts";
 
 const ROLES: Role[] = ["owner", "admin", "member"];
 
@@ -16,12 +17,22 @@ export function principal(actor: Actor): Person | null {
   return null;
 }
 
+/** The task an agent session holds: the one task its grant names, or null when the grant names none. */
+export function heldTask(grant: Grant): number | null {
+  return grant.tasks === "all" ? null : (grant.tasks[0]?.number ?? null);
+}
+
+/** The branch an agent session holds: the one branch its grant names, or null when the grant names none. */
+export function heldBranch(grant: Grant): string | null {
+  return grant.repos === "all" ? null : (grant.repos[0]?.branches?.[0] ?? null);
+}
+
 function grantsFor(actor: Actor, extra: readonly Grant[]): Grant[] {
   return actor.kind === "agent" ? [actor.grant, ...extra] : [...extra];
 }
 
-function grantAllowsRepo(grant: Grant, name: string, access: RepoAccess): boolean {
-  if (grant.expiresAt !== undefined && grant.expiresAt * 1000 < Date.now()) return false;
+function grantAllowsRepo(grant: Grant, name: string, access: RepoAccess, at: number): boolean {
+  if (grant.expiresAt !== undefined && grant.expiresAt < at) return false;
   if (grant.repos === "all") return true;
   const entry = grant.repos.find((repo) => repo.name.toLowerCase() === name.toLowerCase());
   return Boolean(entry && (access === "read" || entry.access === "write"));
@@ -38,20 +49,23 @@ export class Policy {
   /** True when that namespace is a user's own account, which has no members to manage. */
   readonly personal: boolean;
   private readonly grants: readonly Grant[];
+  /** The time, in seconds, that grant expiry is checked against. */
+  private readonly at: number;
 
-  constructor(actor: Actor, role: Role | null, grants: readonly Grant[] = [], personal = false) {
+  constructor(actor: Actor, role: Role | null, grants: readonly Grant[] = [], personal = false, at = now()) {
     this.actor = actor;
     this.role = principal(actor) ? role : null;
     this.grants = grants;
     this.personal = personal;
+    this.at = at;
   }
 
   narrowed(grant: Grant): Policy {
-    return new Policy(this.actor, this.role, [...this.grants, grant], this.personal);
+    return new Policy(this.actor, this.role, [...this.grants, grant], this.personal, this.at);
   }
 
   withRole(role: Role | null, personal = false): Policy {
-    return new Policy(this.actor, role, this.grants, personal);
+    return new Policy(this.actor, role, this.grants, personal, this.at);
   }
 
   get person(): Person | null {
@@ -71,7 +85,7 @@ export class Policy {
   }
 
   private repoGranted(name: string, access: RepoAccess): boolean {
-    return this.allGrants().every((grant) => grantAllowsRepo(grant, name, access));
+    return this.allGrants().every((grant) => grantAllowsRepo(grant, name, access, this.at));
   }
 
   private orgGranted(level: "member" | "admin"): boolean {

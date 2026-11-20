@@ -123,6 +123,11 @@ export function bodyError(body: string, what = "Description"): string | undefine
   if (body.length > MAX_BODY_LENGTH) return `${what} is too long.`;
 }
 
+/** A body that must not be empty, such as a comment or a reply. */
+export function requiredBodyError(body: string, what: string, empty: string): string | undefined {
+  return body ? bodyError(body, what) : empty;
+}
+
 export async function memberName(db: D1Database, repoId: string, userId: string): Promise<string | null> {
   return db
     .prepare("SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id JOIN repos r ON r.namespace_id = m.namespace_id WHERE r.id = ? AND u.id = ?")
@@ -136,18 +141,18 @@ export async function createTaskRecord(
   input: { repoId: string; title: string; body: string; authorId: string; assigneeId: string | null; labelIds: readonly string[] },
 ): Promise<{ id: number; number: number }> {
   const at = now();
-  const row = await db
-    .prepare(`INSERT INTO tasks (repo_id, number, title, body, author_id, assignee_id, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?6) RETURNING id, number`)
-    .bind(input.repoId, input.title, input.body, input.authorId, input.assigneeId, at)
-    .first<{ id: number; number: number }>();
-  const created = row!;
-  await db.batch([
-    recordEvent(db, actor, taskStream(created.id), "task.opened", { title: input.title }, at),
-    ...input.labelIds.map((labelId) => db
-        .prepare("INSERT OR IGNORE INTO task_labels (task_id, label_id) SELECT ?, l.id FROM labels l JOIN repos r ON r.namespace_id = l.namespace_id WHERE l.id = ? AND r.id = ?")
-        .bind(created.id, labelId, input.repoId)),
+  const [inserted] = await db.batch<{ id: number; number: number }>([
+    db
+      .prepare(`INSERT INTO tasks (repo_id, number, title, body, author_id, assignee_id, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?6) RETURNING id, number`)
+      .bind(input.repoId, input.title, input.body, input.authorId, input.assigneeId, at),
+    recordEvent(db, actor, { newest: "task", repoId: input.repoId }, "task.opened", { title: input.title }, at),
+    ...input.labelIds.map((labelId) =>
+      db
+        .prepare("INSERT OR IGNORE INTO task_labels (task_id, label_id) SELECT (SELECT max(id) FROM tasks WHERE repo_id = ?3), l.id FROM labels l JOIN repos r ON r.namespace_id = l.namespace_id WHERE l.id = ?2 AND r.id = ?3")
+        .bind(null, labelId, input.repoId),
+    ),
   ]);
-  return created;
+  return inserted.results[0];
 }
 
 function touch(db: D1Database, taskId: number, at: number): D1PreparedStatement {
