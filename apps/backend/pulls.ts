@@ -14,6 +14,7 @@ export interface PullRecord {
   status: PullStatus;
   author_id: string;
   author: string;
+  opened_by_agent: string | null;
   task_id: number | null;
   task_number: number | null;
   task_title: string | null;
@@ -33,7 +34,8 @@ export interface PullRecord {
 
 const SELECT_PULL = `SELECT p.*, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, a.name AS author, t.number AS task_number, t.title AS task_title,
   src.number AS branched_from_number, src.title AS branched_from_title,
-  (SELECT count(*) FROM events e WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.commented') AS comments
+  (SELECT count(*) FROM events e WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.commented') AS comments,
+  (SELECT coalesce(g.runtime, 'agent') FROM events e LEFT JOIN agent_sessions g ON g.id = e.actor_id WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.opened' AND e.actor_kind = 'agent' AND e.actor_id != 'refs') AS opened_by_agent
   FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id LEFT JOIN tasks t ON t.id = p.task_id
   LEFT JOIN pulls src ON src.id = p.branched_from`;
 
@@ -46,6 +48,7 @@ export function toPullSummary(row: PullRecord): PullSummary {
     title: row.title,
     status: row.status,
     author: { id: row.author_id, name: row.author },
+    agent: row.opened_by_agent,
     base: row.base_ref,
     head: row.head_ref,
     task: row.task_number !== null ? { number: row.task_number, title: row.task_title! } : null,

@@ -1,5 +1,6 @@
 import type { Actor, Attribution } from "./contract/actor.ts";
 import type { EventKind, EventOf, RefsEvent, Stream } from "./contract/events.ts";
+import type { CommitSummary } from "./contract/views.ts";
 import { renderMarkdown } from "./markdown.ts";
 import { raise } from "./outcomes.ts";
 import { principal } from "./policy.ts";
@@ -135,7 +136,9 @@ export function hinting(db: D1Database, notify: (hint: Hint) => void): D1Databas
   });
 }
 
-function attribution(row: EventRow): Attribution {
+type ActorRow = Pick<EventRow, "actor_kind" | "actor_id" | "actor_name" | "agent_runtime" | "on_behalf_of" | "behalf_name" | "session_id">;
+
+function attribution(row: ActorRow): Attribution {
   const actor: Attribution["actor"] =
     row.actor_kind === "human"
       ? { kind: "human", id: row.actor_id, name: row.actor_name ?? "Former member" }
@@ -163,4 +166,26 @@ export async function readStream(db: D1Database, stream: Stream): Promise<RefsEv
     .bind(stream)
     .all<EventRow>();
   return results.map(toEvent);
+}
+
+/** Remembers who pushed each commit. The first push of a commit wins; pushes refs found by itself name no one. */
+export function recordPushers(db: D1Database, actor: Recorder, repoId: string, shas: readonly string[]): D1PreparedStatement[] {
+  if (actor.kind === "system" || !shas.length) return [];
+  return [db.prepare("INSERT OR IGNORE INTO commit_pushes (repo_id, sha, actor_kind, actor_id, on_behalf_of, session_id) SELECT ?, value, ?, ?, ?, ? FROM json_each(?)").bind(repoId, ...actorColumns(actor), JSON.stringify(shas))];
+}
+
+/** `commits`, each with who pushed it through refs when that is known. */
+export async function withPushers<T extends CommitSummary>(db: D1Database, repoId: string, commits: readonly T[]): Promise<T[]> {
+  if (!commits.length) return [];
+  const { results } = await db
+    .prepare(
+      "SELECT c.*, a.name AS actor_name, g.runtime AS agent_runtime, b.name AS behalf_name FROM commit_pushes c LEFT JOIN users a ON a.id = c.actor_id LEFT JOIN agent_sessions g ON g.id = c.actor_id AND c.actor_kind = 'agent' LEFT JOIN users b ON b.id = c.on_behalf_of WHERE c.repo_id = ? AND c.sha IN (SELECT value FROM json_each(?))",
+    )
+    .bind(repoId, JSON.stringify(commits.map((commit) => commit.hash)))
+    .all<ActorRow & { sha: string }>();
+  const pushers = new Map(results.map((row) => [row.sha, attribution(row)]));
+  return commits.map((commit) => {
+    const pushedBy = pushers.get(commit.hash);
+    return pushedBy ? { ...commit, pushedBy } : commit;
+  });
 }

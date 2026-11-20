@@ -4,7 +4,7 @@ import { commitDetail, rememberReads } from "../diff.ts";
 import type { Outcome } from "../contract/common.ts";
 import type { Pull, Repo, RepoSettings } from "../contract/handles.ts";
 import type { RepoSummary } from "../contract/views.ts";
-import { ANONYMOUS, recordEvent, repoStream, taskStream } from "../events.ts";
+import { ANONYMOUS, recordEvent, repoStream, taskStream, withPushers } from "../events.ts";
 import { readRefs, type Refs as GitRefs } from "../git.ts";
 import { conflict, firstInvalid, invalid, ok, raise } from "../outcomes.ts";
 import { Policy } from "../policy.ts";
@@ -127,7 +127,7 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     async history(segments, page) {
       const number = Math.max(1, Number(page?.cursor) || 1);
       const found = await at(segments, (opened, ref) => loadCommits(opened, ref, number));
-      return { location: { ref: found.ref, path: found.path }, page: { items: found.data.commits, next: found.data.hasOlder ? String(number + 1) : null } };
+      return { location: { ref: found.ref, path: found.path }, page: { items: await withPushers(db, record.id, found.data.commits), next: found.data.hasOlder ? String(number + 1) : null } };
     },
 
     async lastChanges(segments) {

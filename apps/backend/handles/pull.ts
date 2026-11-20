@@ -6,7 +6,7 @@ import type { ReviewVerdict } from "../contract/handles.ts";
 import type { Pull } from "../contract/handles.ts";
 import { captureWorkEvent } from "../analytics.ts";
 import { decorateMentions, deliverMentions, mentionStates, onPull } from "../mentions.ts";
-import { pullStream, recordEvent, readStream, repoStream } from "../events.ts";
+import { pullStream, recordEvent, readStream, repoStream, withPushers } from "../events.ts";
 import { type Refs as GitRefs } from "../git.ts";
 import { conflict, firstInvalid, invalid, ok, problem, raise } from "../outcomes.ts";
 import { Policy, type RepoFacts } from "../policy.ts";
@@ -83,7 +83,8 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     async changes() {
       const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
       if (!tips) raise("not_found", `The ${row.head_ref} or ${row.base_ref} branch no longer exists.`);
-      return cachedChanges(deps, row.repo_id, await handle(), tips.base, tips.head);
+      const changes = await cachedChanges(deps, row.repo_id, await handle(), tips.base, tips.head);
+      return { ...changes, commits: await withPushers(db, row.repo_id, changes.commits) };
     },
 
     async comment(body, then, assign) {

@@ -2,7 +2,7 @@ import { parseDecisions, reviewCommits, type CommitReview, type ReviewedCommit }
 import { dropBytes, EMPTY_PACK, receivePack, reportPush, ZERO_OID, type ReceiveCommands } from "./git.ts";
 import { setThreadStatus, type ThreadRecord } from "./pulls.ts";
 import { now } from "./auth.ts";
-import type { Recorder } from "./events.ts";
+import { recordPushers, type Recorder } from "./events.ts";
 import type { RefUpdate } from "./git.ts";
 import type { RepoRecord } from "./repos.ts";
 
@@ -44,6 +44,8 @@ export async function indexPush(env: Env, actor: Recorder, task: number | null, 
   using artifacts = await env.ARTIFACTS.get(repo.artifacts_name);
   const commits = (await Promise.all(branches.map((update) => addedCommits(artifacts, update, repo.default_branch)))).flat();
   if (!commits.length) return { commits: 0, decisions: 0 };
+  const pushers = recordPushers(db, actor, repo.id, commits.map((commit) => commit.hash));
+  if (pushers.length) await db.batch(pushers);
 
   const review = reviewCommits(commits, { task, known: await knownDecisions(db, commits) });
   const indexed = { commits: commits.length, decisions: review.records.length };

@@ -245,6 +245,8 @@ export interface PullSummary {
   readonly title: string;
   readonly status: PullStatus;
   readonly author: PersonRef;
+  /** The runtime of the agent that opened it for `author`, or null when `author` opened it. */
+  readonly agent: string | null;
   /** Branch names: `head` is merged into `base`. */
   readonly base: string;
   readonly head: string;

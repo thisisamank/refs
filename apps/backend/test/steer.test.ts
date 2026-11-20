@@ -6,6 +6,7 @@ import { addressSteers } from "../decisions.ts";
 import { createPull, findPull, listBranches, toPullDetail } from "../pulls.ts";
 import type { RepoRecord } from "../repos.ts";
 import { createTaskRecord } from "../tasks.ts";
+import { recordPushers, withPushers } from "../events.ts";
 import { d1, migrated } from "./d1.ts";
 
 const agent: Actor = {
@@ -88,4 +89,27 @@ test("a new task gets its number, its opened event and its labels in one write",
   assert.equal(second.number, 2);
   assert.equal((sqlite.prepare("SELECT count(*) AS n FROM events WHERE stream = ? AND kind = 'task.opened'").get(`task:${second.id}`) as { n: number }).n, 1);
   assert.deepEqual(sqlite.prepare("SELECT label_id FROM task_labels WHERE task_id = ?").all(second.id).map((row) => row.label_id), ["bug"]);
+});
+
+test("a pull request and its commits name the agent that opened and pushed them", async () => {
+  const sqlite = migrated();
+  sqlite.exec("INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@example.com', 'Aman', 'x', 0)");
+  sqlite.exec("INSERT INTO namespaces (id, slug, name, created_at) VALUES ('ns', 'refs', 'refs', 0)");
+  sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'source', 'private', 'source', 'u1', 0)");
+  sqlite.exec("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, created_at, expires_at) VALUES ('s1', 'h', 'u1', 'repo', 'claude-code', 0, 9)");
+  const db = d1(sqlite);
+  const byAgent: Actor = { ...agent, agent: { id: "s1", name: "claude-code", runtime: "claude-code" } };
+  const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
+  const opened = await createPull(db, byAgent, { repoId: "repo", title: "t", body: "", authorId: "u1", taskId: null, base: "main", head: "tasks/7" });
+  const number = opened.kind === "created" ? opened.number : assert.fail("the pull request was not created");
+  assert.equal(toPullDetail((await findPull(db, "repo", number))!).agent, "claude-code");
+
+  await db.batch(recordPushers(db, byAgent, "repo", ["a1"]));
+  await db.batch(recordPushers(db, human, "repo", ["a1", "b2"]));
+  assert.deepEqual(recordPushers(db, { kind: "system" }, "repo", ["c3"]), []);
+  const commits = await withPushers(db, "repo", [{ hash: "a1" }, { hash: "b2" }, { hash: "c3" }] as never[]);
+  assert.deepEqual(
+    commits.map((commit: { pushedBy?: { actor: { kind: string; name: string } } }) => commit.pushedBy?.actor),
+    [{ kind: "agent", id: "s1", name: "claude-code", runtime: "claude-code" }, { kind: "human", id: "u1", name: "Aman" }, undefined],
+  );
 });
