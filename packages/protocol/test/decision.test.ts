@@ -140,3 +140,17 @@ test("narrative keeps the body and drops the subject and decision blocks", () =>
   assert.equal(narrative("Subject only"), "");
   assert.equal(narrative("Fix typo\n\nOnly words.\n\nDecision: none\n"), "Only words.");
 });
+
+test("a commit with more decision blocks than allowed is refused, and no block past the cap gets an id", () => {
+  const block = "```decision\ndecision: Keep it.\nreason:\n  - It works.\n```";
+  const message = `Subject\n\n${Array.from({ length: 33 }, () => block).join("\n\n")}`;
+  const { decisions, problems } = parseDecisions(message, "a".repeat(40));
+  assert.equal(decisions.length, 32);
+  assert.ok(decisions.every((record) => !record.decisionId.includes("undefined")));
+  assert.ok(problems.some((problem) => /at most 32/.test(problem.message)));
+});
+
+test("narrative drops trailing git trailers and collapses runs of blank lines", () => {
+  const message = "Subject\n\nFirst paragraph.\n\n\n\nSecond paragraph: with a colon.\n\n```decision\ndecision: Keep it.\nreason:\n  - It works.\n```\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_x\n";
+  assert.equal(narrative(message), "First paragraph.\n\nSecond paragraph: with a colon.");
+});

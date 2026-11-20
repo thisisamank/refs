@@ -71,7 +71,7 @@ export function parseDecisions(message: string, commit: string): { decisions: De
   if (openings > bodies.length) problems.push({ block: bodies.length, message: "Decision block is not closed with ```." });
   if (bodies.length > MAX_BLOCKS) problems.push({ block: MAX_BLOCKS, message: `A commit may carry at most ${MAX_BLOCKS} decision blocks.` });
 
-  bodies.forEach((body, block) => {
+  bodies.slice(0, MAX_BLOCKS).forEach((body, block) => {
     const parsed = parseBlock(body);
     if ("problem" in parsed) return problems.push({ block, message: parsed.problem });
     const found = toRecord(parsed.fields, block, commit);
@@ -87,8 +87,15 @@ export function decidesNothing(message: string): boolean {
 }
 
 /** The commit message's body: everything after the subject line, without its `decision` blocks or `Decision: none`. */
+/** A git trailer line, such as `Co-Authored-By: …` or `Signed-off-by: …`. */
+const TRAILER = /^[A-Za-z][A-Za-z0-9-]*: \S.*$/;
+
+/** The commit body as prose: no subject line, no decision blocks, no trailing git trailers, at most one blank line between paragraphs. */
 export function narrative(message: string): string {
-  return message.replace(BLOCK, "").replace(new RegExp(NONE.source, "gim"), "").split(/\r?\n/).slice(1).join("\n").trim();
+  const lines = message.replace(BLOCK, "").replace(new RegExp(NONE.source, "gim"), "").split(/\r?\n/).slice(1);
+  let end = lines.length;
+  while (end > 0 && (lines[end - 1].trim() === "" || TRAILER.test(lines[end - 1].trim()))) end--;
+  return lines.slice(0, end).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /**
