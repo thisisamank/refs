@@ -19,3 +19,30 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 
 - Record every decision you make in a `decision` block in the commit message, in the format llms.txt describes.
 - Never force-push. If a push is rejected, run `git pull --rebase` and push again.
+
+## Design
+
+The design contract is `apps/frontend/DESIGN.md`. The product facts are in `apps/frontend/PRODUCT.md`. Read both before you change a screen. If code and the contract disagree, fix the one that is wrong in the same change.
+
+### Method
+- Apply Apple's Human Interface Guidelines where they fit a web product. Read the guideline page before you cite it. `DESIGN.md` lists the rules in use and the known gaps.
+- Take inspiration from Linear and Apple. Do not copy a product.
+- Simple is the goal. Remove words, colors and motion first. Do not remove structure: lists, tables, files and forms stay in cards.
+
+### Rules
+- Build UI from `@refs/design-system`. Read semantic tokens. Do not write raw colors in a component.
+- Import icons from `@refs/design-system/icons` only. To add an icon, add it to `packages/design-system/icons.tsx`.
+- Color has three jobs. Blue is a person. Amber needs the reader now. Green is merged. The one primary button on a surface is ink.
+- A person has a filled blue avatar. An agent has a hollow ring. Do not swap them.
+- Use the named text sizes (`text-title`, `text-heading`, `text-headline`, `text-callout`, `text-base`, `text-compact`, `text-xs`). Do not write a pixel text size. No text is smaller than 12px.
+- Radii are 6, 8, 12 and 16px (`rounded-chip`, `rounded-control`, `rounded-panel`, `rounded-sheet`).
+- Blur belongs to the floating layer (header, menus, popovers). Content has no blur.
+- Loading is a shimmer (`Shimmer`, `PageSkeleton`). Do not add a progress bar or a spinner for page loads. A button that starts work shows its loader inside.
+- Rail rows, tabs, menu items, list rows and page changes do not animate. Give every animation a reduced-motion variant.
+- Every screen needs an empty state with a next step, a loading state and an error state.
+- Check 360, 768 and 1280px, in light and dark. No horizontal scroll.
+- Write UI text in sentence case. Start a button label with a verb. Do not write "we".
+
+### See your change
+- Run `REFS_REMOTE=1 npx react-router dev --port <free port>` to see the UI on production data. Only read pages there. Do not submit forms, and never run migrations with `--remote`.
+- Run `npx tsc -b` and `npm test` before you report.

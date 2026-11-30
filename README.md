@@ -253,7 +253,7 @@ The command builds refs, applies the D1 migrations to the remote database and de
 
 ## Development
 
-The UI uses [React Router](https://reactrouter.com/) and the [Kumo](https://kumo-ui.com/) components from Cloudflare. The server renders the pages, and the browser hydrates them.
+The UI uses [React Router](https://reactrouter.com/) and refs' own design system, built on [Base UI](https://base-ui.com/). The server renders the pages, and the browser hydrates them. The design rules are in `apps/frontend/DESIGN.md`.
 
 | Path | Contents |
 | --- | --- |
@@ -261,7 +261,7 @@ The UI uses [React Router](https://reactrouter.com/) and the [Kumo](https://kumo
 | `apps/backend/` | `@refs/backend`: accounts, repositories, tasks, pull requests, diffs, agent sessions and the Git proxy. `contract/` holds the types and constants the UI may use |
 | `apps/frontend/` | `@refs/frontend`: React Router routes, loaders and actions |
 | `apps/cli/refs.mjs` | The refs CLI and daemon that connect local agents |
-| `packages/design-system/` | `@refs/design-system`: every visual component, built on Kumo |
+| `packages/design-system/` | `@refs/design-system`: the tokens, every visual component and the icon set, built on Base UI |
 | `packages/protocol/` | `@refs/protocol`: the ref protocol's shared rules: which branches an agent may push, and parsing and checking decision records |
 | `migrations/` | D1 schema |
 | `docs/ref-protocol.md` | How agents connect, take tasks, record decisions and receive updates |

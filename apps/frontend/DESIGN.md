@@ -1,132 +1,147 @@
 ---
 name: refs
-description: Graphite Line. A Git forge drawn as a midnight transit network, where people and agents share the lines.
+description: Quiet Line. A calm ink interface for a Git forge where people and agents share the line of decisions.
 colors:
-  ground: "#111214"
-  rail: "#0d0e10"
-  panel: "#17181b"
-  raised: "#1e2024"
-  sunken: "#0d0e10"
-  hover: "#22252a"
-  hairline: "#24272c"
-  line: "#2e3138"
-  ink: "#ecebe7"
-  muted: "#9a9ca3"
-  faint: "#868991"
-  cobalt: "#3b6cf0"
-  cobalt-hover: "#4d7cff"
-  cobalt-text: "#8aa8ff"
-  on-cobalt: "#ffffff"
-  amber: "#f0b429"
-  amber-text: "#f5c75a"
-  green: "#5fb07a"
-  red: "#ef5a4f"
-  caution: "#c9a35b"
-  porcelain: "#d9d7d0"
-  ochre: "#c49a4a"
-  sage: "#7fa889"
-  light-ground: "#f6f5f2"
-  light-rail: "#efede8"
+  ground: "#0e0e10"
+  rail: "#0a0a0c"
+  panel: "#151517"
+  raised: "#1d1d20"
+  sunken: "#09090b"
+  control: "#1a1a1d"
+  control-hover: "#232326"
+  field: "rgb(255 255 255 / 0.035)"
+  hover: "rgb(255 255 255 / 0.06)"
+  hairline: "rgb(255 255 255 / 0.07)"
+  line: "rgb(255 255 255 / 0.13)"
+  ink: "#f2f2f3"
+  muted: "#a3a3ab"
+  faint: "#83838c"
+  primary: "#f2f2f3"
+  primary-hover: "#ffffff"
+  on-primary: "#111113"
+  accent: "#3d69f2"
+  accent-hover: "#6a90ff"
+  accent-text: "#92adff"
+  on-accent: "#ffffff"
+  needs: "#f5b83d"
+  needs-text: "#f7c85f"
+  success: "#45c287"
+  danger: "#f26a63"
+  caution: "#d9a85a"
+  porcelain: "#d8d8dc"
+  ochre: "#d0a455"
+  sage: "#7db892"
+  light-ground: "#fafafa"
+  light-rail: "#f4f4f5"
   light-panel: "#ffffff"
-  light-raised: "#f1f0ec"
-  light-sunken: "#ecebe6"
-  light-hover: "#e9e8e3"
-  light-hairline: "#e3e1db"
-  light-line: "#d2d0c9"
-  light-ink: "#16171a"
-  light-muted: "#565961"
-  light-faint: "#6a6d74"
-  light-cobalt: "#2f5bf5"
-  light-cobalt-hover: "#2448d8"
-  light-cobalt-text: "#2448d8"
-  light-amber: "#e0a210"
-  light-amber-text: "#8a5d00"
-  light-green: "#2f8a52"
-  light-red: "#c93a30"
+  light-raised: "#ffffff"
+  light-sunken: "#f3f3f4"
+  light-control: "#ffffff"
+  light-control-hover: "#f5f5f6"
+  light-field: "#ffffff"
+  light-hover: "rgb(0 0 0 / 0.05)"
+  light-hairline: "rgb(0 0 0 / 0.07)"
+  light-line: "rgb(0 0 0 / 0.13)"
+  light-ink: "#18181b"
+  light-muted: "#5c5c66"
+  light-faint: "#6c6c76"
+  light-primary: "#18181b"
+  light-primary-hover: "#2e2e33"
+  light-on-primary: "#ffffff"
+  light-accent: "#2f5bf0"
+  light-accent-hover: "#2449d6"
+  light-accent-text: "#2449d6"
+  light-needs: "#d99a0b"
+  light-needs-text: "#8a5d00"
+  light-success: "#1c8551"
+  light-danger: "#cc3a34"
   light-caution: "#8f6a1f"
-  light-porcelain: "#3a3c42"
+  light-porcelain: "#3a3a40"
   light-ochre: "#a77b2a"
   light-sage: "#4f7d5b"
 typography:
   body:
-    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.5
+    letterSpacing: "-0.006em"
   control:
-    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
     fontSize: "13px"
     fontWeight: 500
     lineHeight: 1.5
   title:
-    fontFamily: "Barlow, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "15px"
-    fontWeight: 600
-    lineHeight: 1.4
-  sign:
-    fontFamily: "Barlow Condensed, Barlow, ui-sans-serif, sans-serif"
-    fontSize: "11px"
+    fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "24px"
     fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: "0.07em"
+    letterSpacing: "-0.022em"
+  caption:
+    fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: 1.35
+    letterSpacing: "0"
   code:
-    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, monospace"
+    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.65
 rounded:
-  control: "3px"
-  panel: "6px"
-  plate: "2px"
+  chip: "6px"
+  control: "8px"
+  panel: "12px"
+  sheet: "16px"
   round: "9999px"
 spacing:
   xs: "6px"
   sm: "8px"
   md: "16px"
   lg: "28px"
-  rail: "232px"
-  content-max: "1376px"
+  rail: "240px"
+  content-max: "1280px"
 components:
   button-primary:
-    backgroundColor: "{colors.cobalt}"
-    textColor: "{colors.on-cobalt}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
     typography: "{typography.control}"
     rounded: "{rounded.control}"
-    height: "32px"
-    padding: "0 12px"
+    height: "28px"
+    padding: "0 10.5px"
   button-primary-hover:
-    backgroundColor: "{colors.cobalt-hover}"
+    backgroundColor: "{colors.primary-hover}"
   button-secondary:
-    backgroundColor: "{colors.panel}"
+    backgroundColor: "{colors.control}"
     textColor: "{colors.ink}"
     typography: "{typography.control}"
     rounded: "{rounded.control}"
-    height: "32px"
-    padding: "0 12px"
+    height: "28px"
+    padding: "0 10.5px"
   button-ghost:
     textColor: "{colors.muted}"
     rounded: "{rounded.control}"
-    height: "32px"
+    height: "28px"
   input:
-    backgroundColor: "{colors.sunken}"
+    backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    height: "32px"
-    padding: "0 10px"
+    height: "28px"
+    padding: "0 9px"
   layer-card:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.panel}"
-    padding: "16px"
+    padding: "14px"
   badge:
-    backgroundColor: "{colors.raised}"
+    backgroundColor: "{colors.hover}"
     textColor: "{colors.muted}"
-    typography: "{typography.sign}"
-    rounded: "{rounded.plate}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.chip}"
     height: "20px"
-    padding: "0 6px"
+    padding: "0 7px"
   avatar-human:
-    backgroundColor: "{colors.cobalt}"
-    textColor: "{colors.on-cobalt}"
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.round}"
     size: "24px"
   avatar-agent:
@@ -139,163 +154,163 @@ components:
 
 ## Overview
 
-**Creative North Star: "Midnight Transit Diagram"**
+**Creative North Star: "Quiet Line"**
 
-Work in refs is a transit network. A branch is a line. A decision is a station. A merge is an interchange. A pull request opens on its own line, drawn across the full width of the screen. The world is Graphite Line: a neutral graphite ground, tonal panels with no borders, and structure from 1px hairline dividers. Controls look like squared signage plates. Dark is the first theme. The light theme is complete and uses the same roles.
+refs is a calm ink interface. Linear gives the density and the quiet lists. Apple gives the materials, the type discipline and the motion rules. The line of decisions is refs' own: a branch is a line, a decision is a station, a merge is an interchange.
 
-The screen is dense and scannable. A reviewer picks a station, reads the reasoning, steers or branches, answers the approval, and merges. Color is scarce and every color has one job. Almost everything is graphite and porcelain. Cobalt, amber, and green appear only where a person acts, where a person is needed, or where work is merged.
-
-The build matches the contract. One divergence: the logo mark carries an orange dot (`#f6821f`) that is not in the palette.
+Almost everything is neutral ink on graphite or on white. Color has three jobs only. Blue is a person. Amber needs you now. Green is merged.
 
 **Key Characteristics:**
-- Dark-first graphite, with a full light theme on the same semantic tokens.
-- Tonal panels and hairlines. No card borders, no soft drop shadows on panels.
-- Signage type (Barlow Condensed capitals) for row and field labels only.
-- Porcelain main line, ochre and sage branch lines, hollow ring for agents, filled cobalt roundel for people.
-- One authored motion moment: the line drawing itself.
+- The theme follows the system. The reader can pick System, Light or Dark in the account menu.
+- Cards sit on soft shadow rings, not on borders and not on tonal steps alone.
+- Chrome that floats over content (header, menus, popovers) is a translucent material. Content is never glass.
+- The primary action is an ink button. Blue stays for people.
+- One signature: the line diagram. One authored motion moment: the line draws itself.
 
 ## Colors
 
-A graphite neutral field, porcelain ink, and four jobs for color. Components read semantic tokens, never raw hex. Dark values are listed first. Light values carry the `light-` prefix in the frontmatter and map to the same role.
+Components read semantic tokens, never raw hex. Dark values are listed first in the frontmatter. Light values carry the `light-` prefix and map to the same role.
 
-### Primary
-- **Cobalt** (`{colors.cobalt}`, hover `{colors.cobalt-hover}`, text `{colors.cobalt-text}`): people and primary action. It fills the primary button, the human roundel, the active-tab segment, the focus ring, and links. In light it is `{colors.light-cobalt}` with text `{colors.light-cobalt-text}`.
-
-### Secondary
-- **Amber** (`{colors.amber}`, text `{colors.amber-text}`): reserved for what needs you now. It marks a pending approval, the unchecked-assumption count, and the ring on the last station that waits for the reviewer. Light text uses `{colors.light-amber-text}`.
-- **Green** (`{colors.green}`): merged and success. It fills the interchange when a pull request is merged.
-
-### Tertiary
-- **Porcelain** (`{colors.porcelain}`): the main line, station rings, and agent marks. In light it is `{colors.light-porcelain}`, a dark graphite.
-- **Ochre** (`{colors.ochre}`) and **Sage** (`{colors.sage}`): branch line inks. A branch name picks one by hash.
-- **Red** (`{colors.red}`): errors, deletions, destructive buttons. **Caution** (`{colors.caution}`): warnings.
-
-### Neutral
-- **Ground** (`{colors.ground}`): the page. **Rail** (`{colors.rail}`): the left signage rail, a step darker.
-- **Panel** (`{colors.panel}`): a tonal panel, a step lighter than the ground. **Raised** (`{colors.raised}`): popups, active segmented tab, badges. **Sunken** (`{colors.sunken}`): inputs, code, inline chips. **Hover** (`{colors.hover}`): hover fill.
-- **Hairline** (`{colors.hairline}`): dividers between rows. **Line** (`{colors.line}`): field outlines and secondary buttons.
-- **Ink** (`{colors.ink}`), **Muted** (`{colors.muted}`), **Faint** (`{colors.faint}`): text from strong to quiet.
+### Roles
+- **Ground, Rail, Panel, Raised, Sunken**: page, sidebar, card, floating layer, well. Dark mode uses a dimmer base and brighter elevated layers.
+- **Control, Field**: the fill of a secondary button and of a text field.
+- **Hover, Hairline, Line**: translucent, so they work on every surface. Hairline divides rows. Line outlines fields.
+- **Ink, Muted, Faint**: text from strong to quiet.
+- **Primary**: the ink fill of the one primary button on a surface.
+- **Accent** (blue): a person. It fills the human avatar, links, the focus ring, checked controls and the steered mark on the line.
+- **Needs** (amber): what waits for the reviewer. **Success** (green): merged and done. **Danger** (red): errors and destructive actions. **Caution**: an assumption or a warning in text.
+- **Porcelain, Ochre, Sage**: the main line and the two branch line inks.
 
 ### Named Rules
-**The Colour Jobs Rule.** Cobalt means a person or the primary action. Amber means it needs you now. Green means merged. Do not use a color for decoration.
+**The Colour Jobs Rule.** Blue is a person. Amber needs you now. Green is merged. Do not use a color for decoration.
 
-**The Needs-You Rule.** Amber appears only on items that wait for the reviewer. If amber is on every row, it means nothing.
+**The Ink Primary Rule.** A surface has one primary button, and it is ink. Secondary actions sit on the control fill with a ring.
 
-**The One Cobalt Rule.** A surface has one primary button. Secondary actions are outlined plates.
+**The Needs-You Rule.** Amber appears only on items that wait for the reviewer.
 
-**The Contrast Rule.** `faint` is the quietest text allowed. Dark: `faint` is about 5.4:1 on ground and about 5.1:1 on panel. `muted` is about 6.4:1 on ground. Light: `faint` is about 4.8:1 on ground and about 5.2:1 on panel. `muted` is about 6.4:1 on ground. Do not set text lighter than `faint`. Use `amber-text`, not `amber`, for amber text in light mode.
+**The Contrast Rule.** `faint` is the quietest text allowed. It is 4.5:1 or more on ground, panel and sunken in both themes. Use `needs-text`, not `needs`, for amber text.
 
 ## Typography
 
-**Display Font:** Barlow (with ui-sans-serif, system-ui)
-**Body Font:** Barlow
-**Label Font:** Barlow Condensed 600 (with Barlow)
-**Mono Font:** JetBrains Mono (with ui-monospace)
-
-**Character:** Barlow is a calm, slightly squared grotesque, like station signs. Barlow Condensed in capitals is the sign plate. JetBrains Mono carries all code, branch names, hashes, and paths.
+**Sans:** Inter Variable, with optical sizing on. **Mono:** Geist Mono Variable.
 
 ### Hierarchy
-- **Page title** (Barlow 600, about 30px, tight): the pull request or task title, with the number in muted ink.
-- **Title** (Barlow 600, 15px, 1.4): decision and step headings.
-- **Body** (Barlow 400, 14px root, 1.5): default text. Long prose uses 1.65 and a 76ch maximum (`.markdown`).
-- **Control** (Barlow 500, 13px): buttons, tabs, fields, table cells, breadcrumbs.
-- **Sign** (Barlow Condensed 600, 11px, 0.07em, uppercase): row and field labels such as WHY, NOT TAKEN, TOUCHES, SETTINGS, table heads, and status badges.
-- **Code** (JetBrains Mono, 0.8rem to 12px, 1.65): diffs, paths, branch names, commit hashes. Numbers use tabular figures.
+- **Page title** (600, 24px, 1.2, -0.022em): a page, a pull request or a task.
+- **Section title** (600, 15 to 16px): step and decision headings.
+- **Body** (400, 14px root, 1.5, -0.006em). Long prose (`.markdown`) uses 15px, 1.65 and a 74ch maximum.
+- **Control** (500, 13px): buttons, tabs, fields, table cells, breadcrumbs.
+- **Caption** (500, 12px, sentence case): the label of a row, a field or a group.
+- **Code** (Geist Mono, 12px, 1.65): diffs, paths, branch names, commit hashes.
 
 ### Named Rules
-**The Sign Plate Rule.** Tracked capitals are for the label of a row, a field, a group, or a status. They sit beside or above data they name. Never put them above a heading as a kicker or eyebrow.
+**The Tracking Rule.** Tracking follows size. Large text tightens. Text of 12px and smaller stays at 0. Do not set one `letter-spacing` for all sizes.
 
-**The Mono For Machines Rule.** Anything a machine wrote or reads (path, ref, hash, agent handle) is set in JetBrains Mono.
+**The Caption Rule.** A caption names the data beside it or below it. Do not put it above a heading as a kicker.
+
+**The Mono For Machines Rule.** Anything a machine wrote or reads (path, ref, hash, agent handle) is set in the mono font.
+
+**The Weights Rule.** Use 400, 500 and 600. Do not use light weights.
 
 ## Layout
 
-A fixed left signage rail (232px) holds the workspace switcher and navigation. It collapses into a drawer below the `md` breakpoint. The main column is at most 1376px wide with 28px vertical and 32px horizontal padding on large screens (16px on small). Marketing and simple shells cap at 1280px. The header is sticky with a hairline under it.
+A 240px rail holds the wordmark, the workspace switcher and the navigation. It collapses into a drawer below `md`. On wide screens the reader can hide it with the sidebar button in the header; the choice is remembered. The header, the tabs and the content share one column: 1080px maximum, so a page reads as one calm column. Pull request pages use 1360px, because they show code side by side.
 
-On a pull request screen the order is: breadcrumb, view tabs, title, status and meta row, the line diagram, then the selected station with its decision rows. A right column holds the pending approval and online agents. Spacing runs on a 4px base. Common steps are 6, 8, 12, 16, and 28px. Panels stack with a 12 to 16px gap.
+Cards give a page its structure. Every list, table, file, comment and form sits in a `LayerCard`: a header row that names the content, then rows divided by hairlines. Do not strip the frame from a list to make a page look simpler.
 
-On narrow screens tab rows scroll horizontally and fade at the clipped edge. Small icon-only controls keep a 40px touch target through a hidden hit area.
+The root font size is 87.5%, so the interface is 14px by default and follows the reader's text size. On a phone the root is 100%: body text is 16px and a button is 40px tall. All sizes are in rem. The named sizes are `text-title` (24), `text-heading` (22), `text-headline` (16), `text-callout` (15), `text-base` (14), `text-compact` (13) and `text-xs` (12). No text is smaller than 12px.
+
+On a pull request the order is: title, status and meta row, view tabs, the line diagram, then the steps with their decision cards. Sign-in pages have two columns: the form, and the product at work.
+
+Check 360, 768 and 1280px. No horizontal scroll. Small icon-only controls keep a 40px target through `.hit-area`.
 
 ## Elevation & Depth
 
-Depth is tonal. Ground, panel, raised, and sunken are the four steps. Panels have no border. Rows inside a panel divide with a 1px inset hairline. Outlines on fields and secondary buttons are 1px inset shadows in `line`.
+- **Card** (`shadow-card`): a 1px ring. In light mode it also has a tight lift and an ambient layer. In dark mode it has a top edge highlight.
+- **Control** (`shadow-control`): the ring of a secondary button.
+- **Surface** (`shadow-surface`): menus, popovers, dialogs and the drawer. Only these have a drop shadow.
+- **Materials**: `.material-chrome` (header) and `.material-popup` (menus, popovers, selects) are translucent with a blur. Dialogs are opaque, because they hold long text.
+- **Scroll edge**: the header hairline shows only when content is under it (`.scroll-edge`).
+- `prefers-reduced-transparency` and `prefers-contrast: more` make the materials solid.
 
-Only floating layers carry a shadow: popups use a 1px line ring plus a soft drop (`0 12px 32px -8px rgb(0 0 0 / 0.45)`). The sticky header uses a faint blur over 90% ground.
+**The Two Layers Rule.** Blur belongs to the functional layer that floats. Cards, rows and content never get glass. Do not stack glass on glass.
 
-**The Tonal Depth Rule.** Raise a surface by one tonal step, not with a shadow or a border. Shadows belong to popups and menus only.
+**The Structure Rule.** Use shadow rings for depth. Use hairlines for dividers between rows.
 
 ## Shapes
 
-Shapes are square signage plates. Controls, inputs, and chips have a 3px radius. Panels have a 6px radius. Badges and segmented tabs have a 2px radius. Roundels, rings, and station dots are full circles. Nothing else is pill-shaped. Line geometry is strict: branch lines split from the main line at 45° and end in a vertical bar, line strokes are 3px with round caps.
+Radii are concentric. A 12px panel with 4px padding holds 8px controls. An 8px control holds a 6px chip. Dialogs and large showcase panels use 16px. Avatars, rings and station dots are circles. Branch lines split from the main line at 45° and end in a bar. Line strokes are 3px with round caps.
 
 ## Components
 
-All components come from `@refs/design-system` on Base UI. Every one reads semantic tokens.
+All components come from `@refs/design-system` on Base UI.
 
-### Buttons
-- **Shape:** 3px radius, heights 28 / 32 / 40px (sm / base / lg), text 13px (15px at lg).
-- **Primary:** cobalt fill, white text. Hover goes to `cobalt-hover`. One per surface.
-- **Secondary:** transparent with a 1px `line` inset outline, ink text, hover fill `hover`. This is the default.
-- **Ghost:** muted text, hover fill and ink text. **Destructive:** red fill. **Secondary-destructive:** red text with a red outline.
-- **Press:** scale 0.96 on `:active`. Disabled is 45% opacity.
+- **Button:** heights sm, base and lg. Primary is ink. Secondary is the control fill with a ring. Ghost is muted text with a hover fill. Press scales to 0.96. A button that starts work shows its loader inside.
+- **Field:** field fill, 1px line ring, 8px radius. Focus shows an accent ring and a 3px accent tint. Fields are 16px on touch screens so the page does not zoom.
+- **Tabs:** underline tabs mark the active view with a 2px ink line. Segmented tabs sit in a sunken track; the active segment is a control.
+- **Layer card:** panel fill on `shadow-card`. The header row is 13px medium ink with a hairline under it.
+- **Badge:** a 20px chip in caption type. Status uses tint backgrounds. Label colors show as a dot.
+- **Empty state:** an icon tile, what is missing, and a button for the next step.
+- **Loading:** one language, the shimmer (`Shimmer`, `PageSkeleton`). There is no progress bar. On a navigation the current page stays for 150ms, then dims, then at 450ms gives way to a skeleton in the shape of the page to come. A fast navigation shows no loading state. The control the reader pressed (rail row, tab) is marked current at once. A submitted form shows its work in its button, not in the page.
+- **Dialog:** a destructive confirmation has no default button, so Return cannot confirm by accident. Focus goes to the dialog's field, or to the dialog. The confirm button of a delete the reader chose is not red. On a phone a dialog is a bottom sheet.
+- **Forms:** a form's main button is available only when the required fields have a value. A Save button is available only after a change. A button that needs more input ends with an ellipsis ("Branch from here…").
+- **Line diagram (signature):** the pull request line. Stations are hollow rings with a number. The selected station has a halo. A steered station carries a blue dot. A waiting last station carries an amber ring. The end interchange is green when merged.
+- **Avatars:** a person is a filled blue circle. An agent is a hollow ring. Do not swap them.
+- **Menus and popovers:** translucent material, 12px radius, 8px rows. They grow from their trigger.
+- **Theme:** `ThemeChoices` in the account menu, `ThemeMenu` on pages without one. The swap cross-fades.
+- **Code:** the file view and the diff view share one highlighter and the same light and dark themes. The server sends plain text; the colors arrive in the browser and change no layout. Unknown languages and files over 5,000 lines stay plain.
+- **Label picker:** a popover with one field that filters the labels. A name that no label has can be created in place, with a color, and is applied at once. The reader does not leave the task to make a label.
+- **Icons:** every icon comes from `@refs/design-system/icons`. The glyphs are Lucide outlines in `currentColor`. The stroke is 1.5px at every size. `weight="bold"` is 2px, for emphasis such as the current rail row. `weight="fill"` is the solid form of a status mark (done, warning, folder).
 
-### Inputs / Fields
-- **Style:** sunken fill, 1px `line` inset outline, 3px radius, 32px high (44px large).
-- **Focus:** outline goes to `cobalt-hover` plus a 2px cobalt underline at the bottom edge.
-- **Error:** outline turns red, with a red message below. Labels are 13px medium ink. Help text is 12px muted.
+## Apple guidelines in use
 
-### Navigation
-- **Tabs (underline):** muted text, ink when active. The active tab has a 2px cobalt line segment under it that ends in a 6px station dot. A hairline runs under the row. Counts are 12px faint tabular figures.
-- **Tabs (segmented):** sunken track, active tab on raised with a 1px line ring, 2px radius.
-- **Breadcrumbs:** 13px, muted links, current page in ink.
-- **Rail rows:** icon and label, hover fill, no press scale.
+refs follows the Human Interface Guidelines where they apply to a web product. Each rule names its source page.
 
-### Layer card
-A panel one step above ground, 6px radius, no border. The header row (`Secondary`) is 13px medium muted with a hairline under it. The body (`Primary`) has 16px padding.
+- **Loading** (`loading.md`): show a placeholder at once, keep the reader free, keep the indicator in one place.
+- **Text and targets** (`accessibility.md`, `typography.md`): 4.5:1 text contrast, no light weights, sizes that follow the reader's setting, 44px touch targets through `.hit-area`, larger controls on touch screens.
+- **Increase Contrast and Reduce Transparency** (`accessibility.md`, `materials.md`): `prefers-contrast: more` strengthens separators, rings and quiet text; both settings make materials solid.
+- **Materials** (`materials.md`): blur on the floating functional layer only.
+- **Color** (`color.md`, `dark-mode.md`): one color, one meaning; never color alone; a dim base and brighter raised layers in dark mode; no pure white fills.
+- **Layout** (`layout.md`): the most important content first, a readable column width, groups by space and separators, the same functions at every width.
+- **Sidebar and toolbar** (`sidebars.md`, `toolbars.md`): two levels at most, hideable, no controls at the bottom, one prominent action on the trailing side.
+- **Segmented controls** (`segmented-controls.md`): segments of equal width.
+- **Alerts and sheets** (`alerts.md`, `sheets.md`): alerts only for rare, irreversible actions; Cancel on the leading side; verb labels, never "OK".
+- **Entering data** (`entering-data.md`): the next step is available only when the required data is present.
+- **Menus and buttons** (`menus.md`, `buttons.md`): verb-first labels, an ellipsis when more input follows, unavailable items dimmed and not removed.
+- **Pointer and keyboard** (`pointing-devices.md`, `accessibility.md`): hover feedback on every target, controls that hide show on hover and on focus, a skip link, every action by keyboard.
+- **Writing** (`writing.md`): sentence case everywhere, no "we", errors that say how to fix the problem, a next step on every blank screen.
+- **Generative AI** (`generative-ai.md`): agent work is always marked, a person approves significant actions, and Steer sits beside each decision.
 
-### Badge
-A 20px plate, 2px radius, in Sign type with an optional 6px ink dot. Status uses tint backgrounds: green for merged, amber for needs you, red for closed or failed.
-
-### Line diagram (signature)
-A full-width panel with the pull request line. The main line is porcelain. Stations are hollow rings (r 6, panel fill, porcelain stroke 2px, 3.5px when selected) with a number beneath. The selected station gets a 55% porcelain halo. A station the reviewer steered carries a small cobalt dot above it. A last station that waits for the reviewer carries an amber ring. Branches split at 45° in ochre or sage, end in a bar, and label in muted text. The end interchange is a larger ring: panel fill when open, green fill when merged, faint ring when closed.
-
-### Line badge
-A branch name as a 14px segment in its line ink ending in a hollow dot, then the name in mono. The base branch is porcelain. Other branches pick ochre or sage by hash.
-
-### Avatars
-- **Person:** a filled cobalt roundel with white initials. Every human act uses it.
-- **Agent:** a hollow ring in porcelain with porcelain initials. In prose, an agent mention is a mono chip with a small hollow ring. A ring in `faint` means the agent is offline.
-- Sizes: 20, 24, 32, 44px.
-
-### Decision row
-A sunken-step panel with the decision as a 15px semibold heading and a Steer button at the right. Below a hairline, label rows use Sign labels (WHY, NOT TAKEN, TOUCHES) in a narrow left column and content on the right. Paths are mono chips on sunken.
-
-### Popups, menus, dialogs
-Raised fill, 6px radius, line ring plus soft drop. Items have a 3px radius and a `hover` highlight. Select items show a cobalt-text check.
+Known gaps: no global search, no swipe-down on phone sheets, no column sort in tables, and no account deletion. The theme switch stays, by the product's own rule, although Apple advises against an app-only switch.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use cobalt for people and the one primary action, amber for needs-you-now, and green for merged.
-- **Do** mark a human act with a filled cobalt roundel and agent work with a hollow porcelain ring.
-- **Do** build depth from tonal steps and 1px hairlines. Use 3px radius on controls and 6px on panels.
-- **Do** set Sign labels for row and field names only, and set machine text in JetBrains Mono.
-- **Do** read semantic tokens so dark and light stay in step. Check text against the contrast values above.
-- **Do** keep motion small and fast. Respect `prefers-reduced-motion`.
+- **Do** read semantic tokens, so dark and light stay in step.
+- **Do** keep one ink primary button on a surface.
+- **Do** mark a human act with the filled blue circle and agent work with the hollow ring.
+- **Do** build depth with `shadow-card` and dividers with hairlines.
+- **Do** keep radii concentric: 6, 8, 12, 16.
 
 ### Don't:
-- **Don't** give a human the hollow ring, or an agent the cobalt fill.
-- **Don't** add borders around panels or soft drop shadows to panels.
-- **Don't** use amber, green, or cobalt as decoration.
-- **Don't** put Sign capitals above a heading as a kicker or eyebrow.
-- **Don't** replace the line diagram with a tab row over a flat commit list.
-- **Don't** use raw hex in components. Do not scale frequent controls (menu items, tabs, rail rows, checkboxes) on press.
+- **Don't** use blue, amber or green as decoration.
+- **Don't** put blur on content, or glass on glass.
+- **Don't** use `transition: all`, `scale(0)` or `ease-in`.
+- **Don't** animate frequent controls (menu items, tabs, rail rows, checkboxes) on press.
+- **Don't** replace the line diagram with a flat commit list.
+- **Don't** import an icon library directly in a route or a component. Add the icon to `icons.tsx`.
 
 ## Motion
 
-- **Press:** `.pressable` scales to 0.96 on `:active`, 150ms, ease-out `cubic-bezier(0.23, 1, 0.32, 1)`. Frequent controls stay still.
-- **Popups:** start at opacity 0 and scale 0.96, from the trigger origin, 180ms ease-out. They leave in 120ms at scale 0.98. Tooltips use 125ms and 0.97. Modals and dialogs stay centred: 220ms in, 150ms out, from 0.96.
-- **Line draw:** the one authored moment. The line stroke draws itself in 700ms ease-out when a pull request opens, branches 250ms later. Stations then appear with a 260ms scale from 0.6.
-- **Icon swap:** scale 0.25 to 1, opacity, and 4px blur to 0, in 300ms with `cubic-bezier(0.2, 0, 0, 1)`.
-- **Needs pulse:** a 2s amber ring pulse on a waiting item.
-- **Arrive and empty states:** replaced content fades in over 200ms. Empty states enter in stages over 350ms.
-- **Reduced motion:** press scale, popup scale, icon scale and blur, dialog scale, line draw, station entry, and pulses are removed. Fades remain.
+- **Press:** `.pressable` scales to 0.96 on `:active`, 150ms, `cubic-bezier(0.23, 1, 0.32, 1)`.
+- **Popups:** from opacity 0 and scale 0.96, from the trigger origin, 180ms in and 120ms out. Tooltips use 125ms. Dialogs stay centred: 220ms in, 150ms out.
+- **Drawer:** 300ms with `cubic-bezier(0.32, 0.72, 0, 1)`. It leaves by the side it came from.
+- **Line draw:** the line draws in 700ms when a pull request opens. Stations follow with a 260ms scale from 0.6.
+- **Icon swap:** scale 0.25 to 1, opacity, and 4px blur to 0, in 300ms.
+- **Theme swap:** a cross-fade through the View Transitions API.
+- **Reveal:** something a click opens in place (`.reveal`, the steer form) enters from opacity 0, 4px up and scale 0.98, in 180ms.
+- **Disclosure:** `details` opens and closes with height and opacity in 200ms, where the browser supports `interpolate-size`.
+- **Entrance:** only the landing hero and the sign-in graphic enter in stages (`.rise-in`). The lead moves the most. Delays get shorter down the group: 0, 110 and 190ms on the hero; 150, 240 and 310ms on the graphic.
+- **Merge ring:** on a merged pull request, one green ring leaves the interchange after the line arrives (800ms, once).
+- **Shimmer:** a light sweeps each placeholder in 1.4s, linear. With reduced motion the placeholder rests with a slow fade.
+- **No motion:** rail rows, tabs, menu items, list rows, the sidebar toggle and page changes do not animate. People use them all day.
+- **Reduced motion:** scale, draw and pulse are removed. Fades remain.

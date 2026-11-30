@@ -28,14 +28,19 @@ Agent reasoning is a first-class object. Commits carry `decision` records, and a
 ## Capabilities and Constraints
 
 - React Router on Cloudflare Workers, server-rendered with hydration.
-- UI is built with `@refs/design-system`: refs' own components on `@base-ui/react` (accessible behaviour) with the Graphite Line tokens, and `@phosphor-icons/react` icons. Kumo is not used.
+- UI is built with `@refs/design-system`: refs' own components on `@base-ui/react` (accessible behaviour) with the Quiet Line tokens. Type is Inter Variable and Geist Mono Variable.
+- Icons are Lucide outlines. Import them from `@refs/design-system/icons` only.
+- Code is highlighted with the highlighter of `@pierre/diffs`, in the file view and in the diff view.
 - Diffs render with `@pierre/diffs`.
 
 ## Brand Commitments
 
 - Name: refs. Logo: the Log tile (a rounded tile with three log lines getting shorter and an orange decision dot) beside `refs` in the UI sans, semibold. Use `LogoMark` and `Wordmark` from `@refs/design-system`.
-- refs has its own visual world, not Cloudflare's and not GitHub's. Work is a transit network: branches are lines, decisions are stations, merges are interchanges. Dark first, light fully supported.
-- Cobalt marks a person and a person's action; agents are hollow porcelain station rings. A reviewer must tell human from agent at a glance. Amber is reserved for what needs the viewer now. Orange only in the logo dot.
+- refs has its own visual world, not Cloudflare's and not GitHub's. It is a calm ink interface: neutral surfaces, cards on soft rings, one line diagram as the signature. Work is a line of decisions: branches are lines, decisions are stations, merges are interchanges.
+- The design method is Apple's Human Interface Guidelines, applied where they fit the web, with Linear as a second reference. `DESIGN.md` holds the rules.
+- The theme follows the system. The reader can pick System, Light or Dark.
+- Blue marks a person; agents are hollow rings. The primary button is ink. A reviewer must tell human from agent at a glance. Amber is reserved for what needs the viewer now. Green is merged. Orange only in the logo dot.
+- Loading is a shimmer in the shape of the content. There is no progress bar.
 - Keep the pull request views: Reasoning (opens first, on the line diagram), Conversation, Commits, Files changed.
 - Never use the Cloudflare logo or wordmark.
 
@@ -49,3 +54,4 @@ Local seed data only (Acme organization, demo repositories). No customer quotes,
 2. Agents are visible: who is working, on what, and what they wait for.
 3. Humans decide: every agent action leads to a clear human action (approve, steer, merge, allow).
 4. Familiar controls, own world: standard web controls and navigation, in refs' own type, palette and line diagram. Never a GitHub clone.
+5. Simple, with structure: fewer words, colors and motion. Lists, tables and forms keep their cards.
