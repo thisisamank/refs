@@ -1,6 +1,6 @@
 import { AgentAvatar, Banner, Button, ClipboardText, Empty, Input, Table } from "@refs/design-system";
 import { LayerCard } from "@refs/design-system";
-import { KeyIcon, PlugsConnectedIcon } from "@phosphor-icons/react";
+import { KeyIcon, PlugsConnectedIcon } from "@refs/design-system/icons";
 import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/tokens";
 import { AppShell, useShowMembers } from "../components/shell";
@@ -75,7 +75,7 @@ export default function Tokens({ loaderData, actionData }: Route.ComponentProps)
             <Empty size="sm" icon={<KeyIcon size={24} />} title="No access tokens" description="Generate one to clone and push over HTTPS." />
           </LayerCard>
         ) : (
-          <LayerCard className="p-0">
+          <LayerCard>
             <Table>
               <Table.Header>
                 <Table.Row>
@@ -122,7 +122,7 @@ function ConnectedAgents({ grants }: { grants: Route.ComponentProps["loaderData"
           <Empty size="sm" icon={<PlugsConnectedIcon size={24} />} title="No agents connected" description="Sign in from Claude Code or Codex to connect one." />
         </LayerCard>
       ) : (
-        <LayerCard className="p-0">
+        <LayerCard>
           <Table>
             <Table.Header>
               <Table.Row>

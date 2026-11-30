@@ -1,4 +1,4 @@
-import { GearIcon } from "@phosphor-icons/react";
+import { GearIcon } from "@refs/design-system/icons";
 import type { Attribution, OnlineAgent } from "@refs/backend/contract";
 import { AgentAvatar, Avatar, Button, cn } from "@refs/design-system";
 
@@ -27,7 +27,7 @@ export function isAgent(by: Attribution): boolean {
   return by.actor.kind === "agent" || by.onBehalfOf !== undefined;
 }
 
-/** A person is a filled cobalt roundel; an agent is a hollow porcelain ring. */
+/** A person is a filled blue circle; an agent is a hollow ring. */
 export function ActorMark({ by, size = "sm" }: { by: Attribution; size?: AvatarSize }) {
   return isAgent(by) ? <AgentAvatar name={by.actor.name} size={size} /> : <Avatar name={by.actor.name} size={size} />;
 }
@@ -95,7 +95,7 @@ export function TimelineRow({ tone, offset = "top-3.5", children, className }: {
 export function EventLine({ by, icon, children }: { by: Attribution; icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <TimelineRow tone="event" offset="top-[13px]">
-      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-[13px] text-muted [&_svg]:shrink-0">
+      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-compact text-muted [&_svg]:shrink-0">
         <span className="flex size-4 items-center justify-center text-faint">{icon}</span>
         <ActorMark by={by} size="xs" />
         <ActorName by={by} />
@@ -105,12 +105,12 @@ export function EventLine({ by, icon, children }: { by: Attribution; icon: React
   );
 }
 
-/** A field of a page's side column: a signage label, an optional control, and the value. */
+/** A field of a page's side column: a caption, an optional control, and the value. */
 export function Field({ label, action, children }: { label: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-1.5 py-3 text-[13px] shadow-[inset_0_-1px_0_var(--hairline)] first:pt-0 last:shadow-none">
+    <section className="flex flex-col gap-1.5 py-3 text-compact shadow-[inset_0_-1px_0_var(--hairline)] first:pt-0 last:shadow-none">
       <div className="flex min-h-5 items-center justify-between gap-2">
-        <h2 className="sign m-0 text-faint">{label}</h2>
+        <h2 className="caption m-0 text-faint">{label}</h2>
         {action}
       </div>
       {children}

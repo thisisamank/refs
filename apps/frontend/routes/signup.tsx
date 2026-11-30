@@ -28,7 +28,7 @@ export default function Signup({ actionData }: Route.ComponentProps) {
     return (
       <AuthPage subtitle="You're on the waitlist.">
         <p className="m-0 text-pretty">
-          We saved <strong>{actionData.values.handle}</strong> for {actionData.values.email}. You can sign in once your account is approved.
+          The username <strong>{actionData.values.handle}</strong> is saved for {actionData.values.email}. You can sign in when your account is approved.
         </p>
       </AuthPage>
     );

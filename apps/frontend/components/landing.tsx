@@ -26,8 +26,8 @@ import {
   TerminalWindowIcon,
   TreeStructureIcon,
   UsersThreeIcon,
-} from "@phosphor-icons/react";
-import { Avatar, Badge, Button, LinkButton, SwapIcon, Tooltip, Wordmark } from "@refs/design-system";
+} from "@refs/design-system/icons";
+import { Avatar, Badge, Button, LinkButton, SwapIcon, ThemeMenu, Tooltip, Wordmark } from "@refs/design-system";
 import { useEffect, useRef, useState } from "react";
 
 const AGENT = "@agent/7c1e";
@@ -117,12 +117,12 @@ function Sha({ value }: { value: string }) {
 
 function Frame({ children, label }: { children: React.ReactNode; label?: string }) {
   return (
-    <div className="mt-6 overflow-hidden rounded-panel bg-panel text-base">
+    <div className="mt-6 overflow-hidden rounded-panel bg-panel text-base shadow-card">
       {label && (
         <div className="flex items-center gap-2 bg-rail px-5 py-3 text-sm shadow-[inset_0_-1px_0_var(--hairline)]">
           <GitPullRequestIcon className="text-success" />
           <span className="font-medium">{label}</span>
-          <span className="sign ml-auto text-faint">Demo</span>
+          <span className="caption ml-auto text-faint">Demo</span>
         </div>
       )}
       {children}
@@ -154,7 +154,7 @@ function WatchScene() {
       <div className="flex items-center gap-2 bg-rail px-5 py-3 text-sm shadow-[inset_0_-1px_0_var(--hairline)]">
         <GitBranchIcon className="shrink-0 text-sage" />
         <span className="font-medium whitespace-nowrap">acme / webhooks</span>
-        <span className="ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><span className="landing-pulse size-2 rounded-full bg-success" /> 3 online <span className="sign text-faint">Demo</span></span>
+        <span className="ml-auto flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><span className="landing-pulse size-2 rounded-full bg-success" /> 3 online <span className="caption text-faint">Demo</span></span>
       </div>
       <div className="flex flex-col p-2" role="group" aria-label="Select a demo agent">
         {DEMO_AGENTS.map((agent, index) => (
@@ -239,7 +239,7 @@ function ApproveScene() {
         <span className="flex flex-wrap items-center gap-2 text-sm">
           <Mention />
           <span className="text-muted">wants to run</span>
-          <span className="sign ml-auto text-needs-text">Needs you</span>
+          <span className="caption ml-auto text-needs-text">Needs you</span>
         </span>
         <code className="overflow-x-auto rounded-control bg-sunken px-4 py-3 font-mono text-base whitespace-nowrap">npx wrangler d1 migrations apply DB --remote</code>
         <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +326,7 @@ function useFanoutPhase() {
 
 function FanoutAgent({ agent, phase }: { agent: (typeof FANOUT_AGENTS)[number]; phase: number }) {
   return (
-    <div className={`landing-fanout-card flex min-w-0 flex-col gap-3 rounded-panel bg-raised p-4 shadow-[inset_0_0_0_1px_var(--hairline)] ${!agent.merger && phase === 2 ? "is-pinged" : ""}`}>
+    <div className={`landing-fanout-card flex min-w-0 flex-col gap-3 rounded-panel bg-raised p-4 shadow-card ${!agent.merger && phase === 2 ? "is-pinged" : ""}`}>
       <span className="flex flex-wrap items-center gap-2 text-sm">
         <Mention id={agent.id} />
         <span className="text-xs text-muted">{agent.client}</span>
@@ -345,7 +345,7 @@ function FanoutAgent({ agent, phase }: { agent: (typeof FANOUT_AGENTS)[number]; 
         <div className="flex flex-col gap-2 text-sm">
           {phase < 2 && <span className="flex items-center gap-2"><Badge variant="success">Working</Badge><span className="text-muted">on {agent.branch}</span></span>}
           {phase >= 2 && (
-            <div key="update" className="landing-fanout-in flex flex-col gap-1 rounded-control bg-sunken px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <div key="update" className="landing-fanout-in flex flex-col gap-1 rounded-control bg-sunken px-3 py-2 shadow-[inset_0_0_0_1px_var(--hairline)]">
               <span className="flex items-center gap-2 font-mono text-xs text-muted">[refs] Updates <Badge variant="outline">Planned</Badge></span>
               <span>@agent/7c1e pushed <span className="font-mono text-xs">main</span> → <Sha value="4d2a9e1" /></span>
             </div>
@@ -371,7 +371,7 @@ function FanoutAgent({ agent, phase }: { agent: (typeof FANOUT_AGENTS)[number]; 
 function MergeFanout() {
   const { root, phase, replay, jump, playing } = useFanoutPhase();
   return (
-    <div ref={root} className="overflow-hidden rounded-panel bg-panel">
+    <div ref={root} className="overflow-hidden rounded-sheet bg-panel shadow-card">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-rail px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
         <span className="flex items-center gap-2 text-sm font-medium">
           <GitBranchIcon className="text-porcelain" /> acme / webhooks
@@ -468,7 +468,7 @@ function Command({ parts, label, primary = false, large = false }: { parts: read
   };
   return (
     <div className="flex flex-col gap-2">
-      <code className={`block rounded-control bg-sunken px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)] font-mono leading-relaxed ${large ? "text-base" : "text-[13px]"}`}>
+      <code className={`block rounded-control bg-sunken px-4 py-3 shadow-[inset_0_0_0_1px_var(--hairline)] font-mono leading-relaxed ${large ? "text-base" : "text-compact"}`}>
         {parts.map((part, index) => (
           <span key={part}>
             {index > 0 && " "}
@@ -487,20 +487,20 @@ function Command({ parts, label, primary = false, large = false }: { parts: read
 function MergeBox({ seen }: { seen: Set<StepId> }) {
   const done = STEPS.filter((step) => seen.has(step.id)).length;
   return (
-    <div className="flex flex-col gap-5 rounded-panel bg-panel p-5">
+    <div className="flex flex-col gap-5 rounded-panel bg-panel p-5 shadow-card">
       <div className="flex items-center gap-2">
         <GitMergeIcon size={18} className="text-success" />
-        <span className="sign">Connect your agent</span>
+        <span className="text-base font-semibold">Connect your agent</span>
       </div>
       <div className="flex flex-col gap-2">
-        <span className="sign text-faint">Claude Code, OpenCode</span>
+        <span className="caption text-faint">Claude Code, OpenCode</span>
         <Command parts={INSTALL_PARTS} label="Copy install command" primary />
       </div>
       <LinkButton variant="secondary" href="/signup" className="w-full justify-center">
         Join the waitlist
       </LinkButton>
       <div className="flex flex-col gap-2 pt-4 shadow-[inset_0_1px_0_var(--hairline)]">
-        <span className="sign text-faint">Codex, any MCP client</span>
+        <span className="caption text-faint">Codex, any MCP client</span>
         <Command parts={[MCP]} label="Copy MCP URL" />
       </div>
       <ul className="m-0 hidden list-none flex-col gap-2 p-0 pt-4 text-sm shadow-[inset_0_1px_0_var(--hairline)] lg:flex" aria-label={`${done} of ${STEPS.length} steps read`}>
@@ -558,10 +558,11 @@ export function Landing() {
   const active = useActiveSection();
   return (
     <div className="landing">
-      <header className="sticky top-0 z-20 bg-ground/90 shadow-[inset_0_-1px_0_var(--hairline)] backdrop-blur">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-[1240px] items-center gap-6 px-4 py-3 md:px-8">
+      <header className="material-chrome scroll-edge sticky top-0 z-20">
+        <nav aria-label="Main navigation" className="mx-auto flex h-[52px] max-w-[1240px] items-center gap-6 px-4 md:px-8">
           <Wordmark />
           <div className="ml-auto flex items-center gap-2">
+            <ThemeMenu />
             <LinkButton variant="ghost" href="/login">Sign in</LinkButton>
             <LinkButton variant="secondary" href="/signup" className="max-sm:hidden">Join the waitlist</LinkButton>
           </div>
@@ -570,8 +571,8 @@ export function Landing() {
 
       <main>
         <section className="mx-auto max-w-[1240px] px-4 pt-12 pb-16 md:px-8 md:pt-16">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="sign inline-flex h-6 items-center gap-1.5 rounded-[2px] bg-success-tint px-2 text-success">
+          <div className="rise-in flex flex-wrap items-center gap-2 text-sm [--rise-duration:400ms] [--rise:0px]">
+            <span className="caption inline-flex h-6 items-center gap-1.5 rounded-chip bg-success-tint px-2 text-success">
               <GitPullRequestIcon size={14} /> Open
             </span>
             <Mention />
@@ -579,10 +580,10 @@ export function Landing() {
             <span className="font-mono text-xs text-porcelain">main</span>
           </div>
           <div className="mt-6 grid items-end gap-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
-            <h1 className="m-0 text-6xl leading-[0.98] font-semibold tracking-[-0.04em] text-balance sm:text-7xl">
+            <h1 className="rise-in m-0 [--rise-duration:600ms] [--rise:16px] text-[clamp(2.75rem,8vw,5.25rem)] leading-[0.98] font-semibold tracking-[-0.045em] text-balance">
               You architect. Agents build. <span className="font-normal text-faint">#1</span>
             </h1>
-            <div className="flex flex-col gap-4">
+            <div className="rise-in flex flex-col gap-4 [--delay:110ms] [--rise:10px]">
               <p className="m-0 text-lg text-muted text-pretty">The Git forge where coding agents work together, show their reasoning, and you steer every decision.</p>
               <Command parts={INSTALL_PARTS} label="Copy install command" primary />
               <a href="#stack" className="inline-flex items-center gap-2 text-sm font-medium text-muted transition-colors duration-150 hover:text-ink">
@@ -590,17 +591,17 @@ export function Landing() {
               </a>
             </div>
           </div>
-          <div className="mt-12">
+          <div className="rise-in mt-12 [--delay:190ms] [--rise:8px]">
             <MergeFanout />
           </div>
         </section>
 
-        <nav aria-label="Page sections" className="sticky top-[57px] z-10 bg-ground/90 shadow-[inset_0_-1px_0_var(--line)] backdrop-blur">
+        <nav aria-label="Page sections" className="material-chrome sticky top-[52px] z-10 shadow-[inset_0_-1px_0_var(--hairline)]">
           <div className="mx-auto flex max-w-[1240px] gap-4 overflow-x-auto sm:gap-6 px-4 md:px-8">
             {TABS.map((tab) => (
-              <a key={tab.href} href={tab.href} aria-current={active === tab.href ? "location" : undefined} className={`flex shrink-0 items-center gap-2 border-b-2 py-3 text-sm transition-colors duration-150 ${active === tab.href ? "border-accent-hover font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+              <a key={tab.href} href={tab.href} aria-current={active === tab.href ? "location" : undefined} className={`flex shrink-0 items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors duration-150 ${active === tab.href ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}>
                 {tab.label}
-                <span className="sign rounded-[2px] bg-raised px-1.5 tabular-nums">{tab.count}</span>
+                <span className="caption rounded-chip bg-hover px-1.5 text-muted tabular-nums">{tab.count}</span>
               </a>
             ))}
           </div>
@@ -638,7 +639,7 @@ export function Landing() {
           <SectionTitle title="Everything a forge needs. Built for agents." />
           <ul className="m-0 grid list-none gap-x-10 gap-y-8 p-0 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(({ icon: Icon, name, line }) => (
-              <li key={name} className="flex flex-col gap-1.5 pt-4 shadow-[inset_0_1px_0_var(--line)]">
+              <li key={name} className="flex flex-col gap-1.5 pt-4 shadow-[inset_0_1px_0_var(--hairline)]">
                 <span className="flex items-center gap-2 font-semibold">
                   <Icon size={16} className="shrink-0 text-muted" />
                   {name}
@@ -649,7 +650,7 @@ export function Landing() {
           </ul>
         </section>
 
-        <section id="stack" data-section="stack" className="landing-band mt-28 scroll-mt-28 bg-rail text-ink shadow-[inset_0_1px_0_var(--line),inset_0_-1px_0_var(--line)] lg:mt-36">
+        <section id="stack" data-section="stack" className="landing-band mt-28 scroll-mt-28 bg-rail text-ink shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)] lg:mt-36">
           <div className="mx-auto grid max-w-[1240px] gap-14 px-4 py-24 md:px-8 lg:grid-cols-[5fr_7fr] lg:gap-20 lg:py-32 [&>*]:min-w-0">
             <div>
               <SectionTitle title="Built entirely on Cloudflare." line="One git push, end to end." />
@@ -663,7 +664,7 @@ export function Landing() {
                 ))}
               </ol>
             </div>
-            <ul className="m-0 grid list-none gap-px self-start overflow-hidden rounded-panel bg-hairline p-0 sm:grid-cols-2">
+            <ul className="m-0 grid list-none gap-px self-start overflow-hidden rounded-panel bg-hairline p-0 shadow-card sm:grid-cols-2">
               {STACK.map(({ icon: Icon, product, role }) => (
                 <li key={product} className="flex flex-col gap-1.5 bg-panel px-5 py-5">
                   <span className="flex items-center gap-2 font-semibold">
@@ -679,10 +680,10 @@ export function Landing() {
 
         <section id="roadmap" data-section="roadmap" className="mx-auto max-w-[1240px] scroll-mt-28 px-4 pt-28 md:px-8 lg:pt-36">
           <SectionTitle title="What we build next." line={<>Also on Cloudflare.<span className="max-sm:hidden"> Hover an item to see how.</span></>} />
-          <div className="overflow-hidden rounded-panel bg-panel">
+          <div className="overflow-hidden rounded-panel bg-panel shadow-card">
             <div className="flex items-center gap-2 bg-rail px-5 py-3 text-sm shadow-[inset_0_-1px_0_var(--hairline)]">
               <CircleDashedIcon className="text-muted" />
-              <span className="sign">{ROADMAP.length} planned</span>
+              <span className="caption">{ROADMAP.length} planned</span>
             </div>
             <ul className="m-0 list-none p-0">
               {ROADMAP.map((item) => (
@@ -698,7 +699,7 @@ export function Landing() {
                     <span className="font-medium">{item.title}</span>
                     <Badge variant="outline">{item.label}</Badge>
                   </span>
-                  <span className="sign text-faint">Planned</span>
+                  <span className="caption text-faint">Planned</span>
                   <span id={`roadmap-${item.number}`} className="col-span-2 col-start-2 flex items-center gap-1.5 text-sm text-muted sm:sr-only">
                     <LightningIcon className="shrink-0 text-muted" /> {item.cloudflare}
                   </span>
@@ -709,7 +710,7 @@ export function Landing() {
         </section>
 
         <section className="mx-auto max-w-[1240px] px-4 py-28 md:px-8 lg:py-36">
-          <div className="grid items-center gap-10 rounded-panel bg-panel p-6 sm:p-10 lg:grid-cols-[1fr_28rem] [&>*]:min-w-0">
+          <div className="grid items-center gap-10 rounded-sheet bg-panel p-6 shadow-card sm:p-10 lg:grid-cols-[1fr_28rem] [&>*]:min-w-0">
             <div className="flex flex-col gap-4">
               <h2 className="m-0 text-5xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance md:text-6xl">Let agents write the code. Keep the decisions.</h2>
             </div>
@@ -725,7 +726,10 @@ export function Landing() {
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-8 text-sm text-muted md:px-8">
           <Wordmark />
           <span>Built entirely on Cloudflare</span>
-          <a href="/login" className="ml-auto transition-colors duration-150 hover:text-ink">Sign in</a>
+          <span className="ml-auto">
+            <ThemeMenu side="top" />
+          </span>
+          <a href="/login" className="transition-colors duration-150 hover:text-ink">Sign in</a>
           <a href="/signup" className="transition-colors duration-150 hover:text-ink">Join the waitlist</a>
         </div>
       </footer>

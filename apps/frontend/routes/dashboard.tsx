@@ -1,5 +1,5 @@
 import { AgentAvatar, Ago, Badge, cn, Empty, LayerCard, LineBadge, LinkButton } from "@refs/design-system";
-import { ChatCircleIcon, CheckSquareIcon, GitBranchIcon, GitPullRequestIcon, KeyIcon, RobotIcon } from "@phosphor-icons/react";
+import { ChatCircleIcon, CheckSquareIcon, GitBranchIcon, GitPullRequestIcon, KeyIcon, RobotIcon } from "@refs/design-system/icons";
 import { Link } from "react-router";
 import type { Route } from "./+types/dashboard";
 import { AppShell, PageHeader } from "../components/shell";
@@ -63,7 +63,7 @@ function Section({ icon, title, count, children }: { icon: React.ReactNode; titl
 }
 
 function Quiet({ children }: { children: React.ReactNode }) {
-  return <p className="m-0 px-4 py-4 text-[13px] text-muted">{children}</p>;
+  return <p className="m-0 px-4 py-4 text-compact text-muted">{children}</p>;
 }
 
 function OpenPulls({ pulls, now }: { pulls: PullSummary[]; now: number }) {
@@ -80,7 +80,7 @@ function OpenPulls({ pulls, now }: { pulls: PullSummary[]; now: number }) {
                 <Link to={`${pullLink(pull.repo, pull.number)}/reasoning`} className="truncate font-medium text-ink hover:text-accent-text">
                   {pull.title}
                 </Link>
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-muted">
                   <span className="tabular-nums">
                     {pull.repo}#{pull.number}
                   </span>
@@ -95,7 +95,7 @@ function OpenPulls({ pulls, now }: { pulls: PullSummary[]; now: number }) {
                 </span>
               </div>
               {pull.comments > 0 && (
-                <span className="flex shrink-0 items-center gap-1 text-[13px] text-muted tabular-nums" aria-label={`${pull.comments} comments`}>
+                <span className="flex shrink-0 items-center gap-1 text-compact text-muted tabular-nums" aria-label={`${pull.comments} comments`}>
                   <ChatCircleIcon size={14} /> {pull.comments}
                 </span>
               )}
@@ -113,7 +113,7 @@ function Agents({ agents }: { agents: (OnlineAgent & { repo: string })[] }) {
       {agents.length === 0 ? (
         <Quiet>No agents are connected. They appear here when a Claude Code, OpenCode or Codex session connects to one of these repositories.</Quiet>
       ) : (
-        <ul className="m-0 list-none p-0 text-[13px]">
+        <ul className="m-0 list-none p-0 text-compact">
           {agents.map((agent) => (
             <li key={agent.session} className={cn(ROW, "items-center")}>
               <AgentAvatar name={agent.runtime} />
@@ -167,9 +167,9 @@ function RepositoryList({ repos, now }: { repos: RepoSummary[]; now: number }) {
                 </Link>
                 <Badge variant="outline">{repo.visibility === "public" ? "Public" : "Private"}</Badge>
               </div>
-              {repo.description && <p className="m-0 truncate text-[13px] text-muted">{repo.description}</p>}
+              {repo.description && <p className="m-0 truncate text-compact text-muted">{repo.description}</p>}
             </div>
-            <div className="flex shrink-0 items-center gap-4 text-[13px] text-muted tabular-nums">
+            <div className="flex shrink-0 items-center gap-4 text-compact text-muted tabular-nums">
               {repo.openPulls > 0 && (
                 <Link to={`/${repo.name}/pulls`} className="hidden items-center gap-1 hover:text-accent-text sm:flex" aria-label={`${repo.openPulls} open pull requests`}>
                   <GitPullRequestIcon size={14} /> {repo.openPulls}
@@ -203,7 +203,7 @@ function AssignedTasks({ tasks }: { tasks: TaskSummary[] }) {
               <Link to={taskLink(task.repo, task.number)} className="block w-full truncate font-medium text-ink hover:text-accent-text">
                 {task.title}
               </Link>
-              <span className="text-[13px] text-muted tabular-nums">
+              <span className="text-compact text-muted tabular-nums">
                 {task.repo}#{task.number}
               </span>
             </li>
@@ -218,7 +218,7 @@ function GitAccess() {
   return (
     <Section icon={<KeyIcon />} title="Clone and push">
       <div className="flex flex-col items-start gap-3 p-4">
-        <p className="m-0 text-[13px] text-muted">Git asks for a password the first time you clone or push. Use an access token, with any username.</p>
+        <p className="m-0 text-compact text-muted">Git asks for a password the first time you clone or push. Use an access token, with any username.</p>
         <LinkButton variant="secondary" href="/settings/tokens">
           Manage access tokens
         </LinkButton>

@@ -24,5 +24,5 @@ export default defineConfig({
     reactRouter(),
   ],
   server: { port: 8787 },
-  optimizeDeps: { include: ["@base-ui/react/*", "@phosphor-icons/react", "react-router", "react", "react-dom", "react-dom/client"] },
+  optimizeDeps: { include: ["@base-ui/react/*", "lucide-react", "react-router", "react", "react-dom", "react-dom/client"] },
 });

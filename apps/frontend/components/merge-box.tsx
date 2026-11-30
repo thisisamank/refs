@@ -1,5 +1,5 @@
 import { Banner, Button, cn } from "@refs/design-system";
-import { CheckCircleIcon, GitMergeIcon, InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, GitMergeIcon, InfoIcon, WarningCircleIcon } from "@refs/design-system/icons";
 import type { Mergeability } from "@refs/backend/contract";
 import { useState } from "react";
 import { useFetcher } from "react-router";
@@ -9,8 +9,8 @@ function Status({ icon, tone, title, children }: { icon: React.ReactNode; tone: 
     <div className="flex min-w-0 items-start gap-3">
       <span className={cn("mt-0.5 shrink-0 [&_svg]:size-5", tone)}>{icon}</span>
       <div className="flex min-w-0 flex-col">
-        <span className="text-[14px] font-semibold text-ink">{title}</span>
-        {children && <span className="text-[13px] text-muted [overflow-wrap:anywhere]">{children}</span>}
+        <span className="text-base font-semibold text-ink">{title}</span>
+        {children && <span className="text-compact text-muted [overflow-wrap:anywhere]">{children}</span>}
       </div>
     </div>
   );
@@ -24,7 +24,7 @@ export function MergeBox({ mergeability, base, head, canMerge }: { mergeability:
   const fetcher = useFetcher<{ intent: string; error: string | null }>();
   const [confirming, setConfirming] = useState(false);
   const merging = fetcher.state !== "idle";
-  const panel = "flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4 sm:flex-row sm:items-center sm:justify-between";
+  const panel = "flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4 shadow-card sm:flex-row sm:items-center sm:justify-between";
   if (!mergeability)
     return (
       <div className={cn(panel, "bg-success-tint")}>
@@ -60,7 +60,7 @@ export function MergeBox({ mergeability, base, head, canMerge }: { mergeability:
                 )}
               </fetcher.Form>
             ) : (
-              <span className="shrink-0 text-[13px] text-muted">Only people with write access can merge.</span>
+              <span className="shrink-0 text-compact text-muted">Only people with write access can merge.</span>
             )}
           </>
         ) : mergeability.state === "conflicts" ? (

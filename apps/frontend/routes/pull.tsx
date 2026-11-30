@@ -1,5 +1,5 @@
 import { AgentAvatar, Ago, Banner, Button, InputArea, LayerCard } from "@refs/design-system";
-import { GitMergeIcon, GitPullRequestIcon, TextAaIcon } from "@phosphor-icons/react";
+import { GitMergeIcon, GitPullRequestIcon, TextAaIcon } from "@refs/design-system/icons";
 import { MAX_BODY_LENGTH, pullLink, taskLink, type Attribution, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
 import { Fragment, useState } from "react";
 import { Link, data, useFetcher, useRouteLoaderData } from "react-router";

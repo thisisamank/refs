@@ -1,4 +1,4 @@
-import { GitMergeIcon, GitPullRequestIcon } from "@phosphor-icons/react";
+import { GitMergeIcon, GitPullRequestIcon } from "@refs/design-system/icons";
 import type { PullStatus } from "@refs/backend/contract";
 
 export const STATUS_LABEL: Record<PullStatus, string> = { open: "Open", closed: "Closed", merged: "Merged" };

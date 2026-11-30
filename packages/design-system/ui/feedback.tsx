@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon, InfoIcon, WarningCircleIcon } from "../icons";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { SwapIcon } from "../components/swap-icon";
 import { cn } from "./cn";
@@ -14,8 +14,13 @@ const LABEL_INK: Record<string, string> = {
   neutral: "var(--faint)",
 };
 
+/** The ink of a label colour, for a swatch outside a badge. */
+export function labelInk(color: string): string {
+  return LABEL_INK[color] ?? LABEL_INK.neutral;
+}
+
 const TONE: Record<string, string> = {
-  secondary: "bg-raised text-muted",
+  secondary: "bg-hover text-muted",
   outline: "text-muted shadow-[inset_0_0_0_1px_var(--line)]",
   primary: "bg-accent-tint text-accent-text",
   success: "bg-success-tint text-success",
@@ -27,14 +32,14 @@ const TONE: Record<string, string> = {
 
 export type BadgeVariant = keyof typeof TONE | keyof typeof LABEL_INK;
 
-/** A small squared plate. Status and role badges use tone; label colours show as a station dot. */
+/** A small chip. Status and role badges use tone; label colours show as a dot. */
 export function Badge({ variant = "secondary", className, children, ...props }: { variant?: BadgeVariant | string } & ComponentProps<"span">) {
   const ink = !(variant in TONE) ? LABEL_INK[variant] : undefined;
   return (
     <span
       className={cn(
-        "sign inline-flex h-5 shrink-0 items-center gap-1.5 rounded-[2px] px-1.5 tabular-nums",
-        ink ? "bg-raised text-ink" : TONE[variant] ?? TONE.secondary,
+        "caption inline-flex h-[20px] shrink-0 items-center gap-1.5 rounded-chip px-[7px] whitespace-nowrap tabular-nums",
+        ink ? "text-ink shadow-[inset_0_0_0_1px_var(--line)]" : TONE[variant] ?? TONE.secondary,
         className,
       )}
       {...props}
@@ -50,7 +55,7 @@ export function Banner({ variant = "info", title, description, children, classNa
   const error = variant === "error";
   const Icon = error ? WarningCircleIcon : variant === "success" ? CheckIcon : InfoIcon;
   return (
-    <div role={error ? "alert" : "status"} className={cn("flex gap-3 rounded-panel px-4 py-3 text-[13px]", error ? "bg-danger-tint text-ink" : variant === "success" ? "bg-success-tint text-ink" : "bg-raised text-ink", className)}>
+    <div role={error ? "alert" : "status"} className={cn("flex gap-3 rounded-control px-3.5 py-3 text-compact", error ? "bg-danger-tint text-ink shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_22%,transparent)]" : variant === "success" ? "bg-success-tint text-ink shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--success)_22%,transparent)]" : "bg-panel text-ink shadow-card", className)}>
       <Icon size={18} className={cn("mt-px shrink-0", error ? "text-danger" : variant === "success" ? "text-success" : "text-muted")} aria-hidden />
       <div className="flex min-w-0 flex-col gap-1">
         {title && <p className="m-0 font-semibold">{title}</p>}
@@ -64,11 +69,11 @@ export function Banner({ variant = "info", title, description, children, classNa
 /** The empty state of a list or page: a quiet icon, what is missing, and the next step. It enters in stages. */
 export function Empty({ icon, title, description, contents, size = "base", className }: { icon?: ReactNode; title: ReactNode; description?: ReactNode; contents?: ReactNode; size?: "sm" | "base"; className?: string }) {
   return (
-    <div className={cn("empty-enter flex flex-col items-center gap-3 text-center", size === "sm" ? "px-6 py-8" : "px-8 py-14", className)}>
-      {icon && <div className="text-faint [&_svg]:text-faint">{icon}</div>}
+    <div className={cn("empty-enter flex flex-col items-center gap-4 text-center", size === "sm" ? "px-6 py-8" : "px-8 py-14", className)}>
+      {icon && <div className="flex size-11 items-center justify-center rounded-panel bg-panel text-muted shadow-card [&_svg]:size-5 [&_svg]:text-muted">{icon}</div>}
       <div className="flex max-w-[52ch] flex-col items-center gap-1">
-        <h2 className="m-0 text-base font-semibold text-ink">{title}</h2>
-        {description && <p className="m-0 text-[13px] text-muted">{description}</p>}
+        <h2 className="m-0 text-callout font-semibold text-ink">{title}</h2>
+        {description && <p className="m-0 text-compact text-muted">{description}</p>}
       </div>
       {contents && <div className="flex flex-wrap items-center justify-center gap-2">{contents}</div>}
     </div>
@@ -91,9 +96,9 @@ export function ClipboardText({ text, size = "sm", className }: { text: string; 
     }
   };
   return (
-    <span className={cn("inline-flex max-w-full items-stretch overflow-hidden rounded-control bg-sunken shadow-[inset_0_0_0_1px_var(--line)]", className)}>
-      <code className={cn("min-w-0 truncate px-2.5 font-mono", size === "base" ? "py-1.5 text-[13px]" : "py-1 text-xs")}>{text}</code>
-      <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy"} className="pressable flex w-9 shrink-0 cursor-pointer items-center justify-center text-muted shadow-[inset_1px_0_0_var(--line)] hover:bg-hover hover:text-ink">
+    <span className={cn("inline-flex max-w-full items-stretch overflow-hidden rounded-control bg-sunken shadow-[inset_0_0_0_1px_var(--hairline)]", className)}>
+      <code className={cn("min-w-0 truncate px-2.5 font-mono", size === "base" ? "py-1.5 text-compact" : "py-1 text-xs")}>{text}</code>
+      <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy"} className="pressable flex w-9 shrink-0 cursor-pointer items-center justify-center text-muted shadow-[inset_1px_0_0_var(--hairline)] hover:bg-hover hover:text-ink">
         <SwapIcon active={copied} on={<CheckIcon size={15} className="text-success" />} off={<CopyIcon size={15} />} />
       </button>
       <span className="sr-only" role="status">

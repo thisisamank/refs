@@ -39,7 +39,7 @@ const BRANCH_INKS = ["var(--ochre)", "var(--sage)"];
 
 /**
  * A pull request drawn as a transit line: each commit is a station, the merge into the base is the interchange,
- * and every branch taken from a step leaves at 45°. Agent work is a hollow ring; a person's act is a filled cobalt roundel.
+ * and every branch taken from a step leaves at 45°. Agent work is a hollow ring; a person's act is a filled blue dot.
  */
 export function LineDiagram({ stations, branches = [], base, head, status, needsYou = false, current, className }: LineDiagramProps) {
   const frame = useRef<HTMLDivElement>(null);
@@ -61,7 +61,7 @@ export function LineDiagram({ stations, branches = [], base, head, status, needs
     element.scrollTo({ left: element.scrollLeft + box.left - left - element.clientWidth / 2, behavior: "smooth" });
   }, [current, SPACING]);
   const lanes = branches.length;
-  const mainY = 34 + lanes * LANE;
+  const mainY = 42 + lanes * LANE;
   const x = (index: number) => PAD + 12 + (index + 1) * SPACING;
   const end = x(stations.length);
   const branchEnds = branches.map((branch, lane) => (branch.at < 0 ? PAD + 12 : x(branch.at)) + (lane + 1) * LANE + SPACING * 1.5 + 10 + shortLabel(branch.label).length * 7);
@@ -70,7 +70,7 @@ export function LineDiagram({ stations, branches = [], base, head, status, needs
   const interchangeFill = status === "merged" ? "var(--success)" : "var(--panel)";
   const interchangeRing = status === "closed" ? "var(--faint)" : "var(--porcelain)";
   return (
-    <div ref={frame} className={cn("scroll-fade overflow-x-auto overflow-y-hidden rounded-panel bg-panel", className)}>
+    <div ref={frame} className={cn("scroll-fade overflow-x-auto overflow-y-hidden rounded-panel bg-panel shadow-card", className)}>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${head} has ${stations.length} ${stations.length === 1 ? "step" : "steps"} into ${base}`} className="block font-sans">
         {branches.map((branch, lane) => {
           const from = branch.at < 0 ? PAD + 12 : x(branch.at);
@@ -90,7 +90,7 @@ export function LineDiagram({ stations, branches = [], base, head, status, needs
         })}
 
         <path d={`M${PAD} ${mainY} H${end}`} fill="none" stroke="var(--porcelain)" strokeWidth={3} strokeLinecap="round" pathLength={1} className="line-draw" style={{ ["--line-length" as string]: 1 }} />
-        <text x={PAD} y={mainY - 12} fontSize={11} fill="var(--faint)" className="sign">
+        <text x={PAD} y={mainY - 20} fontSize={11} fill="var(--faint)" className="font-mono">
           {head}
         </text>
 
@@ -123,6 +123,7 @@ export function LineDiagram({ stations, branches = [], base, head, status, needs
         })}
 
         <g aria-label={status === "merged" ? `Merged into ${base}` : `Into ${base}`}>
+          {status === "merged" && <circle cx={end} cy={mainY} r={9} fill="none" stroke="var(--success)" strokeWidth={2} className="merge-ping" />}
           <circle cx={end} cy={mainY} r={9} fill={interchangeFill} stroke={interchangeRing} strokeWidth={2.5} />
           <text x={end + 16} y={mainY + 4} fontSize={12} fill="var(--muted)" className="font-mono">
             {base}

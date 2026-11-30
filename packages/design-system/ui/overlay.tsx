@@ -2,13 +2,14 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
-import { CheckIcon } from "@phosphor-icons/react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { CheckIcon } from "../icons";
+import { useRef, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Link } from "../provider";
 import { cn } from "./cn";
 
-const SURFACE = "rounded-panel bg-raised text-ink shadow-[0_0_0_1px_var(--line),0_16px_40px_-12px_rgb(0_0_0/0.5)]";
-const ROW = "flex w-full cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-left text-[13px] text-ink outline-none select-none data-[highlighted]:bg-hover data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted";
+const SURFACE = "material-popup rounded-panel text-ink shadow-surface";
+const SHEET = "rounded-sheet bg-raised text-ink shadow-surface";
+const ROW = "flex w-full cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 pointer-coarse:py-2.5 text-left text-compact text-ink outline-none select-none data-[highlighted]:bg-hover data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted";
 
 type Align = "start" | "center" | "end";
 
@@ -59,7 +60,7 @@ function MenuSeparator() {
 function MenuCheckboxItem({ checked, onCheckedChange, closeOnClick = false, children }: { checked: boolean; onCheckedChange: (checked: boolean) => void; closeOnClick?: boolean; children: ReactNode }) {
   return (
     <Menu.CheckboxItem checked={checked} onCheckedChange={(next) => onCheckedChange(next)} closeOnClick={closeOnClick} className={cn(ROW, "pl-7 relative")}>
-      <Menu.CheckboxItemIndicator className="absolute left-2 text-accent-text">
+      <Menu.CheckboxItemIndicator className="absolute left-2 flex [&_svg]:text-ink">
         <CheckIcon />
       </Menu.CheckboxItemIndicator>
       {children}
@@ -77,15 +78,17 @@ function MenuRadioGroup({ value, onValueChange, children }: { value: string; onV
 
 function MenuRadioItem({ value, children }: { value: string; children: ReactNode }) {
   return (
-    <Menu.RadioItem value={value} className={cn(ROW, "pl-7 relative")}>
-      <Menu.RadioItemIndicator className="absolute left-2.5 size-1.5 rounded-full bg-accent-hover" />
+    <Menu.RadioItem value={value} className={ROW}>
       {children}
+      <Menu.RadioItemIndicator className="ml-auto flex [&_svg]:text-ink">
+        <CheckIcon weight="bold" />
+      </Menu.RadioItemIndicator>
     </Menu.RadioItem>
   );
 }
 
 function MenuLabel({ children }: { children: ReactNode }) {
-  return <div className="sign px-2 pt-2 pb-1 text-faint">{children}</div>;
+  return <div className="caption px-2 pt-2 pb-1 text-faint">{children}</div>;
 }
 
 /** A menu of actions or links that opens from its trigger. */
@@ -104,21 +107,24 @@ export const DropdownMenu = Object.assign(MenuRoot, {
 const DIALOG_SIZE = { sm: "w-[min(26rem,calc(100vw-2rem))]", base: "w-[min(32rem,calc(100vw-2rem))]", lg: "w-[min(40rem,calc(100vw-2rem))]" };
 
 function DialogPopup({ size = "base", className, children }: { size?: keyof typeof DIALOG_SIZE; className?: string; children: ReactNode }) {
+  const popup = useRef<HTMLDivElement>(null);
+  /** No button is the default, so Return cannot confirm or cancel by accident. A field takes focus when there is one. */
+  const firstFocus = () => popup.current?.querySelector<HTMLElement>("input:not([type='hidden']), textarea") ?? popup.current;
   return (
     <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="backdrop fixed inset-0 z-50 bg-black/55" />
-      <BaseDialog.Popup className={cn("modal fixed top-[12vh] left-1/2 z-50 -translate-x-1/2 overflow-hidden outline-none", SURFACE, DIALOG_SIZE[size], className)}>{children}</BaseDialog.Popup>
+      <BaseDialog.Backdrop className="backdrop fixed inset-0 z-50" />
+      <BaseDialog.Popup ref={popup} initialFocus={firstFocus} className={cn("modal fixed top-[12vh] left-1/2 z-50 -translate-x-1/2 overflow-hidden outline-none max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-h-[88svh] max-sm:w-full max-sm:translate-x-0 max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]", SHEET, DIALOG_SIZE[size], className)}>{children}</BaseDialog.Popup>
     </BaseDialog.Portal>
   );
 }
 
-/** A modal that asks for a deliberate decision, such as deleting a repository. */
+/** A modal that asks for a deliberate decision, such as deleting a repository. On a phone it is a bottom sheet. */
 export const Dialog = Object.assign(DialogPopup, {
   Root: BaseDialog.Root,
   Trigger: BaseDialog.Trigger,
   Close: BaseDialog.Close,
   Title: ({ className, ...props }: ComponentProps<typeof BaseDialog.Title>) => <BaseDialog.Title className={cn("m-0 text-base font-semibold", className as string)} {...props} />,
-  Description: ({ className, ...props }: ComponentProps<typeof BaseDialog.Description>) => <BaseDialog.Description className={cn("m-0 text-[13px] text-muted", className as string)} {...props} />,
+  Description: ({ className, ...props }: ComponentProps<typeof BaseDialog.Description>) => <BaseDialog.Description className={cn("m-0 text-compact text-muted", className as string)} {...props} />,
 });
 
 function PopoverContent({ align = "center", side = "bottom", className, children }: { align?: Align; side?: "top" | "bottom"; className?: string; children: ReactNode }) {
@@ -135,7 +141,7 @@ function PopoverContent({ align = "center", side = "bottom", className, children
 export const Popover = Object.assign(BasePopover.Root, {
   Trigger: BasePopover.Trigger,
   Content: PopoverContent,
-  Title: ({ className, ...props }: ComponentProps<typeof BasePopover.Title>) => <BasePopover.Title className={cn("m-0 text-[13px] font-semibold", className as string)} {...props} />,
+  Title: ({ className, ...props }: ComponentProps<typeof BasePopover.Title>) => <BasePopover.Title className={cn("m-0 text-compact font-semibold", className as string)} {...props} />,
   Description: ({ className, ...props }: ComponentProps<typeof BasePopover.Description>) => <BasePopover.Description className={cn("m-0 text-xs text-muted", className as string)} {...props} />,
 });
 
@@ -148,7 +154,7 @@ export function Tooltip({ content, side = "top", align = "center", render, class
       </BaseTooltip.Trigger>
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} align={align} sideOffset={6} className="z-50">
-          <BaseTooltip.Popup className="popup tooltip max-w-72 rounded-control bg-ink px-2 py-1 text-xs text-ground">{content}</BaseTooltip.Popup>
+          <BaseTooltip.Popup className="popup tooltip max-w-72 rounded-chip bg-primary px-2 py-1 text-xs font-medium text-on-primary shadow-[0_4px_12px_-4px_rgb(0_0_0/0.35)]">{content}</BaseTooltip.Popup>
         </BaseTooltip.Positioner>
       </BaseTooltip.Portal>
     </BaseTooltip.Root>

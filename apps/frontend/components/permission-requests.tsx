@@ -13,10 +13,10 @@ export function PermissionRequests({ requests, now }: { requests: readonly Reque
   return (
     <section className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]" aria-label="Agents waiting for approval">
       {requests.map((request) => (
-        <div key={`${request.session}:${request.requestId}`} className={cn("flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4", request.canDecide && "shadow-[inset_0_0_0_1px_var(--needs)]")}>
+        <div key={`${request.session}:${request.requestId}`} className={cn("flex min-w-0 flex-col gap-3 rounded-panel bg-panel p-4 shadow-card", request.canDecide && "shadow-[0_0_0_1px_color-mix(in_oklab,var(--needs)_65%,transparent),0_0_0_4px_var(--needs-tint)]")}>
           <div className="flex min-w-0 items-start gap-2.5">
             <AgentAvatar name={request.agent} size="sm" />
-            <p className="m-0 min-w-0 flex-1 text-[13px] leading-snug text-muted">
+            <p className="m-0 min-w-0 flex-1 text-compact leading-snug text-muted">
               <span className="font-medium text-ink">{request.agent}</span> wants to use <code className="font-mono text-xs text-ink">{request.tool}</code>
               <span className="block text-xs text-faint">
                 <Ago at={request.at} now={now} />
@@ -33,9 +33,9 @@ export function PermissionRequests({ requests, now }: { requests: readonly Reque
             </p>
             {request.canDecide && <span aria-label="Needs your answer" role="img" className="needs-pulse mt-1.5 size-2 shrink-0 rounded-full bg-needs" />}
           </div>
-          {request.description && <p className="m-0 text-[13px] text-ink">{request.description}</p>}
-          {request.preview && <pre className="m-0 max-h-48 min-w-0 overflow-auto rounded-control bg-sunken p-3 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{request.preview}</pre>}
-          {request.canDecide ? <Decide request={request} /> : <p className="m-0 text-[13px] text-muted">Waiting for the agent's human to answer.</p>}
+          {request.description && <p className="m-0 text-compact text-ink">{request.description}</p>}
+          {request.preview && <pre className="m-0 max-h-48 min-w-0 overflow-auto rounded-control bg-sunken p-3 font-mono text-xs whitespace-pre-wrap shadow-[inset_0_0_0_1px_var(--hairline)] text-muted [overflow-wrap:anywhere]">{request.preview}</pre>}
+          {request.canDecide ? <Decide request={request} /> : <p className="m-0 text-compact text-muted">Waiting for the agent's human to answer.</p>}
         </div>
       ))}
     </section>

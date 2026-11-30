@@ -1,8 +1,9 @@
-import { CheckCircleIcon, GitBranchIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, GitBranchIcon } from "@refs/design-system/icons";
 import { pullLink, refsErrorCode } from "@refs/backend/contract";
 import { Ago, LineBadge, LinkButton, TabCount, Tabs } from "@refs/design-system";
 import { parseDecisions } from "@refs/protocol";
-import { Outlet, data, useLocation } from "react-router";
+import { Outlet, data } from "react-router";
+import { PendingView, under, useIntendedPath } from "../components/pending";
 import { AppLink } from "../components/link";
 import type { Route } from "./+types/pull-layout";
 import { PermissionRequests } from "../components/permission-requests";
@@ -48,7 +49,7 @@ const STATUS_TEXT = { open: "text-success", merged: "text-success", closed: "tex
 
 export default function PullLayout({ loaderData }: Route.ComponentProps) {
   const { pull, changes, permissions, now } = loaderData;
-  const { pathname } = useLocation();
+  const pathname = useIntendedPath();
   const base = pullLink(pull.repo, pull.number);
   const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/files") ? "files" : "conversation";
   const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, files: `${base}/files` };
@@ -67,7 +68,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
     render: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <AppLink {...props} href={hrefs[value]} />,
   });
   const meta = (edit: React.ReactNode) => (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[13px] text-muted">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-compact text-muted">
       <span className={`inline-flex items-center gap-1 font-medium ${STATUS_TEXT[pull.status]}`}>
         <PullStatusIcon status={pull.status} size={14} />
         {STATUS_LABEL[pull.status]}
@@ -120,7 +121,9 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
       <div className="mb-5">
         <Tabs variant="underline" value={current} tabs={[tab("reasoning", "Reasoning", decisions), tab("conversation", "Conversation", pull.comments), tab("files", "Files", changes?.files.length ?? 0)]} />
       </div>
-      <Outlet />
+      <PendingView kind="section" covers={(to) => under(to, base)}>
+        <Outlet />
+      </PendingView>
     </>
   );
 }

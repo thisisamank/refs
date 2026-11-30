@@ -1,5 +1,5 @@
 import { Button, Input } from "@refs/design-system";
-import { PencilSimpleIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon } from "@refs/design-system/icons";
 import { MAX_TITLE_LENGTH } from "@refs/backend/contract";
 import { useState } from "react";
 import { useFetcher } from "react-router";
@@ -15,7 +15,7 @@ export function TitleEditor({ title, number, meta }: { title: string; number: nu
   if (!editing) {
     return (
       <div className="flex flex-col gap-2.5">
-        <h1 className="m-0 min-w-0 text-[22px] leading-tight font-semibold break-words sm:text-[26px]">
+        <h1 className="m-0 min-w-0 text-heading leading-tight font-semibold break-words sm:text-title">
           {title} <span className="font-normal text-faint tabular-nums">#{number}</span>
         </h1>
         {meta(
@@ -37,7 +37,7 @@ export function TitleEditor({ title, number, meta }: { title: string; number: nu
         <Button type="button" variant="secondary" size="lg" onClick={() => setEditing(false)}>
           Cancel
         </Button>
-        {fetcher.data?.error && <p className="m-0 w-full text-[13px] text-danger">{fetcher.data.error}</p>}
+        {fetcher.data?.error && <p className="m-0 w-full text-compact text-danger">{fetcher.data.error}</p>}
       </fetcher.Form>
       {meta(null)}
     </div>

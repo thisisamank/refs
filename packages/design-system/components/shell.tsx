@@ -1,14 +1,16 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, PlusIcon, TagIcon, UserIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
+import { BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "../provider";
 import { Button, LinkButton } from "../ui/button";
 import { cn } from "../ui/cn";
 import { Banner } from "../ui/feedback";
+import { ThemeChoices, ThemeMenu, useRailHidden } from "../theme";
+import { Tooltip } from "../ui/overlay";
+import { AuthGraphic } from "./auth-graphic";
 import { DropdownMenu } from "../ui/overlay";
 import { Avatar, LogoMark, Wordmark } from "./brand";
-import { LayerCard } from "./surface";
 
 export interface Crumb {
   label: string;
@@ -24,12 +26,16 @@ export interface ShellState {
   showLabels: boolean;
   showWaitlist: boolean;
   pathname: string;
-  busy: boolean;
   onSignOut: () => void;
   onSwitchNamespace: (slug: string) => void;
 }
 
-type Icon = ComponentType<{ size?: number; weight?: "regular" | "fill"; className?: string }>;
+
+/**
+ * The shared page column: the header, the tabs and the content all align to it. It is narrow, so a page reads
+ * as one calm column; `wide` is for pages that show code side by side.
+ */
+const column = (wide: boolean) => cn("mx-auto w-full px-4 sm:px-8", wide ? "max-w-[1360px]" : "max-w-[1080px]");
 
 function RailLink({ href, icon: Glyph, active, children }: { href: string; icon: Icon; active: boolean; children: ReactNode }) {
   return (
@@ -37,12 +43,11 @@ function RailLink({ href, icon: Glyph, active, children }: { href: string; icon:
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition-colors duration-150",
-        active ? "bg-raised font-medium text-ink" : "text-muted hover:bg-hover hover:text-ink",
+        "flex h-8 items-center gap-2.5 rounded-control px-2 text-compact font-medium transition-colors duration-150 pointer-coarse:h-10",
+        active ? "bg-hover text-ink" : "text-muted hover:bg-hover hover:text-ink",
       )}
     >
-      {active && <span aria-hidden className="absolute top-1/2 -left-3 h-4 w-0.5 -translate-y-1/2 rounded-full bg-accent-hover" />}
-      <Glyph size={16} weight={active ? "fill" : "regular"} className={active ? "text-ink" : "text-faint"} />
+      <Glyph size={16} weight={active ? "bold" : "regular"} className={active ? "text-ink" : "text-faint"} />
       {children}
     </Link>
   );
@@ -53,19 +58,19 @@ function NamespaceSwitcher({ current, label, namespaces, onSwitch }: { current: 
   const Glyph = kind === "org" ? BuildingsIcon : UserIcon;
   const face = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-control bg-raised text-muted">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-control text-muted shadow-control">
         <Glyph size={14} />
       </span>
       <span className="flex min-w-0 flex-col text-left leading-tight">
-        <span className="truncate text-[13px] font-semibold text-ink">{label}</span>
-        <span className="text-[11px] text-faint">{kind === "org" ? "Organization" : "Personal"}</span>
+        <span className="truncate text-compact font-semibold text-ink">{label}</span>
+        <span className="text-xs text-faint">{kind === "org" ? "Organization" : "Personal"}</span>
       </span>
     </span>
   );
-  if (namespaces.length < 2) return <div className="flex items-center px-1 py-1.5">{face}</div>;
+  if (namespaces.length < 2) return <div className="flex items-center px-1.5 py-1.5">{face}</div>;
   return (
     <DropdownMenu>
-      <DropdownMenu.Trigger aria-label="Switch account or organization" className="flex w-full cursor-pointer items-center gap-2 rounded-control px-1 py-1.5 transition-colors hover:bg-hover">
+      <DropdownMenu.Trigger aria-label="Switch account or organization" className="flex w-full cursor-pointer items-center gap-2 rounded-control px-1.5 py-1.5 transition-colors duration-150 hover:bg-hover data-[popup-open]:bg-hover">
         {face}
         <CaretUpDownIcon size={14} className="shrink-0 text-faint" />
       </DropdownMenu.Trigger>
@@ -89,15 +94,14 @@ function Rail({ state }: { state: ShellState }) {
   const { pathname, namespace } = state;
   const home = namespace ? `/${namespace}` : "/";
   const inTasks = pathname === "/tasks" || pathname === "/tasks/new" || /^\/[^/]+\/[^/]+\/tasks(\/|$)/.test(pathname);
-  const inSettings = pathname.startsWith("/settings/") || pathname === "/tasks/labels" || pathname.startsWith("/admin/");
   const inOverview = pathname === "/" || pathname === home;
   return (
-    <div className="flex h-full flex-col gap-5 px-3 py-4">
-      <div className="px-2">
+    <div className="flex h-full flex-col gap-4 px-3 pt-3.5 pb-4">
+      <div className="flex h-7 items-center px-1.5">
         <Wordmark />
       </div>
       <NamespaceSwitcher current={namespace} label={state.org} namespaces={state.namespaces} onSwitch={state.onSwitchNamespace} />
-      <nav aria-label="Main" className="flex flex-col gap-0.5">
+      <nav aria-label="Main" className="flex flex-col gap-px">
         <RailLink href={home} icon={HouseIcon} active={inOverview}>
           Overview
         </RailLink>
@@ -105,8 +109,8 @@ function Rail({ state }: { state: ShellState }) {
           Tasks
         </RailLink>
       </nav>
-      <nav aria-label="Settings" className="flex flex-col gap-0.5">
-        <span className="sign px-2.5 pb-1.5 text-faint">Settings</span>
+      <nav aria-label="Settings" className="flex flex-col gap-px">
+        <span className="caption px-2 pb-1.5 text-faint">Settings</span>
         <RailLink href="/settings/tokens" icon={KeyIcon} active={pathname === "/settings/tokens"}>
           Access tokens
         </RailLink>
@@ -139,8 +143,8 @@ function MobileRail({ state }: { state: ShellState }) {
         <ListIcon size={18} />
       </BaseDialog.Trigger>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="backdrop fixed inset-0 z-50 bg-black/55" />
-        <BaseDialog.Popup className="fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] bg-rail shadow-[1px_0_0_var(--hairline)] outline-none transition-[translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full motion-reduce:transition-none">
+        <BaseDialog.Backdrop className="backdrop fixed inset-0 z-50" />
+        <BaseDialog.Popup className="fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] bg-rail shadow-surface outline-none transition-[translate] duration-300 ease-drawer data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full motion-reduce:transition-none">
           <BaseDialog.Close render={<Button variant="ghost" shape="square" aria-label="Close navigation" className="hit-area absolute top-3 right-3" />}>
             <XIcon size={16} />
           </BaseDialog.Close>
@@ -148,6 +152,26 @@ function MobileRail({ state }: { state: ShellState }) {
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
+  );
+}
+
+/** Lets a keyboard user jump past the rail and the header. It shows only when it has focus. */
+function SkipLink() {
+  return (
+    <a href="#content" className="sr-only rounded-control bg-primary px-3 py-2 text-compact font-medium text-on-primary shadow-surface focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50">
+      Skip to content
+    </a>
+  );
+}
+
+/** Hides or shows the rail on wide screens, like the sidebar button of a desktop app. Narrow screens use the drawer. */
+function RailToggle() {
+  const [hidden, toggle] = useRailHidden();
+  const label = hidden ? "Show sidebar" : "Hide sidebar";
+  return (
+    <Tooltip content={label} side="bottom" render={<Button variant="ghost" shape="square" aria-label={label} aria-pressed={!hidden} onClick={toggle} className="hit-area -ml-1.5 max-md:hidden" />}>
+      <SidebarIcon size={16} />
+    </Tooltip>
   );
 }
 
@@ -161,7 +185,7 @@ function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person
         <div className="flex items-center gap-2.5 px-2 py-2">
           <Avatar name={user.name} size="base" />
           <span className="flex min-w-0 flex-col leading-tight">
-            <span className="truncate font-medium">{user.name}</span>
+            <span className="truncate text-compact font-medium">{user.name}</span>
             <span className="truncate text-xs text-muted">{user.email}</span>
           </span>
         </div>
@@ -180,7 +204,9 @@ function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person
           </DropdownMenu.LinkItem>
         )}
         <DropdownMenu.Separator />
-        <DropdownMenu.Item variant="danger" onClick={onSignOut}>
+        <ThemeChoices />
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item icon={<SignOutIcon />} onClick={onSignOut}>
           Sign out
         </DropdownMenu.Item>
       </DropdownMenu.Content>
@@ -207,22 +233,17 @@ function CreateMenu() {
   );
 }
 
-function NavigationProgress({ busy }: { busy: boolean }) {
-  if (!busy) return null;
-  return (
-    <div role="progressbar" aria-label="Loading page" className="navigation-progress pointer-events-none absolute inset-x-0 bottom-0 h-px overflow-hidden">
-      <div className="navigation-progress-bar h-full bg-accent-hover" />
-    </div>
-  );
-}
-
 function Crumbs({ trail }: { trail: Crumb[] }) {
   return (
-    <nav aria-label="Location" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+    <nav aria-label="Location" className="flex min-w-0 items-center gap-1.5 text-compact">
       {trail.map((crumb, i) => (
         <span key={crumb.href} className={cn("min-w-0 items-center gap-1.5", i < trail.length - 2 ? "hidden sm:flex" : "flex", i === trail.length - 2 && "max-sm:[&>span:first-child]:hidden")}>
-          {i > 0 && <span className="text-faint">/</span>}
-          <Link href={crumb.href} aria-current={i === trail.length - 1 ? "page" : undefined} className={cn("truncate hover:text-ink", i === trail.length - 1 ? "font-medium text-ink" : "text-muted")}>
+          {i > 0 && (
+            <span aria-hidden className="text-faint/60">
+              /
+            </span>
+          )}
+          <Link href={crumb.href} aria-current={i === trail.length - 1 ? "page" : undefined} className={cn("truncate rounded-chip hover:text-ink", i === trail.length - 1 ? "font-medium text-ink" : "text-muted")}>
             {crumb.label}
           </Link>
         </span>
@@ -231,51 +252,69 @@ function Crumbs({ trail }: { trail: Crumb[] }) {
   );
 }
 
-/** The signed-in frame: a signage rail on the left, the header with location and actions, then the page. */
-export function AppShell({ state, crumbs = [], subnav, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; children: ReactNode }) {
+/**
+ * The header floats over the page as a translucent material. Its hairline is a scroll edge when the header
+ * stands alone, and a fixed divider when it carries tabs.
+ */
+function Header({ subnav, wide, children }: { subnav?: ReactNode; wide: boolean; children: ReactNode }) {
+  return (
+    <header className={cn("material-chrome sticky top-0 z-20", subnav ? "shadow-[inset_0_-1px_0_var(--hairline)]" : "scroll-edge")}>
+      <div className={cn(column(wide), "flex h-13 items-center gap-3")}>{children}</div>
+      {subnav && <div className={column(wide)}>{subnav}</div>}
+    </header>
+  );
+}
+
+/** The signed-in frame: a quiet rail on the left, the floating header with location and actions, then the page. */
+export function AppShell({ state, crumbs = [], subnav, wide = false, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; wide?: boolean; children: ReactNode }) {
   const { user } = state;
   const trail: Crumb[] = [...(state.org ? [{ label: state.org, href: state.namespace ? `/${state.namespace}` : "/" }] : []), ...crumbs];
   if (!user) {
     return (
       <>
-        <header className="sticky top-0 z-20 bg-ground/90 shadow-[inset_0_-1px_0_var(--hairline)] backdrop-blur-sm">
-          <NavigationProgress busy={state.busy} />
-          <div className="mx-auto flex h-13 max-w-[1280px] items-center gap-4 px-4 sm:px-6">
-            <Wordmark />
-            {trail.length > 0 && <span aria-hidden className="h-4 w-px bg-hairline" />}
-            <Crumbs trail={trail} />
-            <LinkButton variant="secondary" size="sm" href="/login" className="ml-auto">
+        <SkipLink />
+        <Header subnav={subnav} wide={wide}>
+          <Wordmark />
+          {trail.length > 0 && <span aria-hidden className="h-4 w-px bg-line" />}
+          <Crumbs trail={trail} />
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeMenu />
+            <LinkButton variant="secondary" size="sm" href="/login">
               Sign in
             </LinkButton>
           </div>
-          {subnav && <div className="mx-auto max-w-[1280px] px-4 sm:px-6">{subnav}</div>}
-        </header>
-        <main className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6">{children}</main>
+        </Header>
+        <main id="content" tabIndex={-1} className={cn(column(wide), "overflow-x-clip py-8 outline-none")}>
+          {children}
+        </main>
       </>
     );
   }
   return (
     <div className="flex min-h-svh">
-      <aside className="sticky top-0 hidden h-svh w-[232px] shrink-0 overflow-y-auto bg-rail shadow-[inset_-1px_0_0_var(--hairline)] md:block">
+      <SkipLink />
+      <aside className="rail sticky top-0 hidden h-svh w-[240px] shrink-0 overflow-y-auto bg-rail shadow-[inset_-1px_0_0_var(--hairline)] md:block">
         <Rail state={state} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 bg-ground/90 backdrop-blur-sm">
-          <NavigationProgress busy={state.busy} />
-          <div className="flex h-13 items-center gap-3 px-4 sm:px-8">
-            <MobileRail state={state} />
-            <span className="md:hidden">
-              <LogoMark className="size-5 text-ink" />
-            </span>
-            <Crumbs trail={trail} />
-            <div className="ml-auto flex items-center gap-3">
-              <CreateMenu />
-              <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
-            </div>
+        <Header subnav={subnav} wide={wide}>
+          <MobileRail state={state} />
+          <RailToggle />
+          <span className="md:hidden">
+            <LogoMark className="size-5 text-ink" />
+          </span>
+          <span className="rail-hidden-only">
+            <LogoMark className="size-5 text-ink" />
+          </span>
+          <Crumbs trail={trail} />
+          <div className="ml-auto flex items-center gap-3">
+            <CreateMenu />
+            <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
           </div>
-          {subnav ? <div className="px-4 sm:px-8">{subnav}</div> : <div className="h-px bg-hairline" />}
-        </header>
-        <main className="w-full max-w-[1376px] px-4 py-7 sm:px-8">{children}</main>
+        </Header>
+        <main id="content" tabIndex={-1} className={cn(column(wide), "overflow-x-clip pt-8 pb-16 outline-none")}>
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -283,26 +322,35 @@ export function AppShell({ state, crumbs = [], subnav, children }: { state: Shel
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="m-0 text-[26px] leading-tight font-semibold tracking-[-0.01em]">{title}</h1>
-        {description && <p className="m-0 max-w-[70ch] text-[15px] text-muted">{description}</p>}
+        <h1 className="m-0 text-title leading-[1.2] font-semibold">{title}</h1>
+        {description && <p className="m-0 max-w-[70ch] text-base text-muted">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
+/** A sign-in or sign-up page: the form on one side, the product at work on the other. */
 export function AuthPage({ subtitle, error, children }: { subtitle: string; error?: string; children: ReactNode }) {
   return (
-    <main className="grid min-h-svh place-items-center px-4 py-12">
-      <div className="flex w-full max-w-[380px] flex-col gap-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Wordmark large />
-          <p className="m-0 text-[15px] text-muted">{subtitle}</p>
+    <main className="grid min-h-svh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="flex min-w-0 flex-col px-5 py-5 sm:px-10">
+        <div className="flex h-8 items-center justify-between">
+          <Wordmark />
+          <ThemeMenu />
         </div>
-        {error && <Banner variant="error" description={error} />}
-        <LayerCard className="p-6">{children}</LayerCard>
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="flex w-full max-w-[360px] flex-col gap-6">
+            <h1 className="m-0 text-title leading-[1.2] font-semibold">{subtitle}</h1>
+            {error && <Banner variant="error" description={error} />}
+            {children}
+          </div>
+        </div>
+      </div>
+      <div className="hidden p-3 pl-0 lg:block">
+        <AuthGraphic />
       </div>
     </main>
   );

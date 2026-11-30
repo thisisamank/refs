@@ -1,5 +1,5 @@
 import { Ago, Empty, LayerCard, LineBadge, LinkButton, Tabs } from "@refs/design-system";
-import { ArrowRightIcon, ChatCircleIcon, GitPullRequestIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, ChatCircleIcon, GitPullRequestIcon, PlusIcon } from "@refs/design-system/icons";
 import { pullLink, taskLink } from "@refs/backend/contract";
 
 import { Link, useNavigate } from "react-router";
@@ -41,6 +41,13 @@ export default function RepoPulls({ loaderData }: Route.ComponentProps) {
           icon={<GitPullRequestIcon size={40} />}
           title={status === "open" ? "No open pull requests" : "No closed pull requests"}
           description={status === "open" ? "Open one to propose merging a branch." : "Merged and closed pull requests show up here."}
+          contents={
+            status === "open" && (
+              <LinkButton variant="secondary" href={`/${repo}/compare`} icon={<PlusIcon />}>
+                New pull request
+              </LinkButton>
+            )
+          }
         />
       ) : (
         <LayerCard>
@@ -55,9 +62,9 @@ export default function RepoPulls({ loaderData }: Route.ComponentProps) {
                     <Link to={`${pullLink(repo, pull.number)}/reasoning`} className="font-semibold text-ink hover:text-accent-text">
                       {pull.title}
                     </Link>
-                    <span className="text-[13px] text-faint tabular-nums">#{pull.number}</span>
+                    <span className="text-compact text-faint tabular-nums">#{pull.number}</span>
                   </div>
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-muted">
                     <span className="inline-flex max-w-full items-center gap-1.5">
                       <LineBadge name={pull.head} />
                       <ArrowRightIcon size={10} aria-label="into" className="shrink-0 text-faint" />
@@ -75,7 +82,7 @@ export default function RepoPulls({ loaderData }: Route.ComponentProps) {
                   </span>
                 </div>
                 {pull.comments > 0 && (
-                  <Link to={pullLink(repo, pull.number)} className="flex shrink-0 items-center gap-1 text-[13px] text-muted tabular-nums hover:text-accent-text" aria-label={`${pull.comments} comments`}>
+                  <Link to={pullLink(repo, pull.number)} className="flex shrink-0 items-center gap-1 text-compact text-muted tabular-nums hover:text-accent-text" aria-label={`${pull.comments} comments`}>
                     <ChatCircleIcon size={14} /> {pull.comments}
                   </Link>
                 )}

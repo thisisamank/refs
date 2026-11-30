@@ -1,6 +1,6 @@
 import { Banner, Button, Empty, InputArea } from "@refs/design-system";
 import { LayerCard, Ago } from "@refs/design-system";
-import { ArrowsClockwiseIcon, PathIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, PathIcon } from "@refs/design-system/icons";
 import { MAX_BODY_LENGTH, type CommitSummary, type OnlineAgent } from "@refs/backend/contract";
 
 import { parseDecisions, type DecisionRecord } from "@refs/protocol";
@@ -37,7 +37,7 @@ function Revisit({ entry, refName, agents, draft, onDraft }: { entry: Entry; ref
   }, [draft]);
 
   return (
-    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-panel bg-raised p-4 shadow-[inset_0_0_0_1px_var(--accent)]">
+    <fetcher.Form method="post" className="reveal flex flex-col gap-3 rounded-panel bg-panel p-4 shadow-[0_0_0_1px_var(--accent-hover),0_0_0_4px_var(--accent-tint)]">
       <input type="hidden" name="intent" value="revisit" />
       <input type="hidden" name="ref" value={refName} />
       <input type="hidden" name="commit" value={entry.commit.hash} />
@@ -76,16 +76,16 @@ function Detail({ entry, supersededBy, onSelect, shared }: { entry: Entry; super
   return (
     <LayerCard>
       <LayerCard.Secondary className="font-normal">
-        <a href={`/${shared.repo}/commit/${commit.hash}`} className="shrink-0 rounded-control bg-sunken px-1.5 py-0.5 font-mono text-xs text-ink hover:text-accent-text">
+        <a href={`/${shared.repo}/commit/${commit.hash}`} className="shrink-0 rounded-chip bg-sunken px-1.5 py-0.5 shadow-[inset_0_0_0_1px_var(--hairline)] font-mono text-xs text-ink hover:text-accent-text">
           {commit.hash.slice(0, 7)}
         </a>
-        <span className="min-w-0 truncate text-[13px]">
+        <span className="min-w-0 truncate text-compact">
           {commit.title} · {commit.author} · <Ago at={commit.committedAt} now={shared.now} />
         </span>
       </LayerCard.Secondary>
       <LayerCard.Primary className="flex flex-col gap-5 p-4">
         {supersededBy && (
-          <p className="m-0 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+          <p className="m-0 flex flex-wrap items-center gap-x-2 text-compact text-muted">
             Reconsidered later.
             <button type="button" onClick={() => onSelect(supersededBy.key)} className="cursor-pointer rounded-control text-accent-text transition-colors duration-150 hover:text-accent-hover">
               See the decision that replaced it
@@ -125,7 +125,7 @@ export function HistoryReasoning({ commits, ...shared }: Shared & { commits: rea
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-[13px] text-muted tabular-nums">
+      <p className="m-0 text-compact text-muted tabular-nums">
         {entries.length} {entries.length === 1 ? "decision" : "decisions"}
         {reconsidered > 0 && ` · ${reconsidered} reconsidered`}
         {assumptions > 0 && ` · ${assumptions} ${assumptions === 1 ? "assumption" : "assumptions"} to check`}

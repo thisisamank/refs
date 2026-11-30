@@ -1,4 +1,4 @@
-import { AtIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, ShieldWarningIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { AtIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, ShieldWarningIcon, WarningCircleIcon } from "@refs/design-system/icons";
 import type { MentionState, OnlineAgent } from "@refs/backend/contract";
 import { AgentAvatar, Ago, Button, Checkbox, DropdownMenu } from "@refs/design-system";
 import { useState } from "react";
@@ -62,7 +62,7 @@ export const RUN_STATES: ReadonlySet<MentionState["state"]> = new Set(["working"
 export function RunRows({ mentions }: { mentions: readonly MentionState[] }) {
   return mentions.map((mention, index) => (
     <TimelineRow key={index} tone="event" offset="top-[13px]">
-      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-[13px] text-muted [overflow-wrap:anywhere]">
+      <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-compact text-muted [overflow-wrap:anywhere]">
         <MentionIcon state={mention.state} />
         <AgentAvatar name={mention.agent} size="xs" />
         <span className="min-w-0">
@@ -85,7 +85,7 @@ function MentionIcon({ state }: { state: MentionState["state"] }) {
 export function MentionStates({ mentions }: { mentions: readonly MentionState[] }) {
   if (!mentions.length) return null;
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 px-4 py-2.5 text-[13px] text-muted shadow-[inset_0_1px_0_var(--hairline)]">
+    <ul className="m-0 flex list-none flex-col gap-1 px-4 py-2.5 text-compact text-muted shadow-[inset_0_1px_0_var(--hairline)]">
       {mentions.map((mention, index) => (
         <li key={index} className="flex items-center gap-2">
           <MentionIcon state={mention.state} />

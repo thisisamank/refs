@@ -1,5 +1,5 @@
 import { Ago, Badge, Banner, Button, InputArea, LayerCard } from "@refs/design-system";
-import { ArrowCounterClockwiseIcon, CheckCircleIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CheckCircleIcon } from "@refs/design-system/icons";
 import type { Attribution, LineRange, MentionState, OnlineAgent, ReviewThread, TimelineItem } from "@refs/backend/contract";
 import { useEffect, useState } from "react";
 import { Link, useFetcher } from "react-router";
@@ -82,11 +82,11 @@ export function ReviewThreadCard({
           {thread.range ? (
             <pre className="m-0 overflow-x-auto bg-sunken px-4 py-2.5 font-mono text-xs shadow-[inset_0_-1px_0_var(--hairline)]">{thread.code}</pre>
           ) : (
-            <p className="m-0 bg-sunken px-4 py-2.5 text-[13px] font-medium shadow-[inset_0_-1px_0_var(--hairline)]">{thread.code}</p>
+            <p className="m-0 bg-sunken px-4 py-2.5 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">{thread.code}</p>
           )}
           {comments.map((comment) => (
             <div key={comment.id} className="px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
-              <p className="m-0 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <p className="m-0 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-compact text-muted">
                 <ActorMark by={comment.by} />
                 <ActorName by={comment.by} />
                 <Ago at={comment.at} now={now} />

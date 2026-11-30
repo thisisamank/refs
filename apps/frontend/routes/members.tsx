@@ -78,7 +78,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
 
         <section className="flex flex-col gap-3">
           <h2 className="m-0 text-base font-semibold">Members</h2>
-          <LayerCard className="p-0">
+          <LayerCard>
             <Table>
               <Table.Header>
                 <Table.Row>
@@ -119,7 +119,7 @@ export default function Members({ loaderData, actionData }: Route.ComponentProps
               <Empty size="sm" title="No pending invitations" description="Invite someone above. Their link shows here until they join." />
             </LayerCard>
           ) : (
-            <LayerCard className="p-0">
+            <LayerCard>
               <Table>
                 <Table.Header>
                   <Table.Row>

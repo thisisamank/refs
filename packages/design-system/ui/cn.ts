@@ -3,9 +3,11 @@ import { extendTailwindMerge } from "tailwind-merge";
 const merge = extendTailwindMerge({
   extend: {
     theme: {
-      color: ["ground", "rail", "panel", "raised", "sunken", "hover", "hairline", "line", "ink", "muted", "faint", "accent", "accent-hover", "accent-text", "accent-tint", "on-accent", "needs", "needs-text", "needs-tint", "success", "success-tint", "danger", "danger-tint", "caution", "porcelain", "ochre", "sage"],
-      radius: ["control", "panel"],
-      font: ["sans", "sign", "mono"],
+      color: ["ground", "rail", "panel", "raised", "sunken", "hover", "control", "control-hover", "field", "hairline", "line", "ink", "muted", "faint", "primary", "primary-hover", "on-primary", "accent", "accent-hover", "accent-text", "accent-tint", "on-accent", "needs", "needs-text", "needs-tint", "success", "success-tint", "danger", "danger-tint", "caution", "porcelain", "ochre", "sage"],
+      radius: ["chip", "control", "panel", "sheet"],
+      shadow: ["card", "control", "surface"],
+      font: ["sans", "mono"],
+      text: ["title", "heading", "headline", "callout", "compact"],
     },
   },
 });

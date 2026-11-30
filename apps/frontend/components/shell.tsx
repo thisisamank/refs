@@ -1,13 +1,17 @@
 import { AppShell as ShellLayout, type Crumb } from "@refs/design-system";
-import { useLocation, useNavigation, useRouteLoaderData, useSubmit } from "react-router";
+import { useRouteLoaderData, useSubmit } from "react-router";
 import type { loader as rootLoader } from "../root";
+import { PendingView, under, useIntendedPath } from "./pending";
 
 export { AuthPage, PageHeader } from "@refs/design-system";
 
-export function AppShell({ crumbs, subnav, children }: { crumbs?: Crumb[]; subnav?: React.ReactNode; children: React.ReactNode }) {
+/**
+ * The app frame around a page. `keeps` is the path a layout inside this frame stays on screen for; a navigation
+ * under it is that layout's to show, and every other one replaces the whole page.
+ */
+export function AppShell({ crumbs, subnav, keeps, wide, children }: { crumbs?: Crumb[]; subnav?: React.ReactNode; keeps?: string; wide?: boolean; children: React.ReactNode }) {
   const root = useRouteLoaderData<typeof rootLoader>("root");
-  const { pathname } = useLocation();
-  const busy = useNavigation().state !== "idle";
+  const pathname = useIntendedPath();
   const submit = useSubmit();
   const state = {
     org: root?.org ?? "",
@@ -18,13 +22,14 @@ export function AppShell({ crumbs, subnav, children }: { crumbs?: Crumb[]; subna
     showMembers: root?.can.manageMembers ?? false,
     showLabels: root?.can.manageLabels ?? false,
     pathname,
-    busy,
     onSignOut: () => submit(null, { method: "post", action: "/logout" }),
     onSwitchNamespace: (namespace: string) => submit({ namespace }, { method: "post", action: "/switch" }),
   };
   return (
-    <ShellLayout state={state} crumbs={crumbs} subnav={subnav}>
-      {children}
+    <ShellLayout state={state} crumbs={crumbs} subnav={subnav} wide={wide}>
+      <PendingView top covers={(to) => !keeps || !under(to, keeps)}>
+        {children}
+      </PendingView>
     </ShellLayout>
   );
 }

@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@phosphor-icons/react": "^2.1.10",
     "@pierre/diffs": "^1.5.1",
     "@refs/backend": "*",
     "@refs/design-system": "*",

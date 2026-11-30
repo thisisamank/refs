@@ -17,9 +17,9 @@ export function readRepoForm(form: FormData): { owner: string; name: string; des
   return { owner: text("owner"), name: text("name"), description: text("description"), visibility: text("visibility") === "public" ? "public" : "private" };
 }
 
-export function VisibilityField({ defaultValue }: { defaultValue: Visibility }) {
+export function VisibilityField({ defaultValue, onChange }: { defaultValue: Visibility; onChange?: (value: Visibility) => void }) {
   return (
-    <Radio.Group legend="Visibility" name="visibility" defaultValue={defaultValue} appearance="card">
+    <Radio.Group legend="Visibility" name="visibility" defaultValue={defaultValue} onValueChange={(value) => onChange?.(value === "public" ? "public" : "private")} appearance="card">
       <Radio.Item value="private" label="Private" description="Only members of this namespace can see and clone it." />
       <Radio.Item value="public" label="Public" description="Anyone with the link can see and clone it. Only members can push." />
     </Radio.Group>
@@ -44,7 +44,7 @@ export function RepoForm({ submit, error, values, owners, allowImport }: { submi
           <>
             <Checkbox checked={setUp} onCheckedChange={(checked) => setSetUp(checked === true)} label="Add AGENTS.md, CLAUDE.md and README.md so agents can start" />
             <input type="hidden" name="set_up" value={setUp ? "1" : ""} />
-            <details open={Boolean(values?.importUrl)} className="group text-[13px]">
+            <details open={Boolean(values?.importUrl)} className="group text-compact">
               <summary className="w-fit cursor-pointer text-muted select-none hover:text-ink">Import an existing repository instead</summary>
               <div className="mt-3">
                 <Input label="Git URL" name="import_url" type="url" defaultValue={values?.importUrl} placeholder="https://github.com/owner/repo.git" description="A public repository over HTTPS. Its files replace the starter files." />

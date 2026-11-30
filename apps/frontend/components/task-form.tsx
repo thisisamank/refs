@@ -1,9 +1,10 @@
 import { Banner, Button, Input, InputArea, LayerCard, LinkButton, Select } from "@refs/design-system";
-import { TagIcon } from "@phosphor-icons/react";
+import { TagIcon } from "@refs/design-system/icons";
 import { LabelBadge, LabelPicker } from "@refs/design-system";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, NONE, type Choice, type Label } from "@refs/backend/contract";
 import { useState } from "react";
 import { Form, useNavigation } from "react-router";
+import { useLabelCreation } from "./label-creation";
 
 export interface TaskFormValues {
   title: string;
@@ -34,6 +35,7 @@ export function TaskForm({
   cancelHref: string;
 }) {
   const submitting = useNavigation().state === "submitting";
+  const creation = useLabelCreation();
   const [selected, setSelected] = useState(initialLabels);
   const chosen = labels.filter((label) => selected.includes(label.id));
   return (
@@ -47,7 +49,7 @@ export function TaskForm({
           <Select label="Assignee" name="assignee" defaultValue={values.assignee || NONE} items={optionItems(people, "Unassigned")} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className="sign text-faint">Labels</span>
+          <span className="caption text-faint">Labels</span>
           <div className="flex flex-wrap items-center gap-2">
             {chosen.map((label) => (
               <LabelBadge key={label.id} label={label} />
@@ -55,6 +57,7 @@ export function TaskForm({
             <LabelPicker
               labels={labels}
               selected={selected}
+              creation={creation}
               onToggle={(id, checked) => setSelected((previous) => (checked ? [...new Set([...previous, id])] : previous.filter((value) => value !== id)))}
               trigger={
                 <Button type="button" variant="secondary" size="sm" icon={<TagIcon />}>

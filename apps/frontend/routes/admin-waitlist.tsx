@@ -32,7 +32,7 @@ export default function AdminWaitlist({ loaderData, actionData }: Route.Componen
             <Empty size="sm" title="Nobody is waiting" description="New sign-ups appear here for approval." />
           </LayerCard>
         ) : (
-          <LayerCard className="p-0">
+          <LayerCard>
             <Table>
               <Table.Header>
                 <Table.Row>

@@ -10,7 +10,7 @@ import {
   TextAaIcon,
   TrashIcon,
   UserCircleIcon,
-} from "@phosphor-icons/react";
+} from "@refs/design-system/icons";
 import { Fragment, useEffect, useState } from "react";
 import { Link, data, redirect, useFetcher } from "react-router";
 import type { Route } from "./+types/task";
@@ -24,6 +24,7 @@ import { failed, formList, formText, found, signedIn, fullName, nowSeconds } fro
 import { TitleEditor } from "../components/title-editor";
 import { decidePermission } from "../lib/permissions";
 import { useOnSuccess } from "../components/use-on-success";
+import { useLabelCreation } from "../components/label-creation";
 import { ActorMark, ActorName, AgentName, EventLine, Field, GearButton, Timeline, TimelineRow, human, toneOf } from "../components/timeline";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => [{ title: loaderData ? `${loaderData.task.title} · ${loaderData.task.repo}#${loaderData.task.number} · refs` : "Task · refs" }];
@@ -135,7 +136,7 @@ function DeleteComment({ commentId, open, onOpenChange }: { commentId: string; o
           <input type="hidden" name="intent" value="delete-comment" />
           <input type="hidden" name="comment" value={commentId} />
           <Dialog.Close render={(props) => <Button {...props} variant="secondary">Cancel</Button>} />
-          <Button type="submit" variant="destructive" loading={fetcher.state !== "idle"}>
+          <Button type="submit" variant="primary" loading={fetcher.state !== "idle"}>
             Delete
           </Button>
         </fetcher.Form>
@@ -363,7 +364,7 @@ function SinglePicker({ intent, field, label, options, current, empty }: { inten
     <DropdownMenu>
       <DropdownMenu.Trigger render={settingsTrigger(label)} />
       <DropdownMenu.Content align="end" className="max-h-96 min-w-56 overflow-y-auto">
-        <div className="sign px-2 py-1.5 text-faint">{label}</div>
+        <div className="caption px-2 py-1.5 text-faint">{label}</div>
         <DropdownMenu.RadioGroup value={value} onValueChange={(next) => fetcher.submit({ intent, [field]: String(next) }, { method: "post" })}>
           {empty && <DropdownMenu.RadioItem value={NONE}>{empty}</DropdownMenu.RadioItem>}
           {options.map((option) => (
@@ -380,6 +381,7 @@ function SinglePicker({ intent, field, label, options, current, empty }: { inten
 function LabelsSection({ repo, all, current }: { repo: string; all: readonly Label[]; current: readonly Label[] }) {
   const fetcher = useFetcher<typeof action>();
   const [selected, setSelected] = useState(current.map((label) => label.id));
+  const creation = useLabelCreation();
   useEffect(() => setSelected(current.map((label) => label.id)), [current.map((label) => label.id).join()]);
   const save = () => {
     const before = current.map((label) => label.id).sort().join();
@@ -391,7 +393,7 @@ function LabelsSection({ repo, all, current }: { repo: string; all: readonly Lab
   };
   const shown = all.filter((label) => selected.includes(label.id));
   return (
-    <Field label="Labels" action={<LabelPicker labels={all} selected={selected} onToggle={(id, checked) => setSelected((previous) => (checked ? [...new Set([...previous, id])] : previous.filter((value) => value !== id)))} onClose={save} trigger={settingsTrigger("Edit labels")} />}>
+    <Field label="Labels" action={<LabelPicker labels={all} selected={selected} creation={creation} onToggle={(id, checked) => setSelected((previous) => (checked ? [...new Set([...previous, id])] : previous.filter((value) => value !== id)))} onClose={save} trigger={settingsTrigger("Edit labels")} />}>
       {shown.length ? (
         <div className="flex flex-wrap gap-1.5">
           {shown.map((label) => (
@@ -419,7 +421,7 @@ export default function TaskPage({ loaderData }: Route.ComponentProps) {
           title={task.title}
           number={task.number}
           meta={(edit) => (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] text-muted">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-compact text-muted">
               <StatusBadge status={task.status} />
               <span aria-hidden className="text-faint">·</span>
               <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">

@@ -1,6 +1,6 @@
 import { Badge, Banner, Button, Empty, Input, InputArea } from "@refs/design-system";
 import { AgentAvatar, Ago, LineDiagram } from "@refs/design-system";
-import { ArrowBendDownRightIcon, CompassIcon, GitBranchIcon, QuestionIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowBendDownRightIcon, CompassIcon, GitBranchIcon, QuestionIcon, WarningIcon } from "@refs/design-system/icons";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, type CommitSummary, type OnlineAgent, type ReviewThread } from "@refs/backend/contract";
 
 import { narrative, parseDecisions, type DecisionRecord } from "@refs/protocol";
@@ -86,7 +86,7 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
   if (draft === null) return null;
 
   return (
-    <fetcher.Form method="post" className="flex flex-col gap-3 rounded-lg border border-accent-hover bg-raised p-4">
+    <fetcher.Form method="post" className="reveal flex flex-col gap-3 rounded-panel bg-panel p-4 shadow-[0_0_0_1px_var(--accent-hover),0_0_0_4px_var(--accent-tint)]">
       <input type="hidden" name="decision" value={record.decisionId} />
       <input type="hidden" name="from" value={before} />
       <input type="hidden" name="title" value={`Instead of: ${record.decision}`.slice(0, MAX_TITLE_LENGTH)} />
@@ -134,9 +134,9 @@ function BranchFrom({ commit, step, title }: { commit: string; step: number; tit
   return (
     <>
       <Button type="button" variant="ghost" size="sm" icon={<GitBranchIcon />} onClick={open}>
-        Branch from here
+        Branch from here…
       </Button>
-      <dialog ref={dialog} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-xl bg-panel p-0 text-ink shadow-(--shadow-surface) backdrop:bg-black/40">
+      <dialog ref={dialog} className="m-auto w-[min(36rem,calc(100vw-2rem))] rounded-sheet bg-raised p-0 text-ink shadow-surface max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]">
         <fetcher.Form method="post" className="flex flex-col gap-3 p-5">
           <input type="hidden" name="intent" value="branch" />
           <input type="hidden" name="from" value={commit} />
@@ -220,7 +220,7 @@ function Summary({ steps, supersededIn }: { steps: readonly Step[]; supersededIn
     { count: steps.filter((step) => step.problems.length > 0).length, one: "unreadable record", many: "unreadable records", step: first((step) => step.problems.length > 0), tone: "text-danger" },
   ].filter((item) => item.count > 0);
   return (
-    <p className="m-0 text-[13px] text-muted tabular-nums">
+    <p className="m-0 text-compact text-muted tabular-nums">
       {steps.length} {steps.length === 1 ? "step" : "steps"}, oldest first
       {items.map((item) => (
         <span key={item.one}>
@@ -236,7 +236,7 @@ function Summary({ steps, supersededIn }: { steps: readonly Step[]; supersededIn
 
 function Pick({ label, onPick }: { label: string; onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer text-[13px] text-accent-text opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100">
+    <button type="button" onClick={onPick} className="shrink-0 cursor-pointer text-compact text-accent-text opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100">
       {label}
     </button>
   );
@@ -245,7 +245,7 @@ function Pick({ label, onPick }: { label: string; onPick: () => void }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <dt className="sign pt-0.5 text-faint max-sm:-mb-1.5">{label}</dt>
+      <dt className="caption pt-0.5 text-faint max-sm:-mb-1.5">{label}</dt>
       <dd className="m-0 min-w-0">{children}</dd>
     </>
   );
@@ -255,7 +255,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Prose({ text }: { text: string }) {
   const blocks = text.split(/\n{2,}/).map((block) => block.split("\n"));
   return (
-    <div className="flex max-w-[72ch] flex-col gap-2.5 text-[14px] leading-relaxed text-ink">
+    <div className="flex max-w-[72ch] flex-col gap-2.5 text-base leading-relaxed text-ink">
       {blocks.map((lines, index) =>
         lines.every((line) => /^\s*[-*] /.test(line)) ? (
           <ul key={index} className="m-0 flex list-disc flex-col gap-1 pl-5 marker:text-faint">
@@ -280,9 +280,9 @@ function Decision({ record, before, supersededIn }: { record: DecisionRecord; be
   const touches = [...record.affectedComponents, ...record.evidence];
   return (
     <div id={record.decisionId} className="flex scroll-mt-24 flex-col gap-3">
-      <div className={`overflow-hidden rounded-panel bg-panel ${superseded ? "opacity-60" : ""}`}>
+      <div className={`overflow-hidden rounded-panel bg-panel shadow-card ${superseded ? "opacity-60" : ""}`}>
         <div className="flex items-start justify-between gap-4 px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
-          <p className={`m-0 text-[14px] leading-snug font-semibold text-ink ${superseded ? "line-through decoration-faint" : ""}`}>{record.decision}</p>
+          <p className={`m-0 text-base leading-snug font-semibold text-ink ${superseded ? "line-through decoration-faint" : ""}`}>{record.decision}</p>
           {superseded ? (
             <a href={`#step-${supersededIn}`} className="shrink-0">
               <Badge variant="secondary">Reconsidered in step {supersededIn}</Badge>
@@ -295,7 +295,7 @@ function Decision({ record, before, supersededIn }: { record: DecisionRecord; be
             )
           )}
         </div>
-        <dl className="m-0 grid gap-x-6 gap-y-2.5 px-4 py-3 text-[13px] sm:grid-cols-[6rem_minmax(0,1fr)]">
+        <dl className="m-0 grid gap-x-6 gap-y-2.5 px-4 py-3 text-compact sm:grid-cols-[6rem_minmax(0,1fr)]">
           <Field label="Why">
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {record.reason.map((reason) => (
@@ -334,7 +334,7 @@ function Decision({ record, before, supersededIn }: { record: DecisionRecord; be
             <Field label="Touches">
               <span className="flex flex-wrap gap-1.5">
                 {touches.map((item) => (
-                  <code key={item} className="rounded-control bg-sunken px-1.5 py-0.5 text-xs text-muted">
+                  <code key={item} className="rounded-chip bg-sunken px-1.5 py-0.5 shadow-[inset_0_0_0_1px_var(--hairline)] text-xs text-muted">
                     {item}
                   </code>
                 ))}
@@ -371,11 +371,11 @@ function OnThisLine({ agents, branches }: { agents: readonly OnlineAgent[]; bran
   return (
     <aside className="flex flex-col gap-5 xl:sticky xl:top-24 xl:self-start">
       <section className="flex flex-col gap-2">
-        <h2 className="sign m-0 text-faint">On this line</h2>
+        <h2 className="caption m-0 text-faint">On this line</h2>
         {agents.length ? (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {agents.map((agent) => (
-              <li key={agent.session} className="flex items-start gap-2.5 text-[13px]">
+              <li key={agent.session} className="flex items-start gap-2.5 text-compact">
                 <AgentAvatar name={agent.runtime} size="xs" className="mt-0.5" />
                 <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate font-medium">
@@ -387,13 +387,13 @@ function OnThisLine({ agents, branches }: { agents: readonly OnlineAgent[]; bran
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-[13px] text-muted">No agent is working on this branch now.</p>
+          <p className="m-0 text-compact text-muted">No agent is working on this branch now.</p>
         )}
       </section>
       {branches.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="sign m-0 text-faint">Branches from this line</h2>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+          <h2 className="caption m-0 text-faint">Branches from this line</h2>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-compact">
             {branches.map(({ pull }) => (
               <li key={pull.number} className="flex items-center gap-2">
                 <GitBranchIcon className="shrink-0 text-ochre" />
@@ -461,7 +461,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
             const files = commit.files ?? [];
             const last = index === steps.length - 1;
             return (
-              <li key={commit.hash} id={`step-${index + 1}`} className="relative grid scroll-mt-24 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-4">
+              <li key={commit.hash} id={`step-${index + 1}`} className="group/step relative grid scroll-mt-24 grid-cols-[1.75rem_minmax(0,1fr)] gap-x-4">
                 <span id={commit.hash} className="absolute -top-24" />
                 <span className="flex flex-col items-center pt-1">
                   <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${index === current ? "text-ink shadow-[inset_0_0_0_3px_var(--porcelain)]" : "text-muted shadow-[inset_0_0_0_1.5px_var(--porcelain)]"}`}>{index + 1}</span>
@@ -469,28 +469,28 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
                 </span>
                 <div className={`flex min-w-0 flex-col gap-3.5 ${last ? "" : "pb-12"}`}>
                   <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-                    <h3 className="m-0 text-[16px] leading-snug font-semibold">{commit.title}</h3>
-                    <span className="text-[13px] text-muted">
+                    <h3 className="m-0 text-headline leading-snug font-semibold">{commit.title}</h3>
+                    <span className="text-compact text-muted">
                       {commit.pushedBy && isAgent(commit.pushedBy) ? <Opener by={commit.pushedBy} /> : commit.author} · <Ago at={commit.committedAt} now={now} /> ·{" "}
                       <a href={`/${pull.repo}/commit/${commit.hash}`} className="font-mono text-xs hover:text-accent-text">
                         {commit.hash.slice(0, 7)}
                       </a>
                     </span>
                     {loaderData.canResolve && (
-                      <span className="-ml-2 sm:ml-auto">
+                      <span className="-ml-2 transition-opacity duration-150 group-focus-within/step:opacity-100 sm:ml-auto [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/step:opacity-100">
                         <BranchFrom commit={commit.hash} step={index + 1} title={pull.title} />
                       </span>
                     )}
                   </div>
                   {story && <Prose text={story} />}
                   {unexplained(step) && (
-                    <p className="m-0 flex items-center gap-1.5 text-[13px] text-caution">
+                    <p className="m-0 flex items-center gap-1.5 text-compact text-caution">
                       <QuestionIcon className="shrink-0" />
                       This commit changes code without saying why.
                     </p>
                   )}
                   {problems.map((problem) => (
-                    <p key={problem} className="m-0 flex items-start gap-1.5 text-[13px] text-danger">
+                    <p key={problem} className="m-0 flex items-start gap-1.5 text-compact text-danger">
                       <WarningIcon className="mt-0.5 shrink-0" />
                       <span>
                         A decision record here could not be read. <span className="text-muted">{problem}</span>
@@ -501,7 +501,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
                     <Decision key={record.decisionId} record={record} before={index === 0 ? changes.base : steps[index - 1].commit.hash} supersededIn={supersededIn.get(record.decisionId)} />
                   ))}
                   {files.length > 0 && (
-                    <details className="text-[13px]">
+                    <details className="text-compact">
                       <summary className="w-fit cursor-pointer text-muted select-none hover:text-ink">
                         {files.length} {files.length === 1 ? "file" : "files"} changed
                       </summary>

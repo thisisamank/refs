@@ -1,5 +1,5 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon } from "../icons";
 import type { ComponentProps, ReactNode } from "react";
 import { Link } from "../provider";
 import { Button } from "./button";
@@ -14,14 +14,14 @@ export interface TabItem {
 }
 
 /**
- * A row of views. `underline` marks the active view with a line that ends in a station dot; `segmented` is a
- * compact switch between two or three filters.
+ * A row of views. `underline` marks the active view with an ink line; `segmented` is a compact switch
+ * between two or three filters, with segments of equal width.
  */
 export function Tabs({ tabs, value, onValueChange, variant = "underline", className, listClassName }: { tabs: readonly TabItem[]; value: string; onValueChange?: (value: string) => void; variant?: "underline" | "segmented"; size?: string; className?: string; listClassName?: string }) {
   const underline = variant === "underline";
   return (
     <BaseTabs.Root value={value} onValueChange={(next) => onValueChange?.(next as string)} className={className}>
-      <BaseTabs.List className={cn(underline ? "scroll-fade flex gap-6 overflow-x-auto pr-6 shadow-[inset_0_-1px_0_var(--hairline)] [scrollbar-width:none]" : "inline-flex rounded-control bg-sunken p-0.5", listClassName)}>
+      <BaseTabs.List className={cn(underline ? "scroll-fade flex gap-5 overflow-x-auto pr-6 shadow-[inset_0_-1px_0_var(--hairline)] [scrollbar-width:none]" : "inline-grid auto-cols-fr grid-flow-col rounded-control bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--hairline)]", listClassName)}>
         {tabs.map((tab) => (
           <BaseTabs.Tab
             key={tab.value}
@@ -29,10 +29,10 @@ export function Tabs({ tabs, value, onValueChange, variant = "underline", classN
             render={tab.render}
             nativeButton={tab.nativeButton}
             className={cn(
-              "group/tab inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[13px] whitespace-nowrap text-muted outline-none transition-colors duration-150 hover:text-ink focus-visible:text-ink data-[active]:text-ink",
+              "group/tab inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-compact whitespace-nowrap text-muted outline-none transition-colors duration-150 hover:text-ink focus-visible:text-ink data-[active]:text-ink",
               underline
-                ? "relative pt-1.5 pb-2.5 data-[active]:font-medium after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-[calc(100%+6px)] after:bg-transparent data-[active]:after:bg-accent-hover before:absolute before:-right-2.5 before:-bottom-0.5 before:size-1.5 before:rounded-full before:bg-transparent data-[active]:before:bg-accent-hover"
-                : "h-7 rounded-[2px] px-3 data-[active]:bg-raised data-[active]:shadow-[0_0_0_1px_var(--line)]",
+                ? "relative pt-1.5 pb-2.5 font-medium after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-transparent data-[active]:after:bg-ink"
+                : "h-7 justify-center rounded-chip px-3 font-medium data-[active]:bg-control data-[active]:shadow-control pointer-coarse:h-9",
             )}
           >
             {tab.label}
@@ -50,7 +50,7 @@ export function TabCount({ children }: { children: ReactNode }) {
 
 function BreadcrumbsRoot({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <nav aria-label="Location" className={cn("flex min-w-0 items-center gap-1.5 text-[13px]", className)}>
+    <nav aria-label="Location" className={cn("flex min-w-0 items-center gap-1.5 text-compact", className)}>
       {children}
     </nav>
   );
@@ -83,14 +83,14 @@ export function Pagination({ page, hasNextPage, setPage }: { page: number; perPa
 }
 
 function TableRoot({ className, ...props }: ComponentProps<"table">) {
-  return <table className={cn("w-full border-collapse text-left text-[13px]", className)} {...props} />;
+  return <table className={cn("w-full border-collapse text-left text-compact", className)} {...props} />;
 }
 
-/** A dense data table: hairline rows, signage headers, tabular numerals. */
+/** A dense data table: hairline rows, quiet headers, tabular numerals. */
 export const Table = Object.assign(TableRoot, {
   Header: (props: ComponentProps<"thead">) => <thead {...props} />,
   Body: (props: ComponentProps<"tbody">) => <tbody {...props} />,
   Row: ({ className, ...props }: ComponentProps<"tr">) => <tr className={cn("shadow-[inset_0_-1px_0_var(--hairline)] last:shadow-none", className)} {...props} />,
-  Head: ({ className, ...props }: ComponentProps<"th">) => <th className={cn("sign px-4 py-2.5 font-semibold text-faint", className)} {...props} />,
+  Head: ({ className, ...props }: ComponentProps<"th">) => <th className={cn("caption px-4 py-2.5 text-faint", className)} {...props} />,
   Cell: ({ className, ...props }: ComponentProps<"td">) => <td className={cn("px-4 py-3 align-middle", className)} {...props} />,
 });

@@ -1,17 +1,10 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useNavigate, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/root";
 import { refsContext, requestContext } from "./context";
-import { DesignSystemProvider } from "@refs/design-system";
+import { DesignSystemProvider, BOOT_SCRIPT } from "@refs/design-system";
 import { AppLink } from "./components/link";
 import { AppShell } from "./components/shell";
 import "./app.css";
-
-const THEME_SCRIPT = `(() => {
-  const query = matchMedia("(prefers-color-scheme: dark)");
-  const apply = () => { document.documentElement.dataset.mode = query.matches ? "dark" : "light"; };
-  apply();
-  query.addEventListener("change", apply);
-})();`;
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#111113"/><path d="M6.5 8h11M6.5 12h7M6.5 16h3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="14.6" cy="16" r="2.1" fill="#f6821f"/></svg>`,
@@ -45,7 +38,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
         <Meta />
         <Links />
       </head>
@@ -82,8 +75,8 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     <Providers>
       <AppShell>
         <div className="mx-auto flex max-w-xl flex-col gap-2 py-16 text-center">
-          <h1 className="m-0 text-2xl font-semibold">{notFound ? "Page not found" : "Something went wrong"}</h1>
-          <p className="m-0 text-[15px] text-muted">
+          <h1 className="m-0 text-title leading-[1.2] font-semibold">{notFound ? "Page not found" : "Something went wrong"}</h1>
+          <p className="m-0 text-base text-muted">
             {notFound ? "It doesn't exist, or you need to sign in to see it." : "The request failed. Try again in a moment."}
           </p>
         </div>

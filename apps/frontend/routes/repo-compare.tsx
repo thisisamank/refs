@@ -1,5 +1,5 @@
 import { Banner, Button, Input, InputArea, LayerCard } from "@refs/design-system";
-import { ArrowLeftIcon, GitPullRequestIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, GitPullRequestIcon } from "@refs/design-system/icons";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, pullLink, refsErrorCode, refsErrorDescription } from "@refs/backend/contract";
 import { Form, redirect, useSubmit } from "react-router";
 import type { Route } from "./+types/repo-compare";
@@ -42,8 +42,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 function BranchSelect({ name, label, value, branches }: { name: string; label: string; value: string; branches: readonly string[] }) {
   return (
     <label className="flex min-w-48 flex-col gap-1.5">
-      <span className="sign text-muted">{label}</span>
-      <select name={name} defaultValue={value} className="h-8 rounded-control bg-sunken px-2.5 font-mono text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--line)] focus-visible:outline-2 focus-visible:outline-accent-hover">
+      <span className="caption text-muted">{label}</span>
+      <select name={name} defaultValue={value} className="h-8 rounded-control bg-field px-2.5 font-mono text-compact text-ink shadow-[inset_0_0_0_1px_var(--line)] focus-visible:outline-2 focus-visible:outline-accent-hover">
         {!value && <option value="">Choose a branch</option>}
         {branches.map((branch) => (
           <option key={branch} value={branch}>
@@ -62,10 +62,10 @@ export default function RepoCompare({ loaderData, actionData }: Route.ComponentP
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="m-0 text-[22px] leading-tight font-semibold">Open a pull request</h1>
-        <p className="mt-1 mb-0 text-[13px] text-muted">Choose the branch to merge and the branch it merges into.</p>
+        <h1 className="m-0 text-heading leading-tight font-semibold">Open a pull request</h1>
+        <p className="mt-1 mb-0 text-compact text-muted">Choose the branch to merge and the branch it merges into.</p>
       </header>
-      <Form method="get" onChange={(event) => submit(event.currentTarget)} className="flex flex-wrap items-end gap-3 rounded-panel bg-panel p-4">
+      <Form method="get" onChange={(event) => submit(event.currentTarget)} className="flex flex-wrap items-end gap-3 rounded-panel bg-panel p-4 shadow-card">
         <BranchSelect name="base" label="Base" value={base} branches={branches} />
         <ArrowLeftIcon size={16} className="mb-2 text-faint" aria-label="merges into" />
         <BranchSelect name="head" label="Compare" value={head} branches={branches} />
@@ -94,7 +94,7 @@ export default function RepoCompare({ loaderData, actionData }: Route.ComponentP
               </Form>
             </LayerCard.Primary>
           </LayerCard>
-          <p className="m-0 text-[13px] text-muted tabular-nums">
+          <p className="m-0 text-compact text-muted tabular-nums">
             {changes.commits.length} {changes.commits.length === 1 ? "commit" : "commits"} · {changes.files.length} {changes.files.length === 1 ? "file" : "files"} changed ·{" "}
             <span className="font-mono">
               <span className="text-success">+{changes.additions}</span> <span className="text-danger">−{changes.deletions}</span>

@@ -31,8 +31,8 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
     <AuthPage subtitle={`Sign in to ${loaderData.org}`} error={actionData?.error}>
       <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-4">
         <input type="hidden" name="next" value={loaderData.next} />
-        <Input label="Email" name="email" type="email" defaultValue={actionData?.email} autoComplete="username" required autoFocus />
-        <Input label="Password" name="password" type="password" autoComplete="current-password" required />
+        <Input label="Email" name="email" type="email" size="lg" defaultValue={actionData?.email} autoComplete="username" required autoFocus />
+        <Input label="Password" name="password" type="password" size="lg" autoComplete="current-password" required />
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
           Sign in
         </Button>

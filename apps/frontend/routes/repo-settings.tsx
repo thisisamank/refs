@@ -1,6 +1,6 @@
 import { MAX_DESCRIPTION_LENGTH } from "@refs/backend/contract";
 import { Banner, Button, Dialog, Input, LayerCard } from "@refs/design-system";
-import { TrashIcon } from "@phosphor-icons/react";
+import { TrashIcon } from "@refs/design-system/icons";
 import { useState } from "react";
 import { Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/repo-settings";
@@ -44,7 +44,7 @@ function DeleteRepository({ name, error }: { name: string; error?: string }) {
       <Dialog.Trigger
         render={(props) => (
           <Button {...props} variant="secondary-destructive" icon={<TrashIcon />}>
-            Delete repository
+            Delete repository…
           </Button>
         )}
       />
@@ -74,6 +74,9 @@ function DeleteRepository({ name, error }: { name: string; error?: string }) {
 export default function RepoSettings({ loaderData, actionData }: Route.ComponentProps) {
   const submitting = useNavigation().state === "submitting";
   const updateError = actionData?.intent === "update" ? actionData.error : undefined;
+  const [description, setDescription] = useState(loaderData.description);
+  const [visibility, setVisibility] = useState(loaderData.visibility);
+  const changed = description !== loaderData.description || visibility !== loaderData.visibility;
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <section className="flex flex-col gap-3">
@@ -83,10 +86,10 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
         <LayerCard className="p-5">
           <Form method="post" className="flex flex-col gap-5">
             <input type="hidden" name="intent" value="update" />
-            <Input label="Description" name="description" defaultValue={loaderData.description} maxLength={MAX_DESCRIPTION_LENGTH} />
-            <VisibilityField defaultValue={loaderData.visibility} />
+            <Input label="Description" name="description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={MAX_DESCRIPTION_LENGTH} />
+            <VisibilityField defaultValue={loaderData.visibility} onChange={setVisibility} />
             <div>
-              <Button type="submit" variant="primary" loading={submitting}>
+              <Button type="submit" variant="primary" disabled={!changed} loading={submitting}>
                 Save changes
               </Button>
             </div>
@@ -98,7 +101,7 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
         <LayerCard className="flex-row flex-wrap items-center justify-between gap-4 p-5 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_40%,transparent)]">
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Delete this repository</span>
-            <span className="text-[13px] text-muted">Removes the repository, its history and its tasks permanently.</span>
+            <span className="text-compact text-muted">Removes the repository, its history and its tasks permanently.</span>
           </div>
           <DeleteRepository name={loaderData.name} error={actionData?.intent === "delete" ? actionData.error : undefined} />
         </LayerCard>

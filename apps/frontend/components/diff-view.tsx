@@ -1,6 +1,6 @@
-import { Empty, Tabs } from "@refs/design-system";
+import { Empty, Shimmer, Tabs } from "@refs/design-system";
 import { LayerCard } from "@refs/design-system";
-import { FileCodeIcon, FileDashedIcon } from "@phosphor-icons/react";
+import { FileCodeIcon, FileDashedIcon } from "@refs/design-system/icons";
 import type { ChangeFile, ChangeSet, Choice, OnlineAgent, ReviewThread } from "@refs/backend/contract";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 
@@ -51,7 +51,11 @@ function Unavailable({ file }: { file: ChangeFile }) {
 function Loading({ file }: { file: ChangeFile }) {
   return (
     <FileFrame file={file}>
-      <p className="m-0 text-[13px] text-muted">Loading diff…</p>
+      <div role="status" aria-label="Loading diff" className="flex flex-col gap-2.5">
+        {["w-[46%]", "w-[62%]", "w-[38%]", "w-[54%]"].map((width) => (
+          <Shimmer key={width} className={`h-2.5 ${width}`} />
+        ))}
+      </div>
     </FileFrame>
   );
 }
@@ -102,7 +106,7 @@ export function DiffView({ changes, review = null }: { changes: ChangeSet; revie
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] text-muted tabular-nums">
+        <span className="text-compact text-muted tabular-nums">
           {changes.files.length} {changes.files.length === 1 ? "file" : "files"} changed · <span className="font-mono text-xs text-success">+{changes.additions}</span> <span className="font-mono text-xs text-danger">−{changes.deletions}</span>
         </span>
         <Tabs

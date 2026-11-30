@@ -17,7 +17,7 @@ import {
   GitForkIcon,
   HourglassIcon,
   TagIcon,
-} from "@phosphor-icons/react";
+} from "../icons";
 import { isCommitHash, repoLink, taskLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
 import { formatDate } from "../format";
 import { Link } from "../provider";
@@ -44,7 +44,7 @@ export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; curre
     ...(signedIn ? [tab("tasks", "Tasks", repo.openTasks), tab("pulls", "Pull requests", repo.openPulls)] : []),
     ...(repo.can.admin ? [tab("settings", "Settings")] : []),
   ];
-  return <Tabs variant="underline" listClassName="border-b-0 pb-0" value={current} tabs={tabs} />;
+  return <Tabs variant="underline" listClassName="shadow-none" value={current} tabs={tabs} />;
 }
 
 export function RepoTitle({ repo, signedIn }: { repo: RepoSummary; signedIn: boolean }) {
@@ -52,7 +52,7 @@ export function RepoTitle({ repo, signedIn }: { repo: RepoSummary; signedIn: boo
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 items-center gap-3">
-        <h1 className="m-0 min-w-0 truncate text-[22px] leading-tight font-semibold">
+        <h1 className="m-0 min-w-0 truncate text-heading leading-tight font-semibold tracking-[-0.02em]">
           <span className="font-normal text-muted">{repo.name.slice(0, slash + 1)}</span>
           <Link href={`/${repo.name}`} className="text-ink hover:text-accent-text">
             {repo.name.slice(slash + 1)}
@@ -84,8 +84,8 @@ export function About({ repo, agents }: { repo: RepoSummary; agents: readonly On
       <LayerCard>
         <LayerCard.Secondary>About</LayerCard.Secondary>
         <LayerCard.Primary className="gap-3">
-          {repo.description && <p className="m-0 text-[13px] leading-relaxed text-ink">{repo.description}</p>}
-          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] tabular-nums">
+          {repo.description && <p className="m-0 text-compact leading-relaxed text-ink">{repo.description}</p>}
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-compact tabular-nums">
             {repo.origin?.kind === "fork" && repo.origin.repo && (
               <AboutRow icon={<GitForkIcon size={14} />}>
                 Forked from{" "}
@@ -115,9 +115,9 @@ function AgentsOnline({ repo, agents }: { repo: string; agents: readonly OnlineA
         Agents online <span className="font-normal text-faint tabular-nums">{agents.length}</span>
       </LayerCard.Secondary>
       {agents.length === 0 ? (
-        <p className="m-0 px-4 py-3 text-[13px] text-muted">No agents are connected right now.</p>
+        <p className="m-0 px-4 py-3 text-compact text-muted">No agents are connected right now.</p>
       ) : (
-        <ul className="m-0 list-none p-0 text-[13px]">
+        <ul className="m-0 list-none p-0 text-compact">
           {agents.map((agent) => (
             <li key={agent.session} className="flex items-center gap-2.5 px-4 py-2.5 shadow-[inset_0_-1px_0_var(--hairline)] last:shadow-none">
               <AgentAvatar name={agent.runtime} />
@@ -160,7 +160,7 @@ export function BranchPicker({ repo, refs, current }: { repo: string; refs: RefL
         }
       />
       <DropdownMenu.Content align="start" className="max-h-96 min-w-64 overflow-y-auto">
-        <div className="sign px-2 py-1.5 text-faint">Branches</div>
+        <DropdownMenu.Label>Branches</DropdownMenu.Label>
         {refs.branches.map((name) => (
           <DropdownMenu.LinkItem key={`b:${name}`} href={repoLink(repo, "tree", name)} icon={<GitBranchIcon />}>
             <span className={`flex flex-1 items-center justify-between gap-3 font-mono text-sm ${name === current ? "font-semibold" : ""}`}>
@@ -172,7 +172,7 @@ export function BranchPicker({ repo, refs, current }: { repo: string; refs: RefL
         {refs.tags.length > 0 && (
           <>
             <DropdownMenu.Separator />
-            <div className="sign px-2 py-1.5 text-faint">Tags</div>
+            <DropdownMenu.Label>Tags</DropdownMenu.Label>
             {refs.tags.map((name) => (
               <DropdownMenu.LinkItem key={`t:${name}`} href={repoLink(repo, "tree", name)} icon={<TagIcon />}>
                 <span className={`font-mono text-sm ${name === current ? "font-semibold" : ""}`}>{name}</span>
@@ -241,7 +241,7 @@ export function CommitBar({ repo, current, commit, now }: { repo: string; curren
           {commit.title}
         </Link>
       </div>
-      <div className="flex shrink-0 items-center gap-4 text-[13px] text-muted">
+      <div className="flex shrink-0 items-center gap-4 text-compact text-muted">
         <span className="hidden sm:inline">
           <Link href={repoLink(repo, "tree", commit.hash)} className="font-mono text-xs hover:text-accent-text">
             {commit.hash.slice(0, 7)}
@@ -263,7 +263,7 @@ function EntryIcon({ type }: { type: TreeEntry["type"] }) {
   return <FileIcon size={16} className="shrink-0 text-faint" />;
 }
 
-const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-2 text-[13px] shadow-[inset_0_-1px_0_var(--hairline)] last:shadow-none sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_7rem] hover:bg-hover transition-colors duration-150";
+const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-2 text-compact shadow-[inset_0_-1px_0_var(--hairline)] last:shadow-none sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_7rem] hover:bg-hover transition-colors duration-150";
 
 export function FileList({ repo, current, path, tree, now, last }: { repo: string; current: string; path: readonly string[]; tree: Tree; now: number; last?: LastChanges }) {
   return (
@@ -298,7 +298,7 @@ export function FileList({ repo, current, path, tree, now, last }: { repo: strin
                     {change.title}
                   </Link>
                 ) : last ? null : (
-                  <span className="inline-block h-3 w-40 animate-pulse rounded-control bg-sunken align-middle" />
+                  <span className="shimmer inline-block h-2.5 w-40 rounded-full align-middle" />
                 )}
               </span>
               <span className="text-right whitespace-nowrap text-muted">{change ? <span className="arrive"><Ago at={change.committedAt} now={last.asOf} /></span> : null}</span>
@@ -351,7 +351,7 @@ export function TreeView({
           {path.length > 0 ? (
             <PathBreadcrumbs repo={repo} current={current} path={path} />
           ) : (
-            <div className="hidden items-center gap-4 text-[13px] text-muted tabular-nums md:flex">
+            <div className="hidden items-center gap-4 text-compact text-muted tabular-nums md:flex">
               <span className="flex items-center gap-1.5">
                 <GitBranchIcon size={16} /> <span className="font-semibold text-ink">{refs.branches.length}</span> {plural(refs.branches.length, "branch", "branches").replace(/^\d+ /, "")}
               </span>
@@ -376,8 +376,8 @@ export function QuickSetup({ repo, cloneUrl }: { repo: string; cloneUrl: string 
       <LayerCard.Primary className="gap-5 p-5">
         <ClipboardText text={cloneUrl} size="base" />
         <section className="flex flex-col gap-2">
-          <h3 className="m-0 text-[14px] font-semibold">Create a new repository on the command line</h3>
-          <pre className="m-0 overflow-x-auto rounded-control bg-sunken px-4 py-3 font-mono text-[13px] leading-relaxed">{`echo "# ${repo}" >> README.md
+          <h3 className="m-0 text-base font-semibold">Create a new repository on the command line</h3>
+          <pre className="m-0 overflow-x-auto rounded-control bg-sunken px-4 py-3 font-mono text-compact leading-relaxed shadow-[inset_0_0_0_1px_var(--hairline)]">{`echo "# ${repo}" >> README.md
 git init -b main
 git add README.md
 git commit -m "first commit"
@@ -385,8 +385,8 @@ git remote add origin ${cloneUrl}
 git push -u origin main`}</pre>
         </section>
         <section className="flex flex-col gap-2">
-          <h3 className="m-0 text-[14px] font-semibold">Push an existing repository from the command line</h3>
-          <pre className="m-0 overflow-x-auto rounded-control bg-sunken px-4 py-3 font-mono text-[13px] leading-relaxed">{`git remote add origin ${cloneUrl}
+          <h3 className="m-0 text-base font-semibold">Push an existing repository from the command line</h3>
+          <pre className="m-0 overflow-x-auto rounded-control bg-sunken px-4 py-3 font-mono text-compact leading-relaxed shadow-[inset_0_0_0_1px_var(--hairline)]">{`git remote add origin ${cloneUrl}
 git push -u origin main`}</pre>
         </section>
         <p className="m-0 text-sm text-muted">

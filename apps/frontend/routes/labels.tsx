@@ -1,7 +1,7 @@
 import { LABEL_COLORS, MAX_LABEL_NAME_LENGTH } from "@refs/backend/contract";
 import { Banner, Button, Dialog, Empty, Input, Select, Table } from "@refs/design-system";
 import { LayerCard } from "@refs/design-system";
-import { PencilSimpleIcon, TagIcon, TrashIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon, TagIcon, TrashIcon } from "@refs/design-system/icons";
 import { useState } from "react";
 import { Link, useFetcher } from "react-router";
 import type { Route } from "./+types/labels";
@@ -61,7 +61,7 @@ function LabelFields({ label, intent, submit, onDone }: { label?: Label; intent:
     <fetcher.Form key={round} method="post" className="flex flex-col gap-4">
       <input type="hidden" name="intent" value={intent} />
       {label && <input type="hidden" name="id" value={label.id} />}
-      <div className="flex min-h-7 items-center gap-2 text-[13px] text-muted">
+      <div className="flex min-h-7 items-center gap-2 text-compact text-muted">
         Preview <LabelBadge label={{ name: name || "Label preview", color }} />
       </div>
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_10rem]">
@@ -102,7 +102,7 @@ function DeleteLabel({ label }: { label: Label }) {
           <input type="hidden" name="intent" value="delete" />
           <input type="hidden" name="id" value={label.id} />
           <Dialog.Close render={(props) => <Button {...props} variant="secondary">Cancel</Button>} />
-          <Button type="submit" variant="destructive" loading={fetcher.state !== "idle"}>
+          <Button type="submit" variant="primary" loading={fetcher.state !== "idle"}>
             Delete label
           </Button>
         </fetcher.Form>

@@ -2,7 +2,7 @@ import { Button, DropdownMenu, InputArea } from "@refs/design-system";
 import { getFiletypeFromFileName, parseDiffFromFile, type DiffLineAnnotation, type SelectedLineRange, type SelectionSide } from "@pierre/diffs";
 import { FileDiff, WorkerPoolContextProvider } from "@pierre/diffs/react";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
-import { UserIcon, XIcon } from "@phosphor-icons/react";
+import { UserIcon, XIcon } from "@refs/design-system/icons";
 import type { ChangeFile, ReviewThread } from "@refs/backend/contract";
 import { useEffect, useMemo, useState } from "react";
 import { Form } from "react-router";
@@ -46,7 +46,7 @@ function LineComposer({ file, range, revision, review, onClose }: { file: Change
         <input type="hidden" name="end" value={range.end} />
         <input type="hidden" name="endSide" value={range.endSide} />
         <div className="flex items-center justify-between gap-3">
-          <strong className="text-[13px] font-semibold">
+          <strong className="text-compact font-semibold">
             Comment on {single ? `line ${label(range.side, range.start)}` : `lines ${label(range.side, range.start)}–${label(range.endSide, range.end)}`}
           </strong>
           <Button type="button" variant="ghost" size="sm" shape="square" className="hit-area" aria-label="Cancel line comment" onClick={onClose}>

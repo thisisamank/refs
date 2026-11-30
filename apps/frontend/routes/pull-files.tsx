@@ -1,6 +1,6 @@
 import { Banner, Button, Empty, InputArea } from "@refs/design-system";
 import { LayerCard } from "@refs/design-system";
-import { CheckCircleIcon, GitDiffIcon, XCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, GitDiffIcon, XCircleIcon } from "@refs/design-system/icons";
 import { isReviewVerdict, pullLink, refsErrorCode } from "@refs/backend/contract";
 import { redirect, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-files";
