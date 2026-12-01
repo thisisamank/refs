@@ -64,21 +64,20 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 
 type Steering = Route.ComponentProps["loaderData"] & {
   revision: string;
-  task: number | null;
   base: string;
   now: number;
-  onTask: readonly OnlineAgent[];
+  onBranch: readonly OnlineAgent[];
 };
 const SteeringContext = createContext<Steering | null>(null);
 
 function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; before: string; draft: string | null; onDraft: (draft: string | null) => void }) {
-  const { agents, revision, onTask, canResolve } = useContext(SteeringContext)!;
+  const { agents, revision, onBranch, canResolve } = useContext(SteeringContext)!;
   const fetcher = useFetcher<typeof action>();
   const [body, setBody] = useState("");
   const area = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (draft === null) return;
-    const mention = onTask.map((agent) => `@agent/${agent.session}`).join(" ");
+    const mention = onBranch.map((agent) => `@agent/${agent.session}`).join(" ");
     setBody(`${mention}${mention ? " " : ""}${draft}`);
     area.current?.querySelector("textarea")?.focus();
   }, [draft]);
@@ -122,12 +121,12 @@ function Steer({ record, before, draft, onDraft }: { record: DecisionRecord; bef
 }
 
 function BranchFrom({ commit, step, title }: { commit: string; step: number; title: string }) {
-  const { agents, onTask } = useContext(SteeringContext)!;
+  const { agents, onBranch } = useContext(SteeringContext)!;
   const fetcher = useFetcher<typeof action>();
   const dialog = useRef<HTMLDialogElement>(null);
   const [body, setBody] = useState("");
   const open = () => {
-    setBody(onTask.map((agent) => `@agent/${agent.session} `).join(""));
+    setBody(onBranch.map((agent) => `@agent/${agent.session} `).join(""));
     dialog.current?.showModal();
   };
 
@@ -141,7 +140,7 @@ function BranchFrom({ commit, step, title }: { commit: string; step: number; tit
           <input type="hidden" name="intent" value="branch" />
           <input type="hidden" name="from" value={commit} />
           <h2 className="m-0 text-lg font-semibold">Branch from step {step}</h2>
-          <p className="m-0 text-sm text-muted">A new branch continues from this step, with its own pull request linked to the same task. This pull request stays as it is.</p>
+          <p className="m-0 text-sm text-muted">A new branch continues from this step, with its own pull request. This pull request stays as it is.</p>
           <Input label="Title" name="title" defaultValue={`${title}: another path from step ${step}`.slice(0, MAX_TITLE_LENGTH)} maxLength={MAX_TITLE_LENGTH} required />
           <InputArea label="What should the agent try from here?" name="body" value={body} onValueChange={setBody} maxLength={MAX_BODY_LENGTH} rows={4} />
           <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
@@ -180,7 +179,7 @@ function Branches({ commit }: { commit: string }) {
 }
 
 function Threads({ decision }: { decision: string }) {
-  const { threads, comments, agents, mentions, canResolve, task, base, now } = useContext(SteeringContext)!;
+  const { threads, comments, agents, mentions, canResolve, base, now } = useContext(SteeringContext)!;
   return threads
     .filter((thread) => thread.decision === decision)
     .map((thread: ReviewThread) => (
@@ -190,7 +189,6 @@ function Threads({ decision }: { decision: string }) {
         comments={comments.filter((comment) => comment.data.thread === thread.id)}
         pullBase={base}
         agents={agents}
-        task={task}
         canResolve={canResolve}
         mentionsOf={(comment) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state))}
         now={now}
@@ -425,14 +423,12 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
   const supersededIn = new Map<string, number>();
   steps.forEach((step, index) => step.decisions.forEach((record) => record.supersedes.forEach((id) => supersededIn.set(id, index + 1))));
 
-  const task = pull.task?.number ?? null;
   const steering: Steering = {
     ...loaderData,
     revision: changes.head,
-    task,
     base: pullLink(pull.repo, pull.number),
     now,
-    onTask: agentsOn(loaderData.agents, { branch: pull.head, task }),
+    onBranch: agentsOn(loaderData.agents, pull.head),
   };
   const steered = new Set(loaderData.threads.map((thread) => thread.decision));
   const stations = steps.map((step, index) => ({
@@ -454,7 +450,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
         <LineDiagram stations={stations} branches={lines} base={pull.base} head={pull.head} status={pull.status} needsYou={permissions.some((request) => request.canDecide)} current={current} />
         <Summary steps={steps} supersededIn={supersededIn} />
       </div>
-      <div className={`mt-8 grid gap-10 ${steering.onTask.length || loaderData.branches.length ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+      <div className={`mt-8 grid gap-10 ${steering.onBranch.length || loaderData.branches.length ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
         <ol className="m-0 flex w-full max-w-[60rem] min-w-0 list-none flex-col p-0">
           {steps.map((step, index) => {
             const { commit, story, decisions, problems } = step;
@@ -520,7 +516,7 @@ export default function PullReasoning({ loaderData }: Route.ComponentProps) {
             );
           })}
         </ol>
-        {(steering.onTask.length > 0 || loaderData.branches.length > 0) && <OnThisLine agents={steering.onTask} branches={loaderData.branches} />}
+        {(steering.onBranch.length > 0 || loaderData.branches.length > 0) && <OnThisLine agents={steering.onBranch} branches={loaderData.branches} />}
       </div>
     </SteeringContext.Provider>
   );

@@ -3,23 +3,20 @@ import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
 import { recordEvent, repoStream } from "./events.ts";
-import { branchProblem, taskBranch } from "@refs/protocol";
+import { branchProblem } from "@refs/protocol";
 import { escapeHtml } from "./markdown.ts";
 import type { PullRecord } from "./pulls.ts";
-import type { TaskRecord } from "./tasks.ts";
 
-/** Where a mention was made: a task, a pull request, or a pull request linked to a task. */
+/** Where a mention was made: a pull request. Agents are mentioned only on pull requests and their review threads. */
 export interface MentionSubject {
   readonly repoId: string;
   readonly title: string;
-  readonly task: TaskRecord | null;
-  readonly pull: number | null;
+  readonly pull: number;
   /** The pull request's head branch, which assigning on the pull request hands over. */
-  readonly branch: string | null;
+  readonly branch: string;
 }
 
-export const onTask = (task: TaskRecord): MentionSubject => ({ repoId: task.repo_id, title: task.title, task, pull: null, branch: null });
-export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number" | "head_ref">, task: TaskRecord | null): MentionSubject => ({ repoId: pull.repo_id, title: pull.title, task, pull: pull.number, branch: pull.head_ref });
+export const onPull = (pull: Pick<PullRecord, "repo_id" | "title" | "number" | "head_ref">): MentionSubject => ({ repoId: pull.repo_id, title: pull.title, pull: pull.number, branch: pull.head_ref });
 
 const MENTION = /@agent\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g;
 const MAX_MENTION_BODY = 4000;
@@ -35,11 +32,10 @@ export function mentionedSessions(text: string): string[] {
 
 /**
  * Delivers `text` to every live session it newly mentions on the subject's repository, skipping sessions
- * `before` already mentioned. With `assign`, each of them also takes the work: on a pull request its head branch,
- * with its task when that task is open; on a task, the task and its branch. When a human mentions
+ * `before` already mentioned. With `assign`, each of them also takes the pull request's head branch. When a human mentions
  * their own agent and that agent's machine is connected, the machine's refs daemon acts on it at once:
  * for Claude Code it starts a sub-agent run, for OpenCode it starts a turn in the live session.
- * On a pull request, the agent's reply goes back there; with `thread`, into that review thread.
+ * The agent's reply goes back to the pull request; with `thread`, into that review thread.
  * The comment is already saved, so a failure here is logged, not thrown: failing the request would make the human post it again.
  */
 export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: MentionOptions = {}): Promise<void> {
@@ -53,7 +49,7 @@ export async function deliverMentions(env: Env, ctx: Pick<ExecutionContext, "wai
 type MentionOptions = { before?: string; assign?: boolean; thread?: number };
 
 async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, actor: Actor, subject: MentionSubject, text: string, comment: number | null, options: MentionOptions): Promise<void> {
-  const { task, pull } = subject;
+  const { pull } = subject;
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
@@ -70,8 +66,7 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   const at = now();
   const stream = repoStream(subject.repoId);
   const repo = (await db.prepare("SELECT n.slug || '/' || r.name AS name, r.namespace_id, r.default_branch FROM repos r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = ?").bind(subject.repoId).first<{ name: string; namespace_id: string; default_branch: string }>())!;
-  const work = options.assign ? handover(subject, repo.default_branch) : null;
-  const assign = work !== null;
+  const assign = options.assign === true && branchProblem(subject.branch, repo.default_branch) === null;
   const owner = actor.kind === "human" ? actor.person.id : null;
   const ours = (session: (typeof results)[number]) => session.user_id === owner && Boolean(session.top) && session.machine !== null;
   const online = owner && results.some(ours) ? new Set(await env.USER_HUB.get(env.USER_HUB.idFromName(owner)).connected()) : new Set<string>();
@@ -81,17 +76,17 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   for (const session of results) {
     const reachable = ours(session) && online.has(session.machine!);
     const run = reachable && session.runtime === SUBAGENT_RUNTIME;
-    if (work) statements.push(db.prepare("UPDATE agent_sessions SET task_id = ?, branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.task?.id ?? null, work.branch, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, task: work.task?.number ?? null, branch: work.branch }, at));
+    if (assign) statements.push(db.prepare("UPDATE agent_sessions SET branch = ? WHERE id = ? AND ended_at IS NULL").bind(subject.branch, session.id), recordEvent(db, actor, stream, "session.tasked", { session: session.id, branch: subject.branch }, at));
     if (run) runs.push({ userId: session.user_id, machine: session.machine!, index: statements.length, session: session.id });
     const wake = reachable && session.runtime === WAKEABLE_RUNTIME && session.client_session !== null;
     if (wake) wakes.push({ userId: session.user_id, machine: session.machine!, index: statements.length, clientSession: session.client_session! });
-    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, task: task?.number ?? null, title: subject.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), ...(pull ? { pull } : {}), ...(options.thread ? { thread: options.thread } : {}) }, at));
+    statements.push(recordEvent(db, actor, stream, "agent.mentioned", { session: session.id, title: subject.title, comment, body: text.slice(0, MAX_MENTION_BODY), assigned: assign, run, ...(wake ? { wake } : {}), pull, ...(options.thread ? { thread: options.thread } : {}) }, at));
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
   if (actor.kind === "human") {
-    const channel = options.thread ? "thread" : pull ? "pull" : "task";
-    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, taskNumber: task?.number ?? null, branch: subject.branch ?? (task ? taskBranch(task.number) : null), channel, assigned: assign });
+    const channel = options.thread ? "thread" : "pull";
+    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, branch: subject.branch, channel, assigned: assign });
   }
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {
@@ -101,7 +96,6 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
         parent: session,
         mention: String(mention),
         repo: repo.name,
-        task: task?.number ?? null,
         pull,
         title: subject.title,
         body: text.slice(0, MAX_MENTION_BODY),
@@ -115,7 +109,6 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
         type: "wake",
         session: clientSession,
         mention: String(mention),
-        task: task?.number ?? null,
         pull,
         title: subject.title,
         by: actor.kind === "human" ? actor.person.name : "someone",
@@ -123,14 +116,6 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
       if (!dispatched) await db.prepare("UPDATE events SET data = json_remove(data, '$.wake') WHERE id = ?").bind(mention).run();
     }),
   ]);
-}
-
-/** The task and branch assigning on `subject` hands over, or null when it has none an agent may take. */
-function handover(subject: MentionSubject, defaultBranch: string): { task: TaskRecord | null; branch: string } | null {
-  const task = subject.task?.status === "open" ? subject.task : null;
-  if (subject.branch === null) return task && { task, branch: taskBranch(task.number) };
-  const own = task !== null && subject.branch === taskBranch(task.number);
-  return own || branchProblem(subject.branch, defaultBranch) === null ? { task, branch: subject.branch } : null;
 }
 
 interface AgentName {
@@ -157,10 +142,10 @@ export async function decorateMentions(db: D1Database, html: string): Promise<st
 }
 
 /**
- * Where each mention on a task or a pull request stands: picked up by the agent, or, when a sub-agent answers it,
+ * Where each mention on a pull request stands: picked up by the agent, or, when a sub-agent answers it,
  * how that run is going. `comment` is null for the description.
  */
-export async function mentionStates(db: D1Database, repoId: string, on: { readonly task: number } | { readonly pull: number }): Promise<MentionState[]> {
+export async function mentionStates(db: D1Database, repoId: string, pull: number): Promise<MentionState[]> {
   const { results } = await db
     .prepare(
       `SELECT e.id, json_extract(e.data, '$.comment') AS comment, s.id AS session, s.runtime, u.name AS person, s.delivered_through, (s.ended_at IS NULL AND s.expires_at > ?) AS live,
@@ -170,9 +155,9 @@ export async function mentionStates(db: D1Database, repoId: string, on: { readon
          EXISTS (SELECT 1 FROM permission_requests p JOIN agent_sessions c ON c.id = p.session_id
                  WHERE p.repo_id = s.repo_id AND p.decided_at IS NULL AND p.created_at >= e.created_at AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
-       WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, ?) = ? ORDER BY e.id`,
+       WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.pull') = ? ORDER BY e.id`,
     )
-    .bind(now(), repoStream(repoId), "task" in on ? "$.task" : "$.pull", "task" in on ? on.task : on.pull)
+    .bind(now(), repoStream(repoId), pull)
     .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number; run: number; finished: number | null; summary: string | null; asking: number }>();
   return results.map((row) => ({
     comment: row.comment === null ? null : String(row.comment),

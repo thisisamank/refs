@@ -19,19 +19,19 @@ export async function expirePermissions(db: D1Database, repoId: string, at: numb
   return { expired: expired.results as { session_id: string; request_id: string }[], next: oldest === null ? null : oldest + APPROVAL_WAIT_SECONDS };
 }
 
-/** Pending tool approvals the agent's human can answer from the portal: recent, unanswered, from live sessions. */
-export async function pendingPermissions(db: D1Database, repoId: string, viewerId: string, task?: number): Promise<PermissionRequest[]> {
+/** Pending tool approvals the agent's human can answer from the portal: recent, unanswered, from live sessions. With `branch`, only those from sessions on that branch. */
+export async function pendingPermissions(db: D1Database, repoId: string, viewerId: string, branch?: string): Promise<PermissionRequest[]> {
   const { results } = await db
     .prepare(
-      `SELECT p.session_id AS session, p.request_id, p.tool, p.description, p.preview, p.task, p.created_at, s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, u.name AS person
+      `SELECT p.session_id AS session, p.request_id, p.tool, p.description, p.preview, p.created_at, s.runtime, s.user_id, coalesce(s.parent_session, s.id) AS shown, coalesce(s.branch, (SELECT g.branch FROM agent_sessions g WHERE g.id = s.parent_session)) AS branch, u.name AS person
        FROM permission_requests p JOIN agent_sessions s ON s.id = p.session_id JOIN users u ON u.id = s.user_id
        WHERE p.repo_id = ? AND p.decided_at IS NULL AND p.created_at > ? AND s.ended_at IS NULL AND s.expires_at > ?
        ORDER BY p.created_at, p.rowid`,
     )
     .bind(repoId, now() - APPROVAL_WAIT_SECONDS, now())
-    .all<{ session: string; request_id: string; tool: string; description: string; preview: string; task: number | null; created_at: number; runtime: string; user_id: string; shown: string; person: string }>();
+    .all<{ session: string; request_id: string; tool: string; description: string; preview: string; created_at: number; branch: string | null; runtime: string; user_id: string; shown: string; person: string }>();
   return results
-    .filter((row) => task === undefined || row.task === task)
+    .filter((row) => branch === undefined || row.branch === branch)
     .map((row) => ({
       session: row.session,
       agent: `${row.runtime} · ${row.person} · ${row.shown.slice(0, 4)}`,
@@ -39,7 +39,6 @@ export async function pendingPermissions(db: D1Database, repoId: string, viewerI
       tool: row.tool,
       description: row.description,
       preview: row.preview,
-      task: row.task,
       at: row.created_at,
       canDecide: row.user_id === viewerId,
     }));

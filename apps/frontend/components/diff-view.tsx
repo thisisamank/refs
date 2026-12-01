@@ -7,8 +7,6 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 export interface ReviewContext {
   readonly agents: readonly OnlineAgent[];
   readonly people: readonly Choice[];
-  /** The linked task agents work through; agent mentions need one. */
-  readonly task: number | null;
   /** Threads to show beside their lines; outdated ones belong in the conversation only. */
   readonly threads?: readonly ReviewThread[];
   readonly renderThread?: (thread: ReviewThread) => React.ReactNode;

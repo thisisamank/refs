@@ -5,7 +5,6 @@ import type { Outcome } from "../contract/common.ts";
 import type { Members, NewRepo, NewTask, Refs, Repo, TaskQuery } from "../contract/handles.ts";
 import type { Label, NamespaceRef, RepoSummary } from "../contract/views.ts";
 import { captureAccountEvent, captureRepositoryEvent } from "../analytics.ts";
-import { deliverMentions, onTask } from "../mentions.ts";
 import { recordEvent, repoStream } from "../events.ts";
 import type { Actor } from "../contract/actor.ts";
 import { conflict, firstInvalid, invalid, ok, problem, raise } from "../outcomes.ts";
@@ -177,7 +176,7 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
       const repo = await visibleRepo(repoName);
       const repoPolicy = await policyFor(repo);
       const record = await tasks.findTaskRecord(db, repo.id, number);
-      if (!record || !repoPolicy.canOpenTask(record.repo_name, record.number)) raise("not_found", `No task #${number} in ${repoName}.`);
+      if (!record || !repoPolicy.canOpenTask(record.repo_name)) raise("not_found", `No task #${number} in ${repoName}.`);
       return openTask(deps, repoPolicy, record, visibleRepo);
     },
 
@@ -195,7 +194,6 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
 
       const created = await tasks.createTaskRecord(db, actor, { repoId: repo.id, title, body, authorId: author.id, assigneeId: input.assignee, labelIds: input.labels });
       const record = (await tasks.findTaskRecord(db, repo.id, created.number))!;
-      await deliverMentions(env, deps.ctx, actor, onTask(record), body, null, { assign: input.assign });
       const extras = await tasks.taskExtras(db, record.id);
       return ok(tasks.toSummary(record, extras.labels, extras.comments));
     },

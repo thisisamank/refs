@@ -32,7 +32,6 @@ export type RepoAccess = "read" | "write";
 /** Access that can only ever be narrowed. Every field is intersected with the holder's own access. */
 export interface Grant {
   readonly repos: "all" | readonly { readonly name: string; readonly access: RepoAccess; readonly branches?: readonly string[] }[];
-  readonly tasks: "all" | readonly { readonly repo: string; readonly number: number }[];
   readonly org: "none" | "member" | "admin";
   readonly expiresAt?: Timestamp;
 }

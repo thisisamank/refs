@@ -186,7 +186,6 @@ export interface PermissionRequest {
   readonly tool: string;
   readonly description: string;
   readonly preview: string;
-  readonly task: number | null;
   readonly at: Timestamp;
   readonly canDecide: boolean;
 }
@@ -198,12 +197,11 @@ export interface AgentGrant {
   readonly createdAt: Timestamp;
 }
 
-/** An agent session that has called the origin recently, working on one of a repository's tasks or idle. */
+/** An agent session that has called the origin recently, working on a branch or idle. */
 export interface OnlineAgent {
   readonly session: Id;
   readonly runtime: string;
   readonly onBehalfOf: PersonRef;
-  readonly task: { readonly number: number; readonly title: string } | null;
   /** The branch the session may push, or null while it has none. */
   readonly branch: string | null;
   readonly since: Timestamp;
@@ -250,7 +248,6 @@ export interface PullSummary {
   /** Branch names: `head` is merged into `base`. */
   readonly base: string;
   readonly head: string;
-  readonly task: { readonly number: number; readonly title: string } | null;
   readonly comments: number;
   readonly createdAt: Timestamp;
   readonly closedAt: Timestamp | null;

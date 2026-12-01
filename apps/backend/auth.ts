@@ -100,8 +100,6 @@ export interface AgentSessionRow {
   id: string;
   runtime: string;
   expires_at: number;
-  task_id: number | null;
-  task_number: number | null;
   /** The one branch the session may push, or null while it has none. */
   branch: string | null;
   repo_id: string;
@@ -111,14 +109,14 @@ export interface AgentSessionRow {
   name: string;
 }
 
-export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; taskId: number | null; runtime: string; mcpSession: string; clientSession: string | null; machine: string | null; parent: string | null; grantId: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
+export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; runtime: string; mcpSession: string; clientSession: string | null; machine: string | null; parent: string | null; grantId: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
   const id = crypto.randomUUID();
   const token = `${AGENT_TOKEN_PREFIX}${randomToken(20)}`;
   const at = now();
   const expiresAt = at + AGENT_SESSION_TTL_SECONDS;
   const insert = db
-    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, task_id, runtime, created_at, expires_at, last_seen_at, mcp_session, client_session, machine, parent_session, grant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256(token), input.userId, input.repoId, input.taskId, input.runtime, at, expiresAt, at, input.mcpSession, input.clientSession, input.machine, input.parent, input.grantId);
+    .prepare("INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, created_at, expires_at, last_seen_at, mcp_session, client_session, machine, parent_session, grant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256(token), input.userId, input.repoId, input.runtime, at, expiresAt, at, input.mcpSession, input.clientSession, input.machine, input.parent, input.grantId);
   return { id, token, expiresAt, insert };
 }
 
@@ -130,7 +128,7 @@ export async function rotateAgentToken(db: D1Database, sessionId: string): Promi
 }
 
 const SELECT_AGENT_SESSION =
-  "SELECT s.id, s.runtime, s.expires_at, s.task_id, t.number AS task_number, s.branch, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, u.id AS user_id, u.email, u.name FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id LEFT JOIN tasks t ON t.id = s.task_id AND t.repo_id = s.repo_id";
+  "SELECT s.id, s.runtime, s.expires_at, s.branch, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, u.id AS user_id, u.email, u.name FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id";
 
 export async function agentSession(db: D1Database, token: string): Promise<AgentSessionRow | null> {
   return db.prepare(`${SELECT_AGENT_SESSION} WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND u.status = 'active'`).bind(await sha256(token), now()).first<AgentSessionRow>();

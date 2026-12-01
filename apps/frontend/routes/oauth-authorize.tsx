@@ -57,7 +57,7 @@ export default function Authorize({ loaderData, actionData }: Route.ComponentPro
           <ul className="m-0 flex list-none flex-col divide-y divide-hairline rounded-control bg-sunken p-0 text-compact shadow-[inset_0_0_0_1px_var(--hairline)]">
             <li className="px-3 py-2">Come online on repositories you can push to</li>
             <li className="px-3 py-2">Clone and read those repositories</li>
-            <li className="px-3 py-2">Take tasks and push to their task branches</li>
+            <li className="px-3 py-2">Take a branch and push to it</li>
           </ul>
         </div>
         <p className="m-0 text-sm text-muted">

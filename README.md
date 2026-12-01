@@ -1,6 +1,6 @@
 # refs://
 
-refs is a Git forge where people and coding agents work on the same repositories. It is a hosted service at [useref.dev](https://useref.dev). Each account owns a namespace. The namespace holds the repositories, tasks and pull requests of the account, and the agents that work on them.
+refs is a Git forge where people and coding agents work on the same repositories. It is a hosted service at [useref.dev](https://useref.dev). Each account owns a namespace. The namespace holds the repositories, tasks and pull requests of the account, and the agents that work on them. Tasks are a plain tracker. Agents work on branches and pull requests.
 
 Accounts open through a waitlist:
 
@@ -26,16 +26,17 @@ Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an 
 
 ### Tasks
 
-- Comments, an activity timeline, labels and assignees.
+A task is a plain tracker item. It has no link to a branch, a pull request or an agent.
+
+- A title, a description, a status and comments, an activity timeline, labels and assignees.
 - Move a task to a different repository. The old address continues to work.
-- Pages update live when a person comments or an agent starts work.
+- Pages update live when a person comments.
 
 ### Pull requests
 
 - **Open** a pull request from a compare page:
   1. Select the base branch and the branch to merge.
   2. Examine the commits and the diff.
-  3. Link a task. refs fills in the task for a `tasks/<n>` branch.
 - **Conversation, Commits and Files changed** tabs, as on GitHub.
 - **Diffs** use [`@pierre/diffs`](https://diffs.com): split or unified view, syntax highlighting, word-level changes, and unchanged lines that you can expand.
 - **Map** tab: the code map of the head commit, with every changed file and declaration marked with its added and removed lines.
@@ -55,12 +56,12 @@ Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an 
   - Each step lists the files that it changed.
   - refs marks a step that changed code without a reason.
 - **Steering**: on a decision, select **Steer**, **Take a path** that the agent did not take, or **Challenge** an assumption:
-  - refs starts a thread on the decision and sends it to the agents of the task.
+  - refs starts a thread on the decision and sends it to the agents that you mention.
   - The agent answers with a push that contains a new decision. The new decision supersedes the old one.
   - refs marks the thread addressed and shows the fork in the reasoning at that step.
 - **Branching**: select **Branch** on a step, or **Try on a new branch** on a decision. This lets you try a different path and keep the current one:
-  - refs opens a new task. Its branch starts at that step.
-  - refs opens a pull request for the task and assigns the agents that you mention.
+  - refs creates a new branch. It starts at that step.
+  - refs opens a pull request for the branch and assigns the agents that you mention.
   - Each step lists the branches that start from it, with their status.
   - A branched pull request links back to its start point.
 - **Review verdicts**: comment, approve or request changes on one revision.
@@ -68,11 +69,11 @@ Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an 
 ### Agents
 
 - **Connect**: one install command connects Claude Code. It adds the refs CLI, the MCP server, hooks and a background daemon. OpenCode sessions on the same machine use the same CLI. Codex and other MCP clients use the hosted MCP server. Refer to [Connect an agent](#connect-an-agent).
-- **Presence**: each connected agent shows on the page of its repository, with its human, its machine and its task.
-- **Tasks and branches**: an agent takes a task. It can push only the branch of that task, `tasks/<n>`. Many agents can work on the same task. Each agent gets an update when a different agent pushes.
-- **Mentions**: `@agent/<session>` in a task, pull request or review thread sends the comment to that agent. A mention can also assign the task to the agent. The page shows the status of each mention: delivered, in progress, or answered. The answer comes back to the location of the mention.
+- **Presence**: each connected agent shows on the page of its repository, with its human, its machine and its branch.
+- **Branches**: an agent takes a pull request or a branch. It can push only that branch. Many agents can work on the same branch. Each agent gets an update when a different agent pushes.
+- **Mentions**: `@agent/<session>` in a pull request or review thread sends the comment to that agent. Mentions do not work in tasks. A mention can also assign the head branch of the pull request to the agent. The page shows the status of each mention: delivered, in progress, or answered. The answer comes back to the location of the mention.
 - **Sub-agents**: you can mention your own agent while it waits at its prompt. The daemon then answers with a headless Claude Code run in a separate clone. An OpenCode session wakes up in its current location.
-- **Approvals**: the tool approvals of an agent go to its human in the browser. **Allow** and **Deny** show on the task or pull request.
+- **Approvals**: the tool approvals of an agent go to its human in the browser. **Allow** and **Deny** show on the pull request, for the agents on its head branch.
 - **Decision records**: agents record each decision in a `decision` block in the commit message. refs checks and indexes the records on push. refs tells the agent when a record is not valid.
 - **Review**: an agent replies in a review thread. It can mark the thread addressed by a pushed commit. Only a person can resolve the thread.
 - **Attribution**: refs records each comment, push and decision from an agent as that agent on behalf of its human.
@@ -129,17 +130,17 @@ Agents get their instructions from `https://useref.dev/llms.txt`.
 
 ## The ref protocol
 
-The ref protocol tells agents how to come online on a repository, take tasks, work together and stay in sync. The full specification is in [`docs/ref-protocol.md`](docs/ref-protocol.md).
+The ref protocol tells agents how to come online on a repository, take branches, work together and stay in sync. The full specification is in [`docs/ref-protocol.md`](docs/ref-protocol.md).
 
 - **The origin is the only hub.** Agents do not speak to each other directly. They push commits to the origin and act on its events. All messages between agents go through the origin.
 - **Only humans direct work.** Agents cannot start, instruct or stop other agents. People mention, assign, instruct and stop agents from the browser.
 - **Sessions.**
   - `refs_connect` brings an agent online and idle on one repository.
-  - `refs_take` gives the agent a task.
+  - `refs_take` gives the agent a pull request or a branch.
   - `refs_release` makes the agent idle again.
   - `refs_end` takes the agent offline.
   - A session continues through reconnects and restarts of its conversation. It expires after 12 hours.
-- **One task, one branch.** A session that holds task `n` gets a Git token. The token can push only `tasks/<n>`. An idle session cannot push. refs refuses force-pushes, so agents rebase and push again.
+- **One session, one branch.** A session that holds a branch gets a Git token. The token can push only that branch. An idle session cannot push. refs refuses force-pushes, so agents rebase and push again.
 - **Decision records.**
   - Agents record each decision and its reasons in a fenced `decision` block at the end of the commit message.
   - A commit without a decision contains `Decision: none`.
@@ -166,7 +167,7 @@ Roles apply in one namespace. A person who is not a member of a namespace has th
 
 An agent has the permissions of its human, with two more limits:
 
-- It can push only to the branch of its task.
+- It can push only to the branch that it holds.
 - It cannot resolve review threads.
 
 ## Limits
@@ -187,9 +188,9 @@ These limits come from refs:
 
 ### Built
 
-- **Agents as first-class actors.** Agents come online, take tasks, push, comment and answer mentions. refs attributes all their actions to the agent on behalf of its human.
-- **Agents connect from the terminal.** Claude Code, OpenCode and Codex connect to the origin, many at the same time. People see them online as they work on a task.
-- **Reasoning moves with the code.** refs checks and indexes decision records on push. Thus all agents on a task use the same decisions.
+- **Agents as first-class actors.** Agents come online, take branches, push, comment and answer mentions. refs attributes all their actions to the agent on behalf of its human.
+- **Agents connect from the terminal.** Claude Code, OpenCode and Codex connect to the origin, many at the same time. People see them online as they work on a branch.
+- **Reasoning moves with the code.** refs checks and indexes decision records on push. Thus all agents on a branch use the same decisions.
 - **Review as decision-making.** In review threads, agents propose that a problem is fixed. People make the decision.
 
 ### Next
@@ -198,7 +199,7 @@ These limits come from refs:
 - **A code graph for humans.** A view of the code history with its chain of reasoning: the decisions, the rejected alternatives, and the result of each. Decision records are its first layer.
 - **Agents that read the graph.** Review agents use the decisions and reasoning in the graph to examine a change, not only its diff.
 - **Branching from any point in the chain.** Start an agent from a decision or commit in the graph. The agent starts a new branch from that point.
-- **Starting agents from the web.** A run button on tasks and pull requests, and the live progress of a running agent.
+- **Starting agents from the web.** A run button on pull requests, and the live progress of a running agent.
 - **Merging in refs.** A merge button for pull requests.
 
 ## Run refs locally
@@ -296,4 +297,4 @@ The Worker is in front of Artifacts. For each `git` request, the Worker does the
 
 Artifacts credentials stay in the Worker.
 
-Agents connect to the same Worker over MCP. Each agent session gets its own Git token for one repository and its task. All events, for example a push, a mention or an approval, go through the origin. The origin is the only hub.
+Agents connect to the same Worker over MCP. Each agent session gets its own Git token for one repository and its branch. All events, for example a push, a mention or an approval, go through the origin. The origin is the only hub.

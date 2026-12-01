@@ -1,7 +1,5 @@
 export interface DecisionRecord {
   readonly decisionId: string;
-  /** The task the record links to, or null when it names none and the pusher held no task. */
-  readonly task: number | null;
   readonly decision: string;
   readonly reason: readonly string[];
   readonly alternativesConsidered: readonly string[];
@@ -40,7 +38,10 @@ const LISTS = {
   supersedes: "supersedes",
 } as const;
 
-const FIELDS = new Set(["decision_id", "task", "decision", "rejected", ...Object.keys(LISTS)]);
+/** Fields refs still accepts in old commits but no longer reads. Records once named a task with `task: <n>`. */
+const IGNORED = new Set(["task"]);
+
+const FIELDS = new Set(["decision_id", "decision", "rejected", ...IGNORED, ...Object.keys(LISTS)]);
 
 const BLOCK = /^```decision[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
 const OPENING = /^```decision[ \t]*$/gm;
@@ -205,9 +206,6 @@ function toRecord(fields: Map<string, Value>, block: number, commit: string): { 
   const optional = (key: string): string | null => (fields.has(key) ? text(key) : null);
   const decisionId = optional("decision_id") ?? decisionIdFor(commit, block);
   if (decisionId && !DECISION_ID.test(decisionId)) fail("decision_id", "decision_id must be DEC- followed by 26 Crockford base32 characters.");
-  const taskText = optional("task");
-  const task = taskText === null ? null : Number(taskText);
-  if (taskText && !(Number.isInteger(task) && task! > 0)) fail("task", "task must be a task number.");
   const decision = text("decision");
   const rejected = fields.get("rejected") ?? {};
   if (typeof rejected === "string" || Array.isArray(rejected)) fail("rejected", 'rejected must be "name: reason" lines.');
@@ -220,7 +218,7 @@ function toRecord(fields: Map<string, Value>, block: number, commit: string): { 
   });
 
   if (problems.length) return { problems };
-  return { record: { decisionId, task, decision, rejected: rejected as Record<string, string>, ...lists } };
+  return { record: { decisionId, decision, rejected: rejected as Record<string, string>, ...lists } };
 }
 
 export interface ReviewedCommit {
@@ -238,16 +236,16 @@ export const MISSING_RECORD = 'has no decision record. Add a decision block, or 
 
 /**
  * Reads the decision records in an agent's newly pushed commits, oldest first. Valid records are
- * returned for indexing, with a missing task filled in from the pusher's task, if any; anything else is a
+ * returned for indexing; anything else is a
  * problem that rejects the push. Every commit except a merge must carry a record or `Decision: none`.
  */
-export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly task: number | null; readonly known: ReadonlySet<string> }): CommitReview {
+export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly known: ReadonlySet<string> }): CommitReview {
   const parsed = commits.map((commit) => ({ commit, ...parseDecisions(commit.message, commit.hash) }));
   const problems = parsed.flatMap(({ commit, decisions, problems }) => [
     ...problems.map((problem) => ({ commit: commit.hash, message: describe(problem) })),
     ...(!decisions.length && !problems.length && (commit.parents?.length ?? 1) < 2 && !decidesNothing(commit.message) ? [{ commit: commit.hash, message: MISSING_RECORD }] : []),
   ]);
-  const candidates = parsed.flatMap(({ commit, decisions }) => decisions.map((record) => ({ commit: commit.hash, record: { ...record, task: record.task ?? context.task } })));
+  const candidates = parsed.flatMap(({ commit, decisions }) => decisions.map((record) => ({ commit: commit.hash, record })));
   const pushProblems = checkDecisions(
     candidates.map(({ record }) => record),
     context,

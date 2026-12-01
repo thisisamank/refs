@@ -25,13 +25,13 @@ type RepositoryEvent = {
   | { readonly name: "repo.provision_failed"; readonly reason: "conflict" | "storage_unavailable" }
 );
 
-/** Work on a branch, with the task it is linked to, if any. The branch name itself never leaves the backend. */
-type Work = { readonly taskNumber: number | null; readonly branch: string | null };
+/** Work on a branch. The branch name itself never leaves the backend. */
+type Work = { readonly branch: string | null };
 
 type WorkEvent = { readonly repoId: string; readonly namespaceId: string } & (
   | { readonly name: "agent.connected" }
   | ({ readonly name: "task.taken" | "work.rejected" | "work.corrected" | "review.thread_resolved" | "agent.push_accepted" } & Work)
-  | ({ readonly name: "agent.directed"; readonly channel: "task" | "pull" | "thread"; readonly assigned: boolean } & Work)
+  | ({ readonly name: "agent.directed"; readonly channel: "pull" | "thread"; readonly assigned: boolean } & Work)
   | ({ readonly name: "commits.recorded"; readonly commitCount: number; readonly decisionCount: number } & Work)
   | ({ readonly name: "work.landed"; readonly mergeMethod: "web" | "push" } & Work)
 );
@@ -74,7 +74,7 @@ export function captureWorkEvent(config: AnalyticsConfig, ctx: Pick<ExecutionCon
     ...(event.name === "agent.directed" ? { channel: event.channel, assigned: event.assigned } : {}),
     ...(event.name === "commits.recorded" ? { commit_count: event.commitCount, decision_count: event.decisionCount } : {}),
   };
-  const properties = event.name === "agent.connected" ? base : workKey(event.repoId, event.branch).then((work_key) => ({ ...base, task_number: event.taskNumber, work_key }));
+  const properties = event.name === "agent.connected" ? base : workKey(event.repoId, event.branch).then((work_key) => ({ ...base, work_key }));
   captureActorEvent(config, ctx, actor, event.name, event.namespaceId, properties);
 }
 

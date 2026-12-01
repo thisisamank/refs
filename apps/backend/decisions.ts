@@ -31,13 +31,12 @@ async function knownDecisions(db: D1Database, commits: readonly ReviewedCommit[]
 }
 
 /**
- * Indexes the decision records a push added to its branches. A record links to the task it names, or else to the
- * pusher's `task`, when that task exists in the repository. Agent pushes were checked before they landed;
+ * Indexes the decision records a push added to its branches. Agent pushes were checked before they landed;
  * records that still fail the check, from human pushes or pushes refs found itself, are skipped.
  * Records belong to the pushing agent's session, or to no session otherwise.
  * Safe to repeat for the same push: a record is not a duplicate of itself from the same commit.
  */
-export async function indexPush(env: Env, actor: Recorder, task: number | null, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<{ commits: number; decisions: number }> {
+export async function indexPush(env: Env, actor: Recorder, repo: RepoRecord, updates: readonly RefUpdate[]): Promise<{ commits: number; decisions: number }> {
   const db = env.DB;
   const branches = updates.filter((update) => update.ref.startsWith("refs/heads/"));
   if (!branches.length) return { commits: 0, decisions: 0 };
@@ -47,16 +46,13 @@ export async function indexPush(env: Env, actor: Recorder, task: number | null, 
   const pushers = recordPushers(db, actor, repo.id, commits.map((commit) => commit.hash));
   if (pushers.length) await db.batch(pushers);
 
-  const review = reviewCommits(commits, { task, known: await knownDecisions(db, commits) });
+  const review = reviewCommits(commits, { known: await knownDecisions(db, commits) });
   const indexed = { commits: commits.length, decisions: review.records.length };
   if (!review.records.length) return indexed;
-  const named = [...new Set(review.records.flatMap(({ record }) => (record.task === null ? [] : [record.task])))];
-  const { results } = await db.prepare("SELECT id, number FROM tasks WHERE repo_id = ? AND number IN (SELECT value FROM json_each(?))").bind(repo.id, JSON.stringify(named)).all<{ id: number; number: number }>();
-  const taskIds = new Map(results.map((row) => [row.number, row.id]));
   const at = now();
   await db.batch(
     review.records.flatMap(({ commit, record }) => [
-      db.prepare("INSERT OR IGNORE INTO decisions (id, task_id, session_id, commit_sha, data, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(record.decisionId, (record.task !== null && taskIds.get(record.task)) || null, actor.kind === "agent" ? actor.sessionId : null, commit, JSON.stringify(record), at),
+      db.prepare("INSERT OR IGNORE INTO decisions (id, session_id, commit_sha, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(record.decisionId, actor.kind === "agent" ? actor.sessionId : null, commit, JSON.stringify(record), at),
       db.prepare("UPDATE decisions SET superseded_by = ? WHERE id IN (SELECT value FROM json_each(?)) AND superseded_by IS NULL").bind(record.decisionId, JSON.stringify(record.supersedes)),
     ]),
   );
@@ -87,11 +83,11 @@ export function explainProblems(commits: readonly ReviewedCommit[], problems: Co
 }
 
 /**
- * Lands an agent's push on its task branch only if every new commit records its decisions. The pack goes
+ * Lands an agent's push on its branch only if every new commit records its decisions. The pack goes
  * to a quarantine ref first, so the commits can be read; then the branch moves to them atomically, or
  * the push is refused with `remote:` lines that explain the fix. Human pushes never come here.
  */
-export async function admitAgentPush(env: Env, task: number | null, repo: RepoRecord, commands: ReceiveCommands, body: ReadableStream<Uint8Array>): Promise<{ response: Response; landed: boolean }> {
+export async function admitAgentPush(env: Env, repo: RepoRecord, commands: ReceiveCommands, body: ReadableStream<Uint8Array>): Promise<{ response: Response; landed: boolean }> {
   const [update] = commands.updates;
   const refuse = (reason: string, messages: string[] = []) => ({ response: reportPush(commands, new Map([[update.ref, reason]]), messages), landed: false });
   using artifacts = await env.ARTIFACTS.get(repo.artifacts_name);
@@ -104,7 +100,7 @@ export async function admitAgentPush(env: Env, task: number | null, repo: RepoRe
   let released = false;
   try {
     const commits = await addedCommits(artifacts, update, repo.default_branch);
-    const review = reviewCommits(commits, { task, known: await knownDecisions(env.DB, commits) });
+    const review = reviewCommits(commits, { known: await knownDecisions(env.DB, commits) });
     if (review.problems.length) return refuse(`${review.problems[0].commit.slice(0, 7)} ${review.problems[0].message}`, explainProblems(commits, review.problems));
 
     const moved = await receivePack(artifacts, [`${update.from ?? ZERO_OID} ${update.to} ${update.ref}`, `${update.to} ${ZERO_OID} ${quarantine}`], [], EMPTY_PACK);

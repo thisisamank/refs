@@ -18,7 +18,7 @@ import {
   HourglassIcon,
   TagIcon,
 } from "../icons";
-import { isCommitHash, repoLink, taskLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
+import { isCommitHash, repoLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
 import { formatDate } from "../format";
 import { Link } from "../provider";
 import { AgentAvatar, Avatar } from "./brand";
@@ -127,14 +127,7 @@ function AgentsOnline({ repo, agents }: { repo: string; agents: readonly OnlineA
                   <span className="font-medium">{agent.runtime}</span> <span className="text-muted">for {agent.onBehalfOf.name}</span>
                 </span>
                 <span className="truncate text-muted">
-                  {agent.task ? (
-                    <Link href={taskLink(repo, agent.task.number)} className="text-accent-text" title={agent.task.title}>
-                      #{agent.task.number} {agent.task.title}
-                    </Link>
-                  ) : (
-                    "idle"
-                  )}
-                  {agent.branch && <span className="ml-2 font-mono text-xs">{agent.branch}</span>}
+                  {agent.branch ? <span className="font-mono text-xs">{agent.branch}</span> : "idle"}
                 </span>
               </div>
             </li>

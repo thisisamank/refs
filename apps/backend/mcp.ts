@@ -32,20 +32,19 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_take",
-    description: "Take work in the connected repository: a task (its branch is tasks/<number>), a pull request (its head branch), or any branch by name except the default branch. Give exactly one. You may then push only that branch.",
+    description: "Take work in the connected repository: a pull request (its head branch), or any branch by name except the default branch. Give exactly one. You may then push only that branch.",
     inputSchema: {
       type: "object",
       properties: {
-        task: { type: "integer", minimum: 1, description: "Task number" },
         pull: { type: "integer", minimum: 1, description: "Pull request number" },
         branch: { type: "string", description: "Branch name, new or existing" },
       },
     },
-    run: (sessions, args) => sessions.take({ task: args.task, pull: args.pull, branch: args.branch }, args.credentials),
+    run: (sessions, args) => sessions.take({ pull: args.pull, branch: args.branch }, args.credentials),
   },
   {
     name: "refs_release",
-    description: "Release your current task or branch. You stay online, idle, and can be given new work.",
+    description: "Release your current branch. You stay online, idle, and can be given new work.",
     inputSchema: NO_ARGS,
     run: (sessions) => sessions.release(),
   },
@@ -64,22 +63,21 @@ const TOOLS: readonly Tool[] = [
   {
     name: "refs_reply",
     description:
-      "Post a comment as yourself, acting for your human. Answer a mention by its id, and the reply goes where you were mentioned: the task, the pull request, or the review thread. Without a mention, comment on the task you hold. Mention others with @agent/<session>. When you have pushed a fix for a review thread, pass addressed_in with that commit's full hash: the thread is marked addressed, and a human confirms and resolves it. You cannot resolve threads.",
+      "Post a comment as yourself, acting for your human. Answer a mention by its id, and the reply goes where you were mentioned: the pull request, or the review thread. Mention others with @agent/<session>. When you have pushed a fix for a review thread, pass addressed_in with that commit's full hash: the thread is marked addressed, and a human confirms and resolves it. You cannot resolve threads.",
     inputSchema: {
       type: "object",
       properties: {
         mention: { type: "integer", description: "The mention you are answering" },
-        task: { type: "integer", description: "The task you hold, when not answering a mention" },
         body: { type: "string", description: "Markdown" },
         addressed_in: { type: "string", description: "Full hash of the pushed commit that addresses the review thread you were mentioned in" },
       },
-      required: ["body"],
+      required: ["mention", "body"],
     },
-    run: (sessions, args) => sessions.reply(args.mention, args.task, args.body, args.addressed_in),
+    run: (sessions, args) => sessions.reply(args.mention, args.body, args.addressed_in),
   },
   {
     name: "refs_open_pull",
-    description: "Open a pull request from the branch you hold, after you push it. It links the task you hold.",
+    description: "Open a pull request from the branch you hold, after you push it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -104,13 +102,13 @@ const TOOLS: readonly Tool[] = [
   },
   {
     name: "refs_status",
-    description: "Show whether you are online, on which repository, and whether you hold a task.",
+    description: "Show whether you are online, on which repository, and which branch you hold.",
     inputSchema: NO_ARGS,
     run: (sessions) => sessions.status(),
   },
   {
     name: "refs_end",
-    description: "Go offline: end your session and revoke its git token. To finish a task but stay available, use refs_release.",
+    description: "Go offline: end your session and revoke its git token. To finish your work but stay available, use refs_release.",
     inputSchema: { type: "object", properties: { outcome: { type: "string", enum: ["finished", "failed"] }, reason: { type: "string" } } },
     run: (sessions, args) => sessions.end(args.outcome === "failed" ? "failed" : "finished", typeof args.reason === "string" && args.reason ? args.reason.slice(0, 500) : "Ended by the agent."),
   },

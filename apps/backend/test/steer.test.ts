@@ -14,9 +14,9 @@ const agent: Actor = {
   agent: { id: "claude", name: "Claude Code", runtime: "claude-code" } as never,
   onBehalfOf: { id: "u1", name: "Aman" } as never,
   sessionId: "s1",
-  grant: { repos: "all", tasks: [{ number: 7 }] } as never,
+  grant: { repos: "all" } as never,
 };
-const record = (id: string, supersedes: string[]): DecisionRecord => ({ decisionId: id, task: 7, decision: "x", reason: ["y"], alternativesConsidered: [], rejected: {}, assumptions: [], affectedComponents: [], evidence: [], supersedes });
+const record = (id: string, supersedes: string[]): DecisionRecord => ({ decisionId: id, decision: "x", reason: ["y"], alternativesConsidered: [], rejected: {}, assumptions: [], affectedComponents: [], evidence: [], supersedes });
 
 test("a thread anchors to lines or to a decision, never both or neither", () => {
   const sqlite = migrated();
@@ -62,7 +62,7 @@ test("a branched pull request knows where it started, and its source lists it", 
   sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'source', 'private', 'source', 'u1', 0)");
   const db = d1(sqlite);
   const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
-  const pull = { repoId: "repo", title: "Sessions in DOs", body: "", authorId: "u1", taskId: null, base: "main" };
+  const pull = { repoId: "repo", title: "Sessions in DOs", body: "", authorId: "u1", base: "main" };
   const number = async (created: Awaited<ReturnType<typeof createPull>>) => (created.kind === "created" ? created.number : assert.fail("the pull request was not created"));
   const source = (await findPull(db, "repo", await number(await createPull(db, human, { ...pull, head: "tasks/7" }))))!;
   const branched = await number(await createPull(db, human, { ...pull, title: "Sessions in D1", head: "tasks/8", branchedFrom: { pull: source.id, commit: "c0ffee" } }));
@@ -100,7 +100,7 @@ test("a pull request and its commits name the agent that opened and pushed them"
   const db = d1(sqlite);
   const byAgent: Actor = { ...agent, agent: { id: "s1", name: "claude-code", runtime: "claude-code" } };
   const human: Actor = { kind: "human", person: { id: "u1", name: "Aman" } as never, via: "session" };
-  const opened = await createPull(db, byAgent, { repoId: "repo", title: "t", body: "", authorId: "u1", taskId: null, base: "main", head: "tasks/7" });
+  const opened = await createPull(db, byAgent, { repoId: "repo", title: "t", body: "", authorId: "u1", base: "main", head: "tasks/7" });
   const number = opened.kind === "created" ? opened.number : assert.fail("the pull request was not created");
   assert.equal(toPullDetail((await findPull(db, "repo", number))!).agent, "claude-code");
 

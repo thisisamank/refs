@@ -12,11 +12,11 @@ test("sessions may only update their own branch", () => {
   assert.match(refProblem(null, { ref: "refs/heads/tasks/52", from: "a", to: "b" })!, /no branch/);
 });
 
-test("a session without a branch claims a new one by pushing it, but never the default or a task branch", () => {
+test("a session without a branch claims a new one by pushing it, but never the default branch", () => {
   const create = (ref: string) => [{ ref, from: null, to: "b" }];
   assert.equal(claimableBranch(create("refs/heads/agent/fix-login"), "main"), "agent/fix-login");
   assert.equal(claimableBranch(create("refs/heads/main"), "main"), null);
-  assert.equal(claimableBranch(create("refs/heads/tasks/9"), "main"), null);
+  assert.equal(claimableBranch(create("refs/heads/tasks/9"), "main"), "tasks/9");
   assert.equal(claimableBranch(create("refs/tags/v1"), "main"), null);
   assert.equal(claimableBranch([{ ref: "refs/heads/fix", from: "a", to: "b" }], "main"), null);
   assert.equal(claimableBranch([...create("refs/heads/a"), ...create("refs/heads/b")], "main"), null);
@@ -30,11 +30,9 @@ test("describes each delivery as an instruction the agent can act on", () => {
   assert.match(describeDelivery({ type: "problem", id: "41", commit: "c".repeat(40), message: "reason is required." }), /commit ccccccc .*reason is required\. Fix it/);
   assert.equal(describeDelivery({ type: "instruction", id: "42", body: "Use KV", by: { person: "Aman" } }), "Instruction from Aman: Use KV");
   assert.match(describeDelivery({ type: "stop", id: "43", reason: "Done." }), /stopped: Done\. Commit your work locally/);
-  const mention = { type: "mention", id: "44", task: 1, pull: null, title: "Fix login", body: "@agent/x why?", assigned: false, run: false, by: { person: "Aman" } } as const;
-  assert.equal(describeDelivery(mention), 'Aman mentioned you on task #1 "Fix login": "@agent/x why?" Answer with refs_reply (mention 44).');
-  assert.match(describeDelivery({ ...mention, assigned: true }), /^Aman assigned you task #1 "Fix login" .*refs_take with task 1.*push to tasks\/1.*refs_reply \(mention 44\).*refs_release/);
-  assert.match(describeDelivery({ ...mention, task: null, pull: 3, title: "Queue pushes", assigned: true }), /^Aman assigned you pull request #3 "Queue pushes" .*refs_take with pull 3.*push to its branch/);
-  assert.equal(describeDelivery({ ...mention, task: null, pull: 3, title: "Queue pushes" }), 'Aman mentioned you on pull request #3 "Queue pushes": "@agent/x why?" Answer with refs_reply (mention 44).');
+  const mention = { type: "mention", id: "44", pull: 3, title: "Queue pushes", body: "@agent/x why?", assigned: false, run: false, by: { person: "Aman" } } as const;
+  assert.equal(describeDelivery(mention), 'Aman mentioned you on pull request #3 "Queue pushes": "@agent/x why?" Answer with refs_reply (mention 44).');
+  assert.match(describeDelivery({ ...mention, assigned: true }), /^Aman assigned you pull request #3 "Queue pushes" .*refs_take with pull 3.*push to its branch.*refs_reply \(mention 44\).*refs_release/);
   assert.match(describeDelivery({ ...mention, run: true }), /A sub-agent on your machine is handling it \(mention 44\)/);
   assert.equal(describeDelivery({ type: "run", id: "45", mention: "44", ok: true, summary: "Answered." }), "Your sub-agent finished mention 44: Answered.");
 });

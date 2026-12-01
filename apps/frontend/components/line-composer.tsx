@@ -13,7 +13,7 @@ function label(side: LineSide, line: number): string {
 }
 
 /** The form for a review comment on a range of lines. It posts to the page's action with the `inline-comment` intent. */
-export function LineComposer({ path, range, revision, review, onClose }: { path: string; range: LineSelection; revision: string; review: Pick<ReviewContext, "agents" | "people" | "task">; onClose: () => void }) {
+export function LineComposer({ path, range, revision, review, onClose }: { path: string; range: LineSelection; revision: string; review: Pick<ReviewContext, "agents" | "people">; onClose: () => void }) {
   const [body, setBody] = useState("");
   const single = range.start === range.end && range.side === range.endSide;
   const insert = (text: string) => setBody(`${body}${body && !/\s$/.test(body) ? " " : ""}${text} `);
@@ -35,7 +35,7 @@ export function LineComposer({ path, range, revision, review, onClose }: { path:
             <XIcon />
           </Button>
         </div>
-        <InputArea label="Review comment" name="body" value={body} onValueChange={setBody} rows={4} required autoFocus description={review.task === null ? "Markdown is supported. Link a task to mention agents." : "Markdown is supported."} />
+        <InputArea label="Review comment" name="body" value={body} onValueChange={setBody} rows={4} required autoFocus description="Markdown is supported." />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <DropdownMenu>
@@ -54,7 +54,7 @@ export function LineComposer({ path, range, revision, review, onClose }: { path:
                 ))}
               </DropdownMenu.Content>
             </DropdownMenu>
-            {review.task !== null && <MentionTools agents={review.agents} body={body} onBody={setBody} canAssign />}
+            <MentionTools agents={review.agents} body={body} onBody={setBody} canAssign />
           </div>
           <Button type="submit" variant="primary" disabled={!body.trim()}>
             Add review comment

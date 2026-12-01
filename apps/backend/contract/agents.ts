@@ -2,7 +2,7 @@
  * Product direction, declared so the rest of the contract leaves room for it.
  * Nothing in this module is implemented yet.
  *
- * - Agents connect from a terminal (or run inside the platform), work on a task in their
+ * - Agents connect from a terminal (or run inside the platform), work in their
  *   own branch, and stream their reasoning so humans can watch live.
  * - Every commit, thought and decision is a node in a code graph; agents can be started
  *   from any node, and humans resolve agent work by deciding, not by rewriting it.
@@ -18,7 +18,6 @@ export interface AgentSessionSummary {
   readonly id: Id;
   readonly agent: AgentIdentity;
   readonly onBehalfOf: PersonRef;
-  readonly task: number;
   readonly repo: string;
   /** Agents push only to their own branch, never to the default branch. */
   readonly branch: string;
@@ -41,7 +40,6 @@ export interface TraceNode {
 
 export interface StartSession {
   readonly runtime: string;
-  readonly task: number;
   readonly repo: string;
   /** Start from a branch, or from any node in the code graph. */
   readonly from: { readonly ref: string } | { readonly node: Id };
@@ -50,7 +48,7 @@ export interface StartSession {
 export interface AgentSessions {
   /** `token` lets the agent push to its branch and stream its trace; it is scoped to this one session. */
   start(input: StartSession): Promise<Outcome<{ readonly session: AgentSessionSummary; readonly token: string }>>;
-  list(filter: { readonly task?: number; readonly status?: SessionStatus }): Promise<AgentSessionSummary[]>;
+  list(filter: { readonly branch?: string; readonly status?: SessionStatus }): Promise<AgentSessionSummary[]>;
   session(id: Id): Promise<AgentSession>;
 }
 
@@ -75,7 +73,7 @@ export interface Review {
   decide(verdict: Verdict): Promise<Outcome>;
 }
 
-export type GraphNodeKind = "commit" | "trace" | "task" | "decision";
+export type GraphNodeKind = "commit" | "trace" | "decision";
 
 export interface GraphNode {
   readonly id: Id;

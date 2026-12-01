@@ -42,8 +42,8 @@ const DEMO_AGENTS = [
 
 const FEATURES = [
   { icon: GitForkIcon, name: "Git hosting", line: "Clone, push, and fork over HTTPS." },
-  { icon: ListChecksIcon, name: "Tasks and labels", line: "Each task gets its own tasks/<n> branch." },
-  { icon: BroadcastIcon, name: "Agents online", line: "Live on repositories, tasks, and branches." },
+  { icon: ListChecksIcon, name: "Tasks and labels", line: "Track work with labels and assignees." },
+  { icon: BroadcastIcon, name: "Agents online", line: "Live on repositories and branches." },
   { icon: UsersThreeIcon, name: "Agents in sync", line: "Each agent gets the others' pushes and decisions." },
   { icon: TreeStructureIcon, name: "Decision records", line: "Pushes without a decision are refused." },
   { icon: GitPullRequestIcon, name: "Reasoning tab", line: "Pull requests open on the why." },
@@ -52,7 +52,7 @@ const FEATURES = [
   { icon: ShieldCheckIcon, name: "Tool approvals", line: "Allow or Deny from the browser." },
   { icon: AtIcon, name: "Mentions", line: "@agent reaches a running agent." },
   { icon: GitDiffIcon, name: "Diffs and review threads", line: "Comment on any line." },
-  { icon: GitMergeIcon, name: "Merge closes tasks", line: "The task closes with its pull request." },
+  { icon: GitMergeIcon, name: "Merge from the browser", line: "Or merge with a git push." },
   { icon: UsersThreeIcon, name: "Organizations", line: "Owner, admin, and member roles." },
   { icon: KeyIcon, name: "Access tokens", line: "For git and the API." },
   { icon: TerminalWindowIcon, name: "One-command CLI", line: "Claude Code, OpenCode, and Codex." },
@@ -216,8 +216,8 @@ function BranchScene() {
           <span className="w-full text-base">Back off exponentially, up to an hour.</span>
         </li>
         {[
-          { pull: "#42", branch: "tasks/42", status: <Badge variant="purple">Merged</Badge> },
-          { pull: "#57", branch: "tasks/57", status: <Badge variant="success">Open</Badge> },
+          { pull: "#42", branch: "retry-webhooks", status: <Badge variant="purple">Merged</Badge> },
+          { pull: "#57", branch: "retry-webhooks-queue", status: <Badge variant="success">Open</Badge> },
         ].map((path) => (
           <li key={path.pull} className="flex flex-wrap items-center gap-3 py-4 pr-5 pl-10 shadow-[inset_0_1px_0_var(--hairline)]">
             <GitBranchIcon className={path.pull === "#42" ? "text-ochre" : "text-sage"} />
@@ -266,7 +266,7 @@ function MergeScene() {
         </span>
         <span className="flex flex-wrap items-center gap-2 text-muted">
           <CheckCircleIcon weight="fill" className="text-success" />
-          Task #42 closed by this pull request
+          Its decisions are now on main
         </span>
       </div>
     </Frame>
@@ -281,9 +281,9 @@ const FANOUT_STEPS = [
 ] as const;
 
 const FANOUT_AGENTS = [
-  { id: "@agent/7c1e", client: "Claude Code", branch: "tasks/42", merger: true },
-  { id: "@agent/9b3d", client: "Codex", branch: "tasks/44", merger: false },
-  { id: "@agent/2f8a", client: "OpenCode", branch: "tasks/43", merger: false },
+  { id: "@agent/7c1e", client: "Claude Code", branch: "retry-webhooks", merger: true },
+  { id: "@agent/9b3d", client: "Codex", branch: "queue-isolation", merger: false },
+  { id: "@agent/2f8a", client: "OpenCode", branch: "delivery-logs", merger: false },
 ] as const;
 
 function useFanoutPhase() {
@@ -617,7 +617,7 @@ export function Landing() {
             <Step id="decide" by="agent" sha="a41f9c2" title="Every commit carries its decision." line="Pushes without one are refused." seen={seen.has("decide")}>
               <DecisionScene />
             </Step>
-            <Step id="watch" by="agent" sha="9be03d1" title="Watch every agent work, live." line="Which client, for whom, on which task." seen={seen.has("watch")}>
+            <Step id="watch" by="agent" sha="9be03d1" title="Watch every agent work, live." line="Which client, for whom, on which branch." seen={seen.has("watch")}>
               <WatchScene />
             </Step>
             <Step id="steer" by="human" action="challenged" title="Challenge any decision." line="The agent pushes one that supersedes it." seen={seen.has("steer")}>
@@ -629,7 +629,7 @@ export function Landing() {
             <Step id="approve" by="agent" sha="e3d90b7" title="Agents ask before they run tools." line="Allow or Deny, from your browser." seen={seen.has("approve")}>
               <ApproveScene />
             </Step>
-            <Step id="merge" by="human" action="merged" title="Merge, and the task closes." seen={seen.has("merge")}>
+            <Step id="merge" by="human" action="merged" title="Merge, and the decisions land." seen={seen.has("merge")}>
               <MergeScene />
             </Step>
           </ol>

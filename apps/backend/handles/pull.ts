@@ -12,7 +12,7 @@ import { conflict, firstInvalid, invalid, ok, problem, raise } from "../outcomes
 import { Policy, type RepoFacts } from "../policy.ts";
 import { pendingPermissions } from "../permissions.ts";
 import * as pulls from "../pulls.ts";
-import * as tasks from "../tasks.ts";
+import { bodyError, requiredBodyError, titleError } from "../text.ts";
 import { codeChanges, codeMapSummaryAt } from "../code-maps.ts";
 import { cachedChanges, type Deps } from "./context.ts";
 import { branchProblem, parseDecisions } from "@refs/protocol";
@@ -42,8 +42,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     return clash ? invalid(`Pull request #${clash} is already open for these branches.`) : null;
   }
 
-  const linkedTask = () => (row.task_number === null ? Promise.resolve(null) : tasks.findTaskRecord(db, row.repo_id, row.task_number));
-  const subject = async () => onPull(row, await linkedTask());
+  const subject = onPull(row);
   /** A branch name from `title` that the repository doesn't have yet and that agents may push. */
   async function freshBranch(title: string): Promise<string> {
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "branch";
@@ -54,7 +53,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
   }
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
   const captureReview = (name: "work.rejected" | "review.thread_resolved") => {
-    if (actor.kind === "human") captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, taskNumber: row.task_number, branch: row.head_ref });
+    if (actor.kind === "human") captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, branch: row.head_ref });
   };
 
   /** What merging would produce right now: the tips it was computed from and the merged tree, or why it can't. */
@@ -80,11 +79,11 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     },
 
     async permissions() {
-      return row.task_number !== null && policy.person ? pendingPermissions(db, row.repo_id, policy.person.id, row.task_number) : [];
+      return policy.person ? pendingPermissions(db, row.repo_id, policy.person.id, row.head_ref) : [];
     },
 
     async mentions() {
-      return (await mentionStates(db, row.repo_id, { pull: row.number })).filter((mention) => mention.comment !== null);
+      return (await mentionStates(db, row.repo_id, row.number)).filter((mention) => mention.comment !== null);
     },
 
     async changes() {
@@ -103,7 +102,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     async comment(body, then, assign) {
       const text = body.trim();
       if (!text && !then) return invalid("Write a comment first.", "body");
-      const bodyProblem = firstInvalid({ body: tasks.bodyError(text, "Comment") });
+      const bodyProblem = firstInvalid({ body: bodyError(text, "Comment") });
       if (bodyProblem) return bodyProblem;
       if (then && then !== row.status) {
         const problem = then === "open" || row.status === "merged" ? await reopenProblem() : null;
@@ -117,7 +116,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       }
       const comment = await pulls.commentOnPull(db, actor, row, text, change);
       if (change?.status === "closed") captureReview("work.rejected");
-      await deliverMentions(deps.env, deps.ctx, actor, await subject(), pulls.mentionText(row, deps.origin, text), comment, { assign });
+      await deliverMentions(deps.env, deps.ctx, actor, subject, pulls.mentionText(row, deps.origin, text), comment, { assign });
       return ok();
     },
 
@@ -132,7 +131,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
 
     async rename(title) {
       const text = title.trim();
-      const titleProblem = firstInvalid({ title: tasks.titleError(text) });
+      const titleProblem = firstInvalid({ title: titleError(text) });
       if (titleProblem) return titleProblem;
       await pulls.renamePull(db, actor, row, text);
       return ok();
@@ -140,7 +139,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
 
     async reviewComment({ revision, path, range, body, assign }) {
       const text = body.trim();
-      const bodyProblem = firstInvalid({ body: tasks.requiredBodyError(text, "Comment", "Write a comment first.") });
+      const bodyProblem = firstInvalid({ body: requiredBodyError(text, "Comment", "Write a comment first.") });
       if (bodyProblem) return bodyProblem;
       const changes = await pull.changes();
       if (revision !== changes.head) return invalid("A newer revision was pushed while you were reviewing. Reload the diff and try again.");
@@ -149,13 +148,13 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       if (!rows?.length) return invalid(`Those lines are not part of the diff of ${path}.`);
       const created = await pulls.startThread(db, actor, row, { path, range, revision, code: rows.map((line) => line.text).join("\n"), body: text });
       const thread = (await pulls.findThread(db, row.id, created.thread))!;
-      await deliverMentions(deps.env, deps.ctx, actor, await subject(), pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, thread: thread.id });
+      await deliverMentions(deps.env, deps.ctx, actor, subject, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, thread: thread.id });
       return ok({ thread: created.thread });
     },
 
     async steer({ revision, decision, body, assign }) {
       const text = body.trim();
-      const bodyProblem = firstInvalid({ body: tasks.requiredBodyError(text, "Comment", "Write a comment first.") });
+      const bodyProblem = firstInvalid({ body: requiredBodyError(text, "Comment", "Write a comment first.") });
       if (bodyProblem) return bodyProblem;
       const changes = await pull.changes();
       if (revision !== changes.head) return invalid("A newer revision was pushed while you were reading. Reload and try again.");
@@ -163,7 +162,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       if (!record) return invalid(`${decision} is not a decision on ${row.head_ref}.`);
       const created = await pulls.startThread(db, actor, row, { decision, revision, code: record.decision, body: text });
       const thread = (await pulls.findThread(db, row.id, created.thread))!;
-      await deliverMentions(deps.env, deps.ctx, actor, await subject(), pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, thread: thread.id });
+      await deliverMentions(deps.env, deps.ctx, actor, subject, pulls.threadMentionText(row, deps.origin, thread, text), created.comment, { assign, thread: thread.id });
       return ok({ thread: created.thread });
     },
 
@@ -180,7 +179,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       if (!canResolve() || !person) return invalid("Only a person with write access can branch from a pull request.");
       const name = title.trim();
       const text = instruction.trim();
-      const inputProblem = firstInvalid({ title: tasks.titleError(name), instruction: tasks.requiredBodyError(text, "Instruction", "Say what to try from here.") });
+      const inputProblem = firstInvalid({ title: titleError(name), instruction: requiredBodyError(text, "Instruction", "Say what to try from here.") });
       if (inputProblem) return inputProblem;
       const changes = await pull.changes();
       const step = changes.commits.findIndex((commit) => commit.hash === from);
@@ -191,12 +190,12 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const pushed = await pushRef(await handle(), `refs/heads/${head}`, "0".repeat(40), from, []);
       if (!pushed.ok) return invalid(`Couldn't create ${head}: ${pushed.reason}.`);
       await recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref: `refs/heads/${head}`, from: null, to: from }] }, now()).run();
-      const created = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, taskId: row.task_id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
+      const created = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
       if (created.kind === "already_open") return conflict(`A pull request already proposes ${head} into ${row.base_ref}.`);
       const number = created.number;
       const fresh = (await pulls.findPull(db, row.repo_id, number))!;
       const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this branch.`;
-      await deliverMentions(deps.env, deps.ctx, actor, onPull(fresh, await linkedTask()), pulls.mentionText(fresh, deps.origin, briefing), null, { assign });
+      await deliverMentions(deps.env, deps.ctx, actor, onPull(fresh), pulls.mentionText(fresh, deps.origin, briefing), null, { assign });
       return ok({ pull: number });
     },
 
@@ -240,10 +239,10 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const thread = await pulls.findThread(db, row.id, id);
       if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
       const text = body.trim();
-      const bodyProblem = firstInvalid({ body: tasks.requiredBodyError(text, "Reply", "Write a reply first.") });
+      const bodyProblem = firstInvalid({ body: requiredBodyError(text, "Reply", "Write a reply first.") });
       if (bodyProblem) return bodyProblem;
       const comment = await pulls.commentOnPull(db, actor, row, text, undefined, thread.id);
-      await deliverMentions(deps.env, deps.ctx, actor, await subject(), pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, thread: thread.id });
+      await deliverMentions(deps.env, deps.ctx, actor, subject, pulls.threadMentionText(row, deps.origin, thread, text), comment, { assign, thread: thread.id });
       return ok();
     },
 
@@ -269,8 +268,8 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const ref = `refs/heads/${row.base_ref}`;
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
-      await db.batch([...pulls.markMerged(db, actor, row, tips, at), ...(await pulls.closeOnMerge(db, actor, row, at)), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
-      captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, taskNumber: row.task_number, branch: row.head_ref, mergeMethod: "web" });
+      await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
+      captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, branch: row.head_ref, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },
 

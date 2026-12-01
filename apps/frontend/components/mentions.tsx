@@ -8,9 +8,9 @@ export function agentLabel(agent: OnlineAgent): string {
   return [agent.runtime, agent.onBehalfOf.name, agent.machine, agent.session.slice(0, 4)].filter(Boolean).join(" · ");
 }
 
-/** The agents working on a branch, or on the task linked to it. */
-export function agentsOn(agents: readonly OnlineAgent[], work: { readonly branch: string; readonly task: number | null }): OnlineAgent[] {
-  return agents.filter((agent) => agent.branch === work.branch || (work.task !== null && agent.task?.number === work.task));
+/** The agents working on a branch. */
+export function agentsOn(agents: readonly OnlineAgent[], branch: string): OnlineAgent[] {
+  return agents.filter((agent) => agent.branch === branch);
 }
 
 export function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
@@ -33,14 +33,14 @@ export function MentionTools({ agents, body, onBody, canAssign }: { agents: read
               <AgentAvatar name={agent.runtime} size="xs" />
               <AgentName agent={agent} />
               <span className="ml-1 text-xs text-faint">
-                {agent.task ? `#${agent.task.number}` : "idle"} · active <Ago at={agent.lastSeen} now={Math.floor(Date.now() / 1000)} />
+                {agent.branch ?? "idle"} · active <Ago at={agent.lastSeen} now={Math.floor(Date.now() / 1000)} />
               </span>
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>
       </DropdownMenu>
       {canAssign && mentioned.length > 0 && (
-        <Checkbox label={`Assign this task to ${mentioned.map(agentLabel).join(", ")}`} checked={assign} onCheckedChange={(checked) => setAssign(checked === true)} />
+        <Checkbox label={`Hand this branch to ${mentioned.map(agentLabel).join(", ")}`} checked={assign} onCheckedChange={(checked) => setAssign(checked === true)} />
       )}
       <input type="hidden" name="assign" value={canAssign && assign && mentioned.length > 0 ? "1" : ""} />
     </div>

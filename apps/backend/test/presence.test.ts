@@ -4,10 +4,9 @@ import { test } from "node:test";
 import { sha256 } from "../auth.ts";
 import type { Actor } from "../contract/actor.ts";
 import { resolveActor } from "../identity.ts";
-import { deliverMentions, onPull, onTask } from "../mentions.ts";
+import { deliverMentions, onPull } from "../mentions.ts";
 import { endGrantSessions } from "../handles/account.ts";
 import { agentSessions } from "../sessions.ts";
-import type { TaskRecord } from "../tasks.ts";
 import { d1, migrated } from "./d1.ts";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -57,16 +56,16 @@ test("a mention asks the hub, not the machines projection, whether the machine i
   const hub = { connected: async () => [] as string[], dispatch: async (machine: string) => (dispatched.push(machine), true) };
   const env = { DB: d1(sqlite), USER_HUB: { idFromName: (name: string) => name, get: () => hub } } as unknown as Env;
   const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
-  const task = { id: 1, repo_id: "repo", number: 7, title: "t", status: "open" } as TaskRecord;
+  const pull = onPull({ repo_id: "repo", number: 7, title: "t", head_ref: "fix-login" });
 
-  await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} look`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, pull, `@agent/${SESSION} look`, null);
 
   assert.deepEqual(dispatched, []);
   const { data } = sqlite.prepare("SELECT data FROM events WHERE kind = 'agent.mentioned'").get() as { data: string };
   assert.equal(JSON.parse(data).run, false);
 
   hub.connected = async () => ["laptop"];
-  await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} again`, null);
+  await deliverMentions(env, { waitUntil() {} }, actor, pull, `@agent/${SESSION} again`, null);
   assert.deepEqual(dispatched, ["laptop"]);
 });
 
@@ -76,29 +75,29 @@ test("a hub that fails after the mention is saved does not fail the comment that
   const hub = { connected: async () => ["laptop"], dispatch: async () => Promise.reject(new Error("hub evicted")) };
   const env = { DB: d1(sqlite), USER_HUB: { idFromName: (name: string) => name, get: () => hub } } as unknown as Env;
   const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
-  const task = { id: 1, repo_id: "repo", number: 7, title: "t", status: "open" } as TaskRecord;
+  const pull = onPull({ repo_id: "repo", number: 7, title: "t", head_ref: "fix-login" });
   const logged = console.error;
   console.error = () => {};
   try {
-    await deliverMentions(env, { waitUntil() {} }, actor, onTask(task), `@agent/${SESSION} look`, null);
+    await deliverMentions(env, { waitUntil() {} }, actor, pull, `@agent/${SESSION} look`, null);
   } finally {
     console.error = logged;
   }
   assert.equal((sqlite.prepare("SELECT count(*) AS n FROM events WHERE kind = 'agent.mentioned'").get() as { n: number }).n, 1);
 });
 
-test("assigning on a pull request without a task hands the agent its branch, never the default branch", async () => {
+test("assigning on a pull request hands the agent its branch, never the default branch", async () => {
   for (const [head, assigned] of [["queue-pushes", true], ["main", false]] as const) {
     const sqlite = seeded();
     sqlite.exec("INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'public', 'refs', 'u1', 0)");
     const env = { DB: d1(sqlite), USER_HUB: { idFromName: (name: string) => name, get: () => ({ connected: async () => [] }) } } as unknown as Env;
     const actor: Actor = { kind: "human", person: { id: "u1", name: "Aman" }, via: "session" } as never;
 
-    await deliverMentions(env, { waitUntil() {} }, actor, onPull({ repo_id: "repo", number: 3, title: "Queue pushes", head_ref: head }, null), `@agent/${SESSION} why?`, 12, { assign: true });
+    await deliverMentions(env, { waitUntil() {} }, actor, onPull({ repo_id: "repo", number: 3, title: "Queue pushes", head_ref: head }), `@agent/${SESSION} why?`, 12, { assign: true });
 
     const { data } = sqlite.prepare("SELECT data FROM events WHERE kind = 'agent.mentioned'").get() as { data: string };
-    assert.deepEqual(JSON.parse(data), { session: SESSION, task: null, title: "Queue pushes", comment: 12, body: `@agent/${SESSION} why?`, assigned, run: false, pull: 3 });
-    assert.deepEqual({ ...sqlite.prepare("SELECT task_id, branch FROM agent_sessions WHERE id = ?").get(SESSION) }, { task_id: null, branch: assigned ? head : null });
+    assert.deepEqual(JSON.parse(data), { session: SESSION, title: "Queue pushes", comment: 12, body: `@agent/${SESSION} why?`, assigned, run: false, pull: 3 });
+    assert.deepEqual({ ...sqlite.prepare("SELECT branch FROM agent_sessions WHERE id = ?").get(SESSION) }, { branch: assigned ? head : null });
   }
 });
 

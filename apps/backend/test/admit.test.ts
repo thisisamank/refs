@@ -41,7 +41,7 @@ function setup(message: string, refuseBranch: string | null = null, history = ne
   const repo = { id: "repo", artifacts_name: "refs-art", default_branch: "main" } as RepoRecord;
   const commands: ReceiveCommands = { updates: [{ ref: branch, ...update }], capabilities: ["report-status", "side-band-64k", "agent=git/2"], length: 10 };
   const body = new Response("COMMANDS..PACKDATA").body!;
-  return { requests, admit: () => admitAgentPush(env, 7, repo, commands, body) };
+  return { requests, admit: () => admitAgentPush(env, repo, commands, body) };
 }
 
 const commandsOf = (request: string) => [...request.matchAll(/([0-9a-f]{40}) ([0-9a-f]{40}) (refs\/[^\s\0]+)/g)].map((match) => `${match[1].slice(0, 1)} ${match[2].slice(0, 1)} ${match[3].replace(/[0-9a-f-]{36}$/, "<id>")}`);

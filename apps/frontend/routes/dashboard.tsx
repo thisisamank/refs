@@ -87,11 +87,6 @@ function OpenPulls({ pulls, now }: { pulls: PullSummary[]; now: number }) {
                   <LineBadge name={pull.head} className="max-w-48" />
                   <Opener by={openerOf(pull)} />
                   <Ago at={pull.createdAt} now={now} />
-                  {pull.task && (
-                    <Link to={taskLink(pull.repo, pull.task.number)} className="hover:text-accent-text">
-                      task #{pull.task.number}
-                    </Link>
-                  )}
                 </span>
               </div>
               {pull.comments > 0 && (
@@ -122,13 +117,7 @@ function Agents({ agents }: { agents: (OnlineAgent & { repo: string })[] }) {
                   <span className="font-medium">{agent.runtime}</span> <span className="text-muted">for {agent.onBehalfOf.name}</span>
                 </span>
                 <span className="truncate text-muted">
-                  {agent.task ? (
-                    <Link to={taskLink(agent.repo, agent.task.number)} className="hover:text-accent-text" title={agent.task.title}>
-                      {agent.repo}#{agent.task.number} {agent.task.title}
-                    </Link>
-                  ) : (
-                    <>Idle in {agent.repo}</>
-                  )}
+                  {agent.branch ? <>In {agent.repo}</> : <>Idle in {agent.repo}</>}
                   {agent.branch && <LineBadge name={agent.branch} className="ml-2" />}
                 </span>
               </div>

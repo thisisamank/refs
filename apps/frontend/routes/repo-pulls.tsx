@@ -1,6 +1,6 @@
 import { Ago, Empty, LayerCard, LineBadge, LinkButton, Tabs } from "@refs/design-system";
 import { ArrowRightIcon, ChatCircleIcon, GitPullRequestIcon, PlusIcon } from "@refs/design-system/icons";
-import { pullLink, taskLink } from "@refs/backend/contract";
+import { pullLink } from "@refs/backend/contract";
 
 import { Link, useNavigate } from "react-router";
 import type { Route } from "./+types/repo-pulls";
@@ -74,11 +74,6 @@ export default function RepoPulls({ loaderData }: Route.ComponentProps) {
                     <span>
                       {pull.status === "open" ? "opened" : pull.status} <Ago at={pull.status === "open" ? pull.createdAt : (pull.closedAt ?? pull.createdAt)} now={now} />
                     </span>
-                    {pull.task && (
-                      <Link to={taskLink(repo, pull.task.number)} className="hover:text-accent-text">
-                        task #{pull.task.number}
-                      </Link>
-                    )}
                   </span>
                 </div>
                 {pull.comments > 0 && (

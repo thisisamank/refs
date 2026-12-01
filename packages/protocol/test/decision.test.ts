@@ -36,7 +36,6 @@ test("parses a full decision record", () => {
   assert.deepEqual(decisions, [
     {
       decisionId: A,
-      task: 52,
       decision: "Store sessions in Durable Objects rather than D1.",
       reason: ["Need serialization for concurrent session mutation", "Avoid stale replica reads during authentication"],
       alternativesConsidered: ["D1", "KV"],
@@ -58,7 +57,7 @@ test("reports missing, unknown and malformed fields", () => {
   assert.deepEqual(decisions, []);
   assert.deepEqual(
     problems.map((problem) => problem.field),
-    ["status", "decision_id", "task", "decision", "reason"],
+    ["status", "decision_id", "decision", "reason"],
   );
 });
 
@@ -94,13 +93,13 @@ test("reviews pushed commits into records to index and problems that reject the 
       { hash: sha(6), message: "Fix typo\n\nDecision: none\n" },
       { hash: sha(7), message: "Merge main", parents: [sha(5), sha(6)] },
     ],
-    { task: 52, known: new Set([B]) },
+    { known: new Set([B]) },
   );
   assert.deepEqual(
-    records.map(({ commit, record }) => [commit, record.decisionId, record.task]),
+    records.map(({ commit, record }) => [commit, record.decisionId]),
     [
-      [sha(2), A, 52],
-      [sha(3), decisionIdFor(sha(3), 0), 52],
+      [sha(2), A],
+      [sha(3), decisionIdFor(sha(3), 0)],
     ],
   );
   assert.deepEqual(problems, [
@@ -117,7 +116,7 @@ test("derives a stable, valid id from the commit and the block's position", () =
   assert.notEqual(first, decisionIdFor(SHA, 1));
   assert.notEqual(first, decisionIdFor("1".repeat(40), 0));
   const two = parseDecisions("x\n\n```decision\ndecision: a\nreason:\n  - r\n```\n\n```decision\ndecision: b\nreason:\n  - r\n```\n", SHA).decisions;
-  assert.deepEqual(two.map((record) => [record.decisionId, record.task]), [[decisionIdFor(SHA, 0), null], [decisionIdFor(SHA, 1), null]]);
+  assert.deepEqual(two.map((record) => record.decisionId), [decisionIdFor(SHA, 0), decisionIdFor(SHA, 1)]);
 });
 
 test("supersedes names a decision by id, or by its commit and block number", () => {
@@ -127,12 +126,11 @@ test("supersedes names a decision by id, or by its commit and block number", () 
   assert.deepEqual(problems.map((problem) => problem.field), ["supersedes"]);
 });
 
-test("a record keeps the task it names, and without a task held or named it links to none", () => {
-  const other = "x\n\n```decision\ntask: 9\ndecision: a\nreason:\n  - r\n```\n";
-  const bare = "x\n\n```decision\ndecision: a\nreason:\n  - r\n```\n";
-  const review = reviewCommits([{ hash: SHA, message: other }], { task: 52, known: new Set() });
-  assert.deepEqual([review.problems, review.records.map(({ record }) => record.task)], [[], [9]]);
-  assert.deepEqual(reviewCommits([{ hash: SHA, message: bare }], { task: null, known: new Set() }).records.map(({ record }) => record.task), [null]);
+test("an old record that names a task is still valid, and the task is not kept", () => {
+  const old = "x\n\n```decision\ntask: 9\ndecision: a\nreason:\n  - r\n```\n";
+  const review = reviewCommits([{ hash: SHA, message: old }], { known: new Set() });
+  assert.deepEqual(review.problems, []);
+  assert.equal("task" in review.records[0].record, false);
 });
 
 test("narrative keeps the body and drops the subject and decision blocks", () => {

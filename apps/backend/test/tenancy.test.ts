@@ -140,7 +140,7 @@ test("an organization's owner manages its members", async () => {
 
 test("an agent grant stops granting repository access once its expiry time passes", () => {
   const actor = { kind: "human", person: { id: "u1", name: "Aman", email: "a@x" }, via: "session" } as const;
-  const grant = { repos: [{ name: "refs/demo", access: "write" as const }], tasks: "all" as const, org: "member" as const, expiresAt: 1000 };
+  const grant = { repos: [{ name: "refs/demo", access: "write" as const }], org: "member" as const, expiresAt: 1000 };
   const repo = { name: "refs/demo", visibility: "private" as const, creatorId: "u1" };
   assert.equal(new Policy(actor, "member", [grant], false, 999).canWriteRepo(repo), true);
   assert.equal(new Policy(actor, "member", [grant], false, 1001).canWriteRepo(repo), false);

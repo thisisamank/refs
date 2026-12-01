@@ -20,14 +20,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const tab = query.get("tab") === "reasoning" ? "reasoning" : "commits";
   const viewer = refs(context);
   const repo = await found(viewer.repo(fullName(params)));
-  const [history, refList, agents] = await found(Promise.all([repo.history(segments, { cursor: String(page) }), repo.refs(), tab === "reasoning" ? repo.agents() : []]));
+  const [history, refList] = await found(Promise.all([repo.history(segments, { cursor: String(page) }), repo.refs()]));
   return {
     repo: repo.summary.name,
     refs: refList,
     ref: history.location.ref,
     page,
     tab,
-    agents,
     canRevisit: viewer.viewer.agent === null && repo.summary.can.write,
     now: nowSeconds(),
     commits: history.page.items,
@@ -51,7 +50,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     formText(form, "body").trim(),
     `Start from the head of ${ref}, not from ${hash}. Review every commit after ${hash} that builds on this decision, and change them so the new direction holds throughout. Record a decision that supersedes ${record.decisionId}.`,
   ].join("\n\n");
-  const outcome = await signedIn(context).createTask({ title: `Revisit: ${record.decision}`.slice(0, MAX_TITLE_LENGTH), body, repo: name, assignee: null, labels: [], assign: formText(form, "assign") === "1" });
+  const outcome = await signedIn(context).createTask({ title: `Revisit: ${record.decision}`.slice(0, MAX_TITLE_LENGTH), body, repo: name, assignee: null, labels: [] });
   return outcome.ok ? redirect(`/${name}/tasks/${outcome.value.number}`) : failed(outcome.problem, {});
 }
 
@@ -65,7 +64,7 @@ function groupByDay(commits: readonly CommitSummary[]): [string, CommitSummary[]
 }
 
 export default function RepoCommits({ loaderData }: Route.ComponentProps) {
-  const { repo, refs: refList, ref, page, tab, agents, canRevisit, commits, hasOlder, now: current } = loaderData;
+  const { repo, refs: refList, ref, page, tab, canRevisit, commits, hasOlder, now: current } = loaderData;
   const navigate = useNavigate();
   const base = repoLink(repo, "commits", ref);
   const href = (view: string, at = 1) => `${base}?${new URLSearchParams({ ...(view === "reasoning" && { tab: view }), ...(at > 1 && { page: String(at) }) })}`.replace(/\?$/, "");
@@ -90,7 +89,7 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
       </div>
       <Tabs variant="underline" value={tab} tabs={[tabLink("commits", <GitCommitIcon size={16} />, "Commits", commits.length), tabLink("reasoning", <PathIcon size={16} />, "Reasoning", decisions)]} />
       {tab === "reasoning" ? (
-        <HistoryReasoning commits={commits} refName={ref} repo={repo} now={current} agents={agents} canRevisit={canRevisit} />
+        <HistoryReasoning commits={commits} refName={ref} repo={repo} now={current} canRevisit={canRevisit} />
       ) : commits.length === 0 ? (
         <Empty icon={<GitCommitIcon size={40} />} title="No commits" description="There are no commits on this ref." />
       ) : (

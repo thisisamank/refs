@@ -35,7 +35,6 @@ export function ReviewThreadCard({
   comments,
   pullBase,
   agents,
-  task,
   canResolve,
   mentionsOf,
   now,
@@ -44,7 +43,6 @@ export function ReviewThreadCard({
   comments: readonly ThreadComment[];
   pullBase: string;
   agents: readonly OnlineAgent[];
-  task: number | null;
   canResolve: boolean;
   mentionsOf: (comment: string) => readonly MentionState[];
   now: number;
@@ -98,7 +96,7 @@ export function ReviewThreadCard({
           <fetcher.Form key={round} method="post" className="flex flex-col gap-3 p-4">
             <input type="hidden" name="thread" value={thread.id} />
             <InputArea aria-label="Reply" name="body" value={body} onValueChange={setBody} rows={2} placeholder="Reply…" />
-            {task !== null && body && <MentionTools agents={agents} body={body} onBody={setBody} canAssign />}
+            {body && <MentionTools agents={agents} body={body} onBody={setBody} canAssign />}
             {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
             <div className="flex flex-wrap justify-end gap-2">
               {canResolve && thread.status !== "resolved" && (

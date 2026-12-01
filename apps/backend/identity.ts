@@ -34,7 +34,6 @@ export function agentActor(session: AgentSessionRow): Actor {
     sessionId: session.id,
     grant: {
       repos: [{ name: session.repo_name, access: "write", branches: session.branch === null ? [] : [session.branch] }],
-      tasks: session.task_number === null ? [] : [{ repo: session.repo_name, number: session.task_number }],
       org: "none",
       expiresAt: session.expires_at,
     },

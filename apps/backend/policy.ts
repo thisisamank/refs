@@ -17,11 +17,6 @@ export function principal(actor: Actor): Person | null {
   return null;
 }
 
-/** The task an agent session holds: the one task its grant names, or null when the grant names none. */
-export function heldTask(grant: Grant): number | null {
-  return grant.tasks === "all" ? null : (grant.tasks[0]?.number ?? null);
-}
-
 /** The branch an agent session holds: the one branch its grant names, or null when the grant names none. */
 export function heldBranch(grant: Grant): string | null {
   return grant.repos === "all" ? null : (grant.repos[0]?.branches?.[0] ?? null);
@@ -115,22 +110,15 @@ export class Policy {
     return this.member;
   }
 
-  canOpenTask(repo: string, number: number): boolean {
-    return this.member && this.allGrants().every((grant) => grant.tasks === "all" || grant.tasks.some((task) => task.repo.toLowerCase() === repo.toLowerCase() && task.number === number));
+  /** Tasks are a plain tracker with no tie to agent work: who can see a task's repository can open the task. */
+  canOpenTask(repo: string): boolean {
+    return this.member && this.repoGranted(repo, "read");
   }
 
-  /** Agents limited to some work see only the pull requests linked to their task or opened from their branch. */
-  canOpenPull(repo: string, pull: { readonly task: number | null; readonly head: string }): boolean {
+  /** Agents limited to some branches see only the pull requests opened from those branches. */
+  canOpenPull(repo: string, pull: { readonly head: string }): boolean {
     const same = (name: string) => name.toLowerCase() === repo.toLowerCase();
-    return (
-      this.member &&
-      this.allGrants().every(
-        (grant) =>
-          grant.tasks === "all" ||
-          (pull.task !== null && grant.tasks.some((granted) => same(granted.repo) && granted.number === pull.task)) ||
-          (grant.repos !== "all" && grant.repos.some((entry) => same(entry.name) && (entry.branches ?? []).includes(pull.head))),
-      )
-    );
+    return this.member && this.allGrants().every((grant) => grant.repos === "all" || grant.repos.some((entry) => same(entry.name) && (entry.branches === undefined || entry.branches.includes(pull.head))));
   }
 
   canManageLabels(): boolean {

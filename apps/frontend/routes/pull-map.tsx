@@ -60,7 +60,7 @@ export default function PullMap({ loaderData, actionData }: Route.ComponentProps
   const notes = useMemo<CardNotes | undefined>(() => {
     if (!head) return undefined;
     const open = threads.filter((thread) => thread.path && thread.range && thread.range.endSide === "additions" && !thread.outdated);
-    const review = { agents, people, task: pull.task?.number ?? null };
+    const review = { agents, people };
     return {
       threadsAt: (path, line) =>
         open
@@ -72,7 +72,6 @@ export default function PullMap({ loaderData, actionData }: Route.ComponentProps
               comments={comments.filter((comment) => comment.data.thread === thread.id)}
               pullBase={pullLink(repo, number)}
               agents={agents}
-              task={pull.task?.number ?? null}
               canResolve={canResolve}
               mentionsOf={(comment) => mentions.filter((mention) => mention.comment === comment)}
               now={now}
@@ -80,7 +79,7 @@ export default function PullMap({ loaderData, actionData }: Route.ComponentProps
           )),
       composer: (path, line, close) => (human ? <LineComposer path={path} range={{ start: line, side: "additions", end: line, endSide: "additions" }} revision={head} review={review} onClose={close} /> : null),
     };
-  }, [agents, canResolve, comments, head, human, mentions, now, number, people, pull.task, repo, threads]);
+  }, [agents, canResolve, comments, head, human, mentions, now, number, people, repo, threads]);
   if (!codeMap) {
     return (
       <LayerCard>

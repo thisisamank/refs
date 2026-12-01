@@ -9,10 +9,9 @@ import { readRefs, type RefUpdate } from "./git.ts";
 import { agentActor, toPerson } from "./identity.ts";
 import * as pulls from "./pulls.ts";
 import { raise } from "./outcomes.ts";
-import { heldTask } from "./policy.ts";
 import { findRepoRecordById, type RepoRecord } from "./repos.ts";
 
-export type Pusher = { readonly kind: "human"; readonly person: string; readonly via: "session" | "token" } | { readonly kind: "agent"; readonly person: string; readonly session: string; readonly task: number | null } | { readonly kind: "system" };
+export type Pusher = { readonly kind: "human"; readonly person: string; readonly via: "session" | "token" } | { readonly kind: "agent"; readonly person: string; readonly session: string } | { readonly kind: "system" };
 
 /** One accepted push, queued so that what it means (its event, the pull requests it merges, its decision records) happens even if the request's isolate goes away. */
 export interface PushMessage {
@@ -24,7 +23,7 @@ export interface PushMessage {
 
 export function pusher(actor: Actor): Pusher {
   if (actor.kind === "human") return { kind: "human", person: actor.person.id, via: actor.via };
-  if (actor.kind === "agent") return { kind: "agent", person: actor.onBehalfOf.id, session: actor.sessionId, task: heldTask(actor.grant) };
+  if (actor.kind === "agent") return { kind: "agent", person: actor.onBehalfOf.id, session: actor.sessionId };
   return raise("sign_in_required", "Only signed-in actors can push.");
 }
 
@@ -32,7 +31,7 @@ async function resolvePusher(db: D1Database, by: Pusher): Promise<Recorder | nul
   if (by.kind === "system") return by;
   if (by.kind === "agent") {
     const session = await agentSessionById(db, by.session);
-    return session && agentActor({ ...session, task_number: by.task });
+    return session && agentActor(session);
   }
   const user = await db.prepare("SELECT id, email, name FROM users WHERE id = ?").bind(by.person).first<User>();
   return user && { kind: "human", person: toPerson(user), via: by.via };
@@ -51,23 +50,14 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   if (!record || !actor) return false;
   await recordEvent(env.DB, actor, repoStream(record.id), "repo.pushed", { updates: message.updates }, message.at, null, pushedKey(message.updates)).run();
   await detectMerges(env, ctx, actor, record, message.updates);
-  const task = pushedTask(actor, message.updates);
-  const indexed = await indexPush(env, actor, task, record, message.updates);
+  const indexed = await indexPush(env, actor, record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
   await indexPushedTips(env, record, message.updates).catch((error: unknown) => console.error(`code map indexing failed for ${describe(message)}`, error));
   if (indexed.commits && actor.kind !== "system") {
     const branch = message.updates.find((update) => update.ref.startsWith("refs/heads/"))?.ref.slice("refs/heads/".length) ?? null;
-    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, taskNumber: task, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });
+    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });
   }
   return true;
-}
-
-/** The task a push works on: the one its agent held, or for a push refs found itself, the task its `tasks/<n>` branch names. */
-function pushedTask(actor: Recorder, updates: readonly RefUpdate[]): number | null {
-  if (actor.kind === "agent") return heldTask(actor.grant);
-  if (actor.kind !== "system" || updates.length !== 1) return null;
-  const match = updates[0].ref.match(/^refs\/heads\/tasks\/(\d+)$/);
-  return match ? Number(match[1]) : null;
 }
 
 /** Marks each ref as processed through its new tip, unless a push accepted later already moved the mark. */
@@ -170,8 +160,7 @@ async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
     else if (reached.size >= MAX_ANCESTORS) console.warn(`merge check for pull ${pull.number} in repo ${record.id} gave up after ${MAX_ANCESTORS} commits of ${pull.base_ref} at ${base.to} without reaching ${head}`);
   }
   if (!merged.length) return;
-  const closes = await Promise.all(merged.map(({ pull }) => pulls.closeOnMerge(env.DB, actor, pull, at)));
-  await env.DB.batch(merged.flatMap(({ pull, tips }, index) => [...pulls.markMerged(env.DB, actor, pull, tips, at), ...closes[index]]));
+  await env.DB.batch(merged.flatMap(({ pull, tips }) => pulls.markMerged(env.DB, actor, pull, tips, at)));
   if (actor.kind !== "human") return;
-  for (const { pull } of merged) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, taskNumber: pull.task_number, branch: pull.head_ref, mergeMethod: "push" });
+  for (const { pull } of merged) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, branch: pull.head_ref, mergeMethod: "push" });
 }

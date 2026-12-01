@@ -62,7 +62,7 @@ test("agent repository work remains separate from human activity", async (t) => 
     agent: { id: "agent-id", name: "Private agent name", runtime: "private-runtime" },
     onBehalfOf: human.person,
     sessionId: "session-id",
-    grant: { repos: "all", tasks: "all", org: "admin" },
+    grant: { repos: "all", org: "admin" },
   };
   captureRepositoryEvent(config, { waitUntil: (promise) => pending.push(promise) }, actor, { ...repository, entryPath: "new_project", name: "repo.created", repoId: "repo-id" });
   await Promise.all(pending);

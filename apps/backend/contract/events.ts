@@ -35,11 +35,12 @@ interface Payloads {
   "repo.updated": { readonly description?: string; readonly visibility?: Visibility };
   "repo.deleted": { readonly name: string };
   "repo.pushed": { readonly updates: readonly { readonly ref: string; readonly from: string | null; readonly to: string | null }[] };
-  "session.started": { readonly runtime: string; readonly task: number | null };
-  "session.tasked": { readonly session: string; readonly task: number | null; readonly branch?: string | null };
-  "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string; readonly task: number | null };
+  "session.started": { readonly runtime: string };
+  /** The session took a branch, or let it go with `branch: null`. The name is historical: sessions do not take tasks. */
+  "session.tasked": { readonly session: string; readonly branch?: string | null };
+  "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string };
   "agent.permission_decided": { readonly session: string; readonly request_id: string; readonly behavior: "allow" | "deny" | "withdrawn" };
-  "agent.mentioned": { readonly session: string; readonly task: number | null; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull?: number; readonly thread?: number };
+  "agent.mentioned": { readonly session: string; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull: number; readonly thread?: number };
   "agent.run_finished": { readonly session: string; readonly run: string; readonly mention: string | null; readonly ok: boolean; readonly summary: string };
   "session.problem": { readonly commit: string; readonly message: string };
   "session.instructed": { readonly session: string; readonly body: string };

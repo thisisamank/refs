@@ -11,7 +11,7 @@ export interface DeliverableRow {
 
 export interface Recipient {
   session: string;
-  /** The session's current task branch, or null while it idles. */
+  /** The session's current branch, or null while it idles. */
   branchRef: string | null;
 }
 
@@ -19,7 +19,7 @@ export const DELIVERABLE_KINDS = ["repo.pushed", "session.problem", "session.ins
 
 /**
  * The frames one session receives for one event on its repository's stream: pushes to its current
- * task branch by anyone else, problems with its own commits, and the instructions, mentions and stop addressed to it.
+ * branch by anyone else, problems with its own commits, and the instructions, mentions and stop addressed to it.
  */
 export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
   const id = String(row.id);
@@ -38,8 +38,8 @@ export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
     return session === to.session ? [{ type: "instruction", id, body, by: { person: row.actor ?? "unknown" } }] : [];
   }
   if (row.kind === "agent.mentioned") {
-    const { session, task, pull, title, body, assigned, run } = JSON.parse(row.data) as { session: string; task: number | null; pull?: number; title: string; body: string; assigned: boolean; run?: boolean };
-    return session === to.session ? [{ type: "mention", id, task, pull: pull ?? null, title, body, assigned, run: run === true, by: { person: row.actor ?? "unknown" } }] : [];
+    const { session, pull, title, body, assigned, run } = JSON.parse(row.data) as { session: string; pull?: number; title: string; body: string; assigned: boolean; run?: boolean };
+    return session === to.session && pull !== undefined ? [{ type: "mention", id, pull, title, body, assigned, run: run === true, by: { person: row.actor ?? "unknown" } }] : [];
   }
   if (row.kind === "agent.run_finished") {
     const { session, run, mention, ok, summary } = JSON.parse(row.data) as { session: string; run: string; mention: string | null; ok: boolean; summary: string };

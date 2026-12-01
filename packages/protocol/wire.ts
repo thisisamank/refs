@@ -22,14 +22,12 @@ export type Delivery =
   | {
       readonly type: "mention";
       readonly id: string;
-      /** The task the mention was made on, or the pull request's linked task; null for a pull request without one. */
-      readonly task: number | null;
-      /** The pull request the mention was made on, if any. */
-      readonly pull: number | null;
-      /** The title of the pull request, or else of the task. */
+      /** The pull request the mention was made on. */
+      readonly pull: number;
+      /** The title of the pull request. */
       readonly title: string;
       readonly body: string;
-      /** True when the mention also handed the agent the work: the task, or the pull request's branch. */
+      /** True when the mention also handed the agent the pull request's branch. */
       readonly assigned: boolean;
       /** True when a sub-agent on the agent's machine is already handling it. */
       readonly run: boolean;
@@ -39,15 +37,10 @@ export type Delivery =
   | { readonly type: "problem"; readonly id: string; readonly commit: string; readonly message: string }
   | { readonly type: "stop"; readonly id: string; readonly reason: string };
 
-export function taskBranch(task: number): string {
-  return `tasks/${task}`;
-}
-
-/** Why an agent may not work on the branch `name`, or null when it may. `tasks/<n>` branches come only with their task. */
+/** Why an agent may not work on the branch `name`, or null when it may. */
 export function branchProblem(name: string, defaultBranch: string): string | null {
   if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(name) || /(^[./-]|[./]$|\.\.|\/\/|\/\.|\.lock$)/.test(name) || name === "HEAD") return `${name} is not a valid branch name.`;
   if (name === defaultBranch) return `${name} is the default branch. Agents work on their own branch and open a pull request into it.`;
-  if (name.startsWith("tasks/")) return `${name} is a task branch. Take the task with refs_take to push it.`;
   return null;
 }
 
@@ -62,7 +55,7 @@ export function claimableBranch(updates: readonly RefUpdate[], defaultBranch: st
 
 /** Why a session working on `branch` may not apply `update`, or null when it may. Fast-forward checks need the object graph and stay with the origin. */
 export function refProblem(branch: string | null, update: RefUpdate): string | null {
-  if (branch === null) return `${update.ref}: this session has no branch. Push a new branch to claim it, or take a task, branch or pull request with refs_take.`;
+  if (branch === null) return `${update.ref}: this session has no branch. Push a new branch to claim it, or take a branch or pull request with refs_take.`;
   const allowed = `refs/heads/${branch}`;
   if (update.ref !== allowed) return `${update.ref}: this session may only push to ${allowed}.`;
   if (update.to === null) return `${update.ref}: sessions cannot delete their branch.`;
@@ -85,10 +78,10 @@ export function describeDelivery(delivery: Delivery): string {
     case "instruction":
       return `Instruction from ${delivery.by.person}: ${delivery.body}`;
     case "mention": {
-      const place = delivery.pull !== null ? `pull request #${delivery.pull}` : `task #${delivery.task}`;
+      const place = `pull request #${delivery.pull}`;
       if (delivery.run) return `${delivery.by.person} mentioned you on ${place} "${delivery.title}": "${delivery.body}" A sub-agent on your machine is handling it (mention ${delivery.id}); you'll hear when it finishes.`;
       return delivery.assigned
-        ? `${delivery.by.person} assigned you ${place} "${delivery.title}" and wrote: "${delivery.body}" You now hold it. Call refs_take with ${delivery.pull !== null ? `pull ${delivery.pull}` : `task ${delivery.task}`} to get push access, then do the whole job: implement it, commit with decision records, push to ${delivery.pull !== null ? "its branch" : `tasks/${delivery.task}`}, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
+        ? `${delivery.by.person} assigned you ${place} "${delivery.title}" and wrote: "${delivery.body}" You now hold it. Call refs_take with pull ${delivery.pull} to get push access, then do the whole job: implement it, commit with decision records, push to its branch, reply with refs_reply (mention ${delivery.id}) when it's done, and call refs_release.`
         : `${delivery.by.person} mentioned you on ${place} "${delivery.title}": "${delivery.body}" Answer with refs_reply (mention ${delivery.id}).`;
     }
     case "run":
@@ -99,7 +92,7 @@ export function describeDelivery(delivery: Delivery): string {
 }
 
 export function describeDeliveries(deliveries: readonly Delivery[]): string {
-  return ["[refs] Updates for your task:", ...deliveries.map((delivery) => `- ${describeDelivery(delivery)}`)].join("\n");
+  return ["[refs] Updates:", ...deliveries.map((delivery) => `- ${describeDelivery(delivery)}`)].join("\n");
 }
 
 /**

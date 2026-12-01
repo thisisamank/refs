@@ -1,8 +1,8 @@
 import { AgentAvatar, Ago, Banner, Button, InputArea, LayerCard } from "@refs/design-system";
 import { GitMergeIcon, GitPullRequestIcon, TextAaIcon } from "@refs/design-system/icons";
-import { MAX_BODY_LENGTH, pullLink, taskLink, type Attribution, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
+import { MAX_BODY_LENGTH, pullLink, type Attribution, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
 import { Fragment, useState } from "react";
-import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
+import { data, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
@@ -134,7 +134,7 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
   const runsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && RUN_STATES.has(mention.state));
   const { pull, now } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
-  const working = agentsOn(agents, { branch: pull.head, task: pull.task?.number ?? null });
+  const working = agentsOn(agents, pull.head);
   useLive(pull.repo);
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
@@ -149,7 +149,6 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
                   comments={threadComments(threadById.get(event.data.thread)!)}
                   pullBase={pullLink(pull.repo, pull.number)}
                   agents={agents}
-                  task={pull.task?.number ?? null}
                   canResolve={canResolve}
                   mentionsOf={(comment) => mentions.filter((mention) => mention.comment === comment)}
                   now={now}
@@ -173,15 +172,6 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
         <Composer status={pull.status} agents={agents} />
       </Timeline>
       <aside className="flex flex-col">
-        <Field label="Task">
-          {pull.task ? (
-            <Link to={taskLink(pull.repo, pull.task.number)} className="text-accent-text hover:underline">
-              #{pull.task.number} {pull.task.title}
-            </Link>
-          ) : (
-            <span className="text-muted">Not linked to a task</span>
-          )}
-        </Field>
         <Field label="Agents">
           {working.length ? (
             <ul className="m-0 flex list-none flex-col gap-2 p-0">

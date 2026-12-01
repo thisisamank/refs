@@ -149,8 +149,6 @@ export interface NewTask {
   readonly repo: string;
   readonly assignee: Id | null;
   readonly labels: readonly Id[];
-  /** Live agent sessions the body mentions receive it; with `assign`, they also take the task. */
-  readonly assign?: boolean;
 }
 
 /**
@@ -219,7 +217,7 @@ export interface Repo {
   codeMap(ref?: string): Promise<{ readonly ref: string; readonly map: CodeMapSummary }>;
   /** The full code map of one commit. Commits never change, so a ready map can be cached for good. */
   codeGraph(commit: string): Promise<CodeMapState>;
-  /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
+  /** Agent sessions connected to this repository right now, idle or on a branch. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
   /** Tool approvals agents on this repository are waiting for. */
   permissions(): Promise<PermissionRequest[]>;
@@ -240,24 +238,18 @@ export interface RepoSettings {
   delete(confirmName: string): Promise<Outcome>;
 }
 
+/**
+ * A task is a plain tracker item. It has no link to agent sessions, branches, pull requests or decisions:
+ * agents do not take tasks, and nothing outside the task changes it.
+ */
 export interface Task {
   readonly detail: TaskDetail;
   timeline(): Promise<TimelineItem[]>;
-  /**
-   * Adds a comment. With `then`, also closes or reopens the task in the same change. Every live agent
-   * session it mentions (`@agent/<session>`) receives it; with `assign`, they also take the task.
-   */
-  comment(body: string, then?: TaskStatus, assign?: boolean): Promise<Outcome>;
+  /** Adds a comment. With `then`, also closes or reopens the task in the same change. */
+  comment(body: string, then?: TaskStatus): Promise<Outcome>;
   setStatus(status: TaskStatus): Promise<Outcome>;
   rename(title: string): Promise<Outcome>;
-  /** Agents newly mentioned in the description receive it, as with `comment`. */
-  describe(body: string, assign?: boolean): Promise<Outcome>;
-  /** Delivery state of every agent mention on this task. */
-  mentions(): Promise<MentionState[]>;
-  /** Pull requests linked to this task, or that close it with a keyword such as "Closes #12". */
-  pulls(): Promise<PullSummary[]>;
-  /** Tool approvals agents working on this task are waiting for. */
-  permissions(): Promise<PermissionRequest[]>;
+  describe(body: string): Promise<Outcome>;
   assign(person: Id | null): Promise<Outcome>;
   /** Moves the task to another repository, where it takes the next number. Its old address keeps resolving to it. */
   transfer(repo: string): Promise<Outcome<{ readonly repo: string; readonly number: number }>>;
@@ -276,8 +268,6 @@ export interface NewPull {
   readonly body: string;
   readonly base: string;
   readonly head: string;
-  /** The task this pull request works on, by number in the same repository. */
-  readonly task: number | null;
 }
 
 export interface ReviewCommentInput {
@@ -312,7 +302,7 @@ export interface BranchInput {
   /** The commit the new branch starts at: the pull request's merge base or one of its commits. */
   readonly from: string;
   readonly title: string;
-  /** What the agents should try from there. Mentioned agents receive it, and are assigned the new task with `assign`. */
+  /** What the agents should try from there. Mentioned agents receive it, and take the new branch with `assign`. */
   readonly instruction: string;
   readonly assign?: boolean;
 }
@@ -325,8 +315,8 @@ export interface Pull {
   /** The head commit's code map and the lines each changed file changed, so the map can mark them. */
   codeMap(): Promise<PullCodeMap>;
   /**
-   * With `then`, also closes or reopens the pull request in the same change. Agents it mentions receive it
-   * through the linked task, as a task comment would reach them; with `assign`, they also take that task.
+   * With `then`, also closes or reopens the pull request in the same change. Agents it mentions receive it;
+   * with `assign`, they also take the pull request's head branch.
    */
   comment(body: string, then?: "open" | "closed", assign?: boolean): Promise<Outcome>;
   /** Starts a review thread on a range of lines in one file of the diff at `revision`. Fails when `revision` is no longer the head. */
@@ -338,7 +328,7 @@ export interface Pull {
   threads(): Promise<ReviewThread[]>;
   /**
    * Explores another path from a point in this pull request's reasoning: a new branch, named from the title, that
-   * starts at `from`, and a pull request for it into the same base, linked to the same task. Only people with write access may branch.
+   * starts at `from`, and a pull request for it into the same base. Only people with write access may branch.
    */
   branch(input: BranchInput): Promise<Outcome<{ readonly pull: number }>>;
   /** Pull requests branched from this one. */
@@ -356,7 +346,7 @@ export interface Pull {
   reopenThread(thread: number): Promise<Outcome>;
   /** Delivery state of agent mentions made in this pull request's comments. */
   mentions(): Promise<MentionState[]>;
-  /** Tool approvals agents working on the linked task are waiting for. */
+  /** Tool approvals agents working on the head branch are waiting for. */
   permissions(): Promise<PermissionRequest[]>;
   setStatus(status: "open" | "closed"): Promise<Outcome>;
   rename(title: string): Promise<Outcome>;

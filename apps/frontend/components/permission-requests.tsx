@@ -2,7 +2,6 @@ import { AgentAvatar, Ago, Button, cn } from "@refs/design-system";
 import { useFetcher } from "react-router";
 import type { PermissionRequest } from "@refs/backend/contract";
 
-import { taskLink } from "@refs/backend/contract";
 import { Link } from "react-router";
 
 type Request = PermissionRequest & { readonly repo?: string };
@@ -23,9 +22,8 @@ export function PermissionRequests({ requests, now }: { requests: readonly Reque
                 {request.repo && (
                   <>
                     {" · "}
-                    <Link to={request.task === null ? `/${request.repo}` : taskLink(request.repo, request.task)} className="hover:text-accent-text">
+                    <Link to={`/${request.repo}`} className="hover:text-accent-text">
                       {request.repo}
-                      {request.task === null ? "" : `#${request.task}`}
                     </Link>
                   </>
                 )}

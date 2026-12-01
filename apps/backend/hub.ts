@@ -14,8 +14,7 @@ export interface RunMessage {
   readonly parent: string;
   readonly mention: string;
   readonly repo: string;
-  readonly task: number | null;
-  readonly pull: number | null;
+  readonly pull: number;
   readonly title: string;
   readonly body: string;
   readonly assigned: boolean;
@@ -26,8 +25,7 @@ export interface WakeMessage {
   readonly type: "wake";
   readonly session: string;
   readonly mention: string;
-  readonly task: number | null;
-  readonly pull: number | null;
+  readonly pull: number;
   readonly title: string;
   readonly by: string;
 }

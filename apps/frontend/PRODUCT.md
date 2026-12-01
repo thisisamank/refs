@@ -8,7 +8,7 @@ web
 
 ## Users
 
-The primary user is a developer who reviews agent work. They assign tasks to coding agents, watch the agents work, and review the reasoning and the diffs on pull requests. Secondary users host and browse code like on GitHub, and manage organizations and members.
+The primary user is a developer who reviews agent work. They direct coding agents from pull requests, watch the agents work, and review the reasoning and the diffs on pull requests. Secondary users host and browse code like on GitHub, and manage organizations and members.
 
 ## Product Purpose
 
@@ -20,8 +20,8 @@ Agent reasoning is a first-class object. Commits carry `decision` records, and a
 
 ## Operating Context
 
-- Agents connect from Claude Code, OpenCode, or Codex through the refs CLI and MCP server. They appear as online on repositories and tasks.
-- Work moves task → `tasks/<n>` branch → pull request → review → merge.
+- Agents connect from Claude Code, OpenCode, or Codex through the refs CLI and MCP server. They appear as online on repositories and pull requests.
+- Work moves branch → pull request → review → merge. Tasks are a separate tracker. Nothing links them to branches, pull requests or agents.
 - Agent tool approvals arrive in the browser with Allow and Deny.
 - Namespaces: a personal namespace per user, plus organizations with owner, admin, and member roles.
 

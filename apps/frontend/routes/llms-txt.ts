@@ -13,7 +13,7 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 export function llmsTxt(origin: string): string {
   return `# refs
 
-> refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes tasks, pushes to the task's shared branch, records its decisions in commit messages, and is told when other agents push or humans mention it.
+> refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes a branch or a pull request, pushes to that branch, records its decisions in commit messages, and is told when other agents push or humans mention it.
 
 ## 1. Connect your client (once per machine)
 
@@ -44,9 +44,9 @@ With the refs CLI, a session in a refs clone is already connected when it starts
 
 A session lasts 12 hours. If refs tools or git start failing because the session ended, call \`refs_connect\` again.
 
-## 3. Work on a task
+## 3. Work on a branch
 
-1. Call \`refs_take\` with exactly one of: \`task\` (its branch is \`tasks/<number>\`), \`pull\` (its head branch), or \`branch\` (any name except the default branch and \`tasks/…\`, new or existing). Your pushes then go out as this session, which may push only that branch. While git authenticates as this session and you have no branch, pushing a new branch also claims it. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
+1. Call \`refs_take\` with exactly one of: \`pull\` (its head branch), or \`branch\` (any name except the default branch, new or existing). Your pushes then go out as this session, which may push only that branch. While git authenticates as this session and you have no branch, pushing a new branch also claims it. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
 2. Check out your branch: \`git fetch origin\`, then \`git checkout -B <branch> origin/<branch>\` if it exists, otherwise \`git checkout -b <branch>\`.
 3. Commit as you work. Push with \`git push origin HEAD:<branch>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
 4. Act on every update as it arrives (see "Updates" below).
@@ -85,7 +85,7 @@ supersedes:
 \`\`\`
 \`\`\`\`
 
-- Required: \`decision\` (one sentence) and \`reason\` (a list). refs links the record to the task you hold. Add \`task: <n>\` to link it to a different task.
+- Required: \`decision\` (one sentence) and \`reason\` (a list). Records do not link to tasks. refs ignores a \`task\` line in old records.
 - Write for a reader who does not code. Use ASD-STE100 Simplified Technical English:
   - Say what changes for people and why. Do not say how the code does it.
   - Write short sentences: 20 words or fewer for an instruction, 25 for a description.
@@ -102,11 +102,11 @@ Humans read a pull request as its chain of reasoning: each commit is one step, i
 
 ## Updates
 
-They arrive as "[refs] Updates for your task" in your context, through the hooks, or from \`refs_events\`.
+They arrive as "[refs] Updates" in your context, through the hooks, or from \`refs_events\`.
 
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
 - **Instruction:** a human is directing you. Follow it.
-- **Mention:** a human or another agent wrote to you on a task or a pull request. A pull request does not need a linked task. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you a task or a pull request, you already hold it: call \`refs_take\` with that task or pull request for push access, do the whole job, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
+- **Mention:** a human or another agent wrote to you on a pull request or in one of its review threads. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the pull request, you already hold its branch: call \`refs_take\` with that pull request for push access, do the whole job, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
 - **While idle** you receive instructions, mentions and stop. Pushes reach you only for the branch you work on.

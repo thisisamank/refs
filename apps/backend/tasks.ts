@@ -1,10 +1,12 @@
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { Page } from "./contract/common.ts";
-import { LABEL_COLORS, MAX_BODY_LENGTH, MAX_LABEL_NAME_LENGTH, MAX_TITLE_LENGTH, TASK_LIST_LIMIT } from "./contract/limits.ts";
+import { LABEL_COLORS, MAX_LABEL_NAME_LENGTH, TASK_LIST_LIMIT } from "./contract/limits.ts";
 import type { Label, LabelColor, LabelWithUsage, TaskCounts, TaskDetail, TaskStatus, TaskSummary } from "./contract/views.ts";
 import { recordEvent, taskStream } from "./events.ts";
 import { renderMarkdown } from "./markdown.ts";
+
+export { bodyError, requiredBodyError, titleError } from "./text.ts";
 
 export interface TaskRecord {
   id: number;
@@ -113,19 +115,6 @@ export async function taskExtras(db: D1Database, taskId: number): Promise<{ labe
     db.prepare("SELECT count(*) AS total FROM events WHERE stream = ? AND kind = 'task.commented'").bind(taskStream(taskId)),
   ]);
   return { labels: labels.results as Label[], comments: (comments.results[0] as { total: number }).total };
-}
-
-export function titleError(title: string): string | undefined {
-  if (!title || title.length > MAX_TITLE_LENGTH) return `Title must be 1–${MAX_TITLE_LENGTH} characters.`;
-}
-
-export function bodyError(body: string, what = "Description"): string | undefined {
-  if (body.length > MAX_BODY_LENGTH) return `${what} is too long.`;
-}
-
-/** A body that must not be empty, such as a comment or a reply. */
-export function requiredBodyError(body: string, what: string, empty: string): string | undefined {
-  return body ? bodyError(body, what) : empty;
 }
 
 export async function memberName(db: D1Database, repoId: string, userId: string): Promise<string | null> {

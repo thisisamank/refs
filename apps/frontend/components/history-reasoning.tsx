@@ -1,13 +1,12 @@
 import { Banner, Button, Empty, InputArea } from "@refs/design-system";
 import { LayerCard, Ago } from "@refs/design-system";
 import { ArrowsClockwiseIcon, PathIcon } from "@refs/design-system/icons";
-import { MAX_BODY_LENGTH, type CommitSummary, type OnlineAgent } from "@refs/backend/contract";
+import { MAX_BODY_LENGTH, type CommitSummary } from "@refs/backend/contract";
 
 import { parseDecisions, type DecisionRecord } from "@refs/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { DecisionView } from "./decision-view";
-import { MentionTools } from "./mentions";
 
 interface Entry {
   readonly key: string;
@@ -23,11 +22,10 @@ interface Shared {
   readonly refName: string;
   readonly repo: string;
   readonly now: number;
-  readonly agents: readonly OnlineAgent[];
   readonly canRevisit: boolean;
 }
 
-function Revisit({ entry, refName, agents, draft, onDraft }: { entry: Entry; refName: string; agents: readonly OnlineAgent[]; draft: string; onDraft: (draft: string | null) => void }) {
+function Revisit({ entry, refName, draft, onDraft }: { entry: Entry; refName: string; draft: string; onDraft: (draft: string | null) => void }) {
   const fetcher = useFetcher<{ error: string | null }>();
   const [body, setBody] = useState(draft);
   const area = useRef<HTMLDivElement>(null);
@@ -50,17 +48,16 @@ function Revisit({ entry, refName, agents, draft, onDraft }: { entry: Entry; ref
           onValueChange={setBody}
           maxLength={MAX_BODY_LENGTH}
           rows={3}
-          description={`An agent reworks every later commit on ${refName} that builds on this, then supersedes it.`}
+          description={`This opens a task to rework every later commit on ${refName} that builds on this decision.`}
         />
       </div>
-      <MentionTools agents={agents} body={body} onBody={setBody} canAssign />
       {fetcher.data?.error && <Banner variant="error" description={fetcher.data.error} />}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={() => onDraft(null)}>
           Cancel
         </Button>
         <Button type="submit" variant="primary" icon={<ArrowsClockwiseIcon size={16} />} disabled={!body.trim()} loading={fetcher.state !== "idle"}>
-          Start revisit
+          Open task
         </Button>
       </div>
     </fetcher.Form>
@@ -101,7 +98,7 @@ function Detail({ entry, supersededBy, onSelect, shared }: { entry: Entry; super
               </Button>
             </div>
           ) : (
-            <Revisit entry={entry} refName={shared.refName} agents={shared.agents} draft={draft} onDraft={setDraft} />
+            <Revisit entry={entry} refName={shared.refName} draft={draft} onDraft={setDraft} />
           ))}
       </LayerCard.Primary>
     </LayerCard>

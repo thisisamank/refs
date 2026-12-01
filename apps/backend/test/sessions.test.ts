@@ -23,7 +23,7 @@ test("connect and take keep the token out of the text for the credential helper,
   for (const credentials of ["helper", undefined]) {
     const agent = sessions(`client-${credentials}`);
     const connected = (await agent.connect({ repo: "refs/demo", credentials })) as Answer;
-    const taken = await agent.take({ task: 7 }, credentials);
+    const taken = await agent.take({ branch: "fix-login" }, credentials);
     const released = await agent.release();
 
     for (const answer of [connected, taken]) {
@@ -37,58 +37,52 @@ test("connect and take keep the token out of the text for the credential helper,
   }
 });
 
-test("refs_take hands a session a task, a named branch or a pull request's branch, and never the default branch", async () => {
+test("refs_take hands a session a named branch or a pull request's branch, and never the default branch", async () => {
   const agent = sessions("client-take");
   await agent.connect({ repo: "refs/demo", credentials: "helper" });
   assert.match((await agent.take({ branch: "agent/fix-login" }, "helper")).text, /^You took branch agent\/fix-login\. You may push only agent\/fix-login\./);
   assert.match(await agent.status(), /on branch agent\/fix-login\.$/);
-  assert.match((await agent.take({ task: 7 }, "helper")).text, /^You took task #7: Do it\. You may push only tasks\/7\./);
-  assert.match(await agent.status(), /on task #7, branch tasks\/7\.$/);
-  assert.match(await agent.release(), /^Released task #7, branch tasks\/7\./);
+  assert.match(await agent.release(), /^Released branch agent\/fix-login\./);
   assert.match(await agent.status(), /, idle\.$/);
 
   for (const [target, problem] of [
     [{ branch: "main" }, /default branch/],
-    [{ branch: "tasks/7" }, /task branch/],
     [{ branch: "a..b" }, /not a valid branch name/],
-    [{ task: 7, branch: "x" }, /exactly one/],
+    [{ pull: 1, branch: "x" }, /exactly one/],
     [{}, /exactly one/],
     [{ pull: 9 }, /No pull request #9/],
   ] as const) await assert.rejects(agent.take(target, "helper"), problem);
 });
 
-test("refs_take on a pull request takes its head branch, with its task when the branch is the task's", async () => {
-  for (const [head, linked, expected] of [
-    ["fix-login", null, /^You took pull request #1: Fix login, on branch fix-login\. You may push only fix-login\./],
-    ["tasks/7", 1, /^You took pull request #1: Fix login, on branch tasks\/7\. You may push only tasks\/7\./],
-  ] as const) {
+test("refs_take on a pull request takes its head branch", async () => {
+  for (const head of ["fix-login", "tasks/7"]) {
     const { agent, sqlite } = sessionsWithDb(`client-pull-${head}`);
-    sqlite.prepare("INSERT INTO pulls (id, repo_id, number, title, author_id, base_ref, head_ref, task_id, created_at, updated_at) VALUES (1, 'r1', 1, 'Fix login', 'u1', 'main', ?, ?, 0, 0)").run(head, linked);
+    sqlite.prepare("INSERT INTO pulls (id, repo_id, number, title, author_id, base_ref, head_ref, created_at, updated_at) VALUES (1, 'r1', 1, 'Fix login', 'u1', 'main', ?, 0, 0)").run(head);
     await agent.connect({ repo: "refs/demo", credentials: "helper" });
-    assert.match((await agent.take({ pull: 1 }, "helper")).text, expected);
-    assert.deepEqual({ ...sqlite.prepare("SELECT task_id, branch FROM agent_sessions").get() }, { task_id: linked, branch: head });
+    assert.equal((await agent.take({ pull: 1 }, "helper")).text.split("\n")[0], `You took pull request #1: Fix login, on branch ${head}. You may push only ${head}.`);
+    assert.deepEqual({ ...sqlite.prepare("SELECT branch FROM agent_sessions").get() }, { branch: head });
   }
 });
 
-test("an agent sees the pull requests of its task or its branch, and no others", () => {
-  const row = { id: "s1", runtime: "claude-code", expires_at: 0, task_id: null, repo_id: "r1", repo_name: "refs/demo", user_id: "u1", email: "a@refs.test", name: "Aman" };
-  const onBranch = new Policy(agentActor({ ...row, task_number: null, branch: "fix-login" }), "owner");
-  const onTask = new Policy(agentActor({ ...row, task_number: 7, branch: "tasks/7" }), "owner");
-  const idle = new Policy(agentActor({ ...row, task_number: null, branch: null }), "owner");
-  assert.equal(onBranch.canOpenPull("refs/demo", { task: null, head: "fix-login" }), true);
-  assert.equal(onBranch.canOpenPull("refs/demo", { task: null, head: "other" }), false);
-  assert.equal(onBranch.canOpenPull("refs/other", { task: null, head: "fix-login" }), false);
-  assert.equal(onTask.canOpenPull("refs/demo", { task: 7, head: "anything" }), true);
-  assert.equal(idle.canOpenPull("refs/demo", { task: null, head: "fix-login" }), false);
+test("an agent sees the pull requests of its branch, and no others, and reads tasks like its human", () => {
+  const row = { id: "s1", runtime: "claude-code", expires_at: 2 ** 31, repo_id: "r1", repo_name: "refs/demo", user_id: "u1", email: "a@refs.test", name: "Aman" };
+  const onBranch = new Policy(agentActor({ ...row, branch: "fix-login" }), "owner");
+  const idle = new Policy(agentActor({ ...row, branch: null }), "owner");
+  assert.equal(onBranch.canOpenPull("refs/demo", { head: "fix-login" }), true);
+  assert.equal(onBranch.canOpenPull("refs/demo", { head: "other" }), false);
+  assert.equal(onBranch.canOpenPull("refs/other", { head: "fix-login" }), false);
+  assert.equal(idle.canOpenPull("refs/demo", { head: "fix-login" }), false);
+  assert.equal(idle.canOpenTask("refs/demo"), true);
+  assert.equal(idle.canOpenTask("refs/other"), false);
 });
 
 test("refs_open_pull needs a held branch and opens only from it", async () => {
   const agent = sessions("client-pull");
   await agent.connect({ repo: "refs/demo" });
-  await assert.rejects(agent.openPull("Fix it", "", undefined, undefined), /Take a task or a branch/);
+  await assert.rejects(agent.openPull("Fix it", "", undefined, undefined), /Take a branch/);
   await agent.take({ branch: "fix-login" });
   await assert.rejects(agent.openPull("", "", undefined, undefined), /title must be/);
-  await assert.rejects(agent.openPull("Fix it", "", "main", "other"), /only open pull requests for your task or from your branch/);
+  await assert.rejects(agent.openPull("Fix it", "", "main", "other"), /only open pull requests from your branch/);
 });
 
 test("two refs_events calls at the same time hand an update to only one of them", async () => {

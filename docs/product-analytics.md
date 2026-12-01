@@ -78,16 +78,17 @@ No event in this set proves that GitHub was replaced, that review happened, or t
 | Event | Trigger | Actor |
 | --- | --- | --- |
 | `agent.connected` | `refs_connect` starts a new agent session | Agent |
-| `task.taken` | `refs_take` assigns a task to the session | Agent |
+| `task.taken` | `refs_take` gives the session a pull request or a branch | Agent |
 | `agent.push_accepted` | refs accepts an agent push to its branch | Agent |
 | `work.landed` | A person merges a pull request | Human |
-| `agent.directed` | A person mentions or assigns a live agent on a task, pull request, or review thread | Human |
+| `agent.directed` | A person mentions or assigns a live agent on a pull request or review thread | Human |
 | `review.thread_resolved` | A person resolves a review thread on a pull request | Human |
-| `work.corrected` | A person pushes to an existing `tasks/<n>` branch, or to a branch a live agent session works on | Human |
+| `work.corrected` | A person pushes to a branch a live agent session works on | Human |
 | `work.rejected` | A person closes a pull request without a merge | Human |
 | `commits.recorded` | refs finishes processing a push that added commits to a branch | Human or agent |
 
-All work events include `repo_id` and `namespace_id`. Every work event except `agent.connected` also includes `work_key` and `task_number`. `work_key` is the first 16 hex characters of SHA-256 over the repository id and the branch name, so one branch's work can be followed without its name. `task_number` is unique within its repository, and is null for work on a branch or pull request without a task. `task.taken` is sent for every `refs_take`, including a branch or a pull request.
+All work events include `repo_id` and `namespace_id`. Every work event except `agent.connected` also includes `work_key`. `work_key` is the first 16 hex characters of SHA-256 over the repository id and the branch name, so one branch's work can be followed without its name. `task.taken` keeps its name and is sent for every `refs_take`.
+Events from before the task decoupling also carry `task_number`. Events after it do not. Tasks are a plain tracker and play no part in agent work.
 `work.landed` includes `merge_method`: `web` for the merge button, or `push` for a merge that a person pushed.
 A reconnect to a live session does not send `agent.connected`.
 A merge that refs finds through its reconciliation sweep has no known person, so it sends no event.
@@ -103,14 +104,14 @@ A queue that delivers a fully processed push twice sends the event twice. Pushes
 
 ## Reading a work cycle
 
-A work cycle is the work on one branch: `repo_id` with `work_key`. Order its events by timestamp. Events from before 2026-10-10 have no `work_key`: key those by `task_number`, since their branch was always `tasks/<task_number>`.
+A work cycle is the work on one branch: `repo_id` with `work_key`. Order its events by timestamp. Events from before 2026-10-10 have no `work_key`: key those by `task_number`, since their branch was always `tasks/<task_number>`. Events from after the decoupling have no `task_number`, so use `work_key`.
 - Review rounds: `agent.directed` events after the first `agent.push_accepted`.
 - Human intervention: `work.corrected` events and resolved threads.
 - Outcome: `work.landed` or `work.rejected`. A reopened pull request sends no event, so a later `work.landed` overrides a rejection.
 
-`agent.directed` includes `channel`: `task`, `pull`, or `thread`, and `assigned`. The first direction on a task is usually the assignment, not a redirect.
+`agent.directed` includes `channel`: `pull` or `thread`, and `assigned`. The first direction on a branch is usually the assignment, not a redirect. Older events can have the channel `task`.
 It sends no event when the mention names no live agent session. Mention and comment text never leave the backend.
-`work.corrected` counts a push, not the amount of rewritten code. A person can also push to a `tasks/<n>` branch that no agent touched, so join with agent events.
+`work.corrected` counts a push, not the amount of rewritten code. A person can also push to a branch that no agent touched, so join with agent events.
 `work.rejected` means closed without a merge. The reason can be a duplicate or superseded work, so confirm rejections with the pilot member.
 Instructions sent through the session API are not captured in this set.
 
@@ -121,7 +122,7 @@ Instructions sent through the session API are not captured in this set.
 3. Check the PostHog `ref` project's live events for the corresponding account and repository events.
 4. Confirm `entry_path`, `namespace_id`, and `repo_id` match the intended workflow.
 5. Confirm payloads omit private inputs and source URLs.
-6. Connect an agent, take a task, push to its branch, and merge the linked pull request.
+6. Connect an agent, take a branch, push to it, and merge its pull request.
 7. Confirm `agent.connected`, `task.taken`, `agent.push_accepted`, and `work.landed` arrive with the same `repo_id`.
 
 Use a test account when possible. Mark its identity for exclusion from pilot metrics.
@@ -138,10 +139,10 @@ The [refs pilot adoption](https://us.posthog.com/project/655174/dashboard/219223
 | Repeated landed work | Retention | People who land work again in later weeks |
 | Signups by entry path | Trend | `account.signed_up` by `entry_path` |
 | Repository adoption by path | Trend | Repository events, including provisioning failures |
-| Agent work volume | Trend | Agent connections, tasks taken, and accepted pushes |
+| Agent work volume | Trend | Agent connections, takes, and accepted pushes |
 | Commits and decisions per week | Trend | Sum of `commit_count` against sum of `decision_count` |
 | Workspace history | SQL table | Per workspace: kind, hours to first landed work, landed and rejected cycles, directions, corrections, weeks with landed work |
-| Work-cycle history | SQL table | Per task: outcome, agent pushes, redirects, corrections, resolved threads, hours from first push to outcome |
+| Work-cycle history | SQL table | Per branch: outcome, agent pushes, redirects, corrections, resolved threads, hours from first push to outcome |
 | Work after import | SQL table | Per imported repository: agent pushes and landed work after the import |
 
 The reach tile is SQL because agent events use `agent:<session>` identities. It counts agent steps for the human in `owner_id`.

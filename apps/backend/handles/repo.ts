@@ -13,7 +13,7 @@ import { Policy } from "../policy.ts";
 import { descriptionError, repoFacts, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "../repos.ts";
 import { decidePermission, pendingPermissions } from "../permissions.ts";
 import * as pulls from "../pulls.ts";
-import * as tasks from "../tasks.ts";
+import { bodyError, titleError } from "../text.ts";
 import { cachedChanges, type Deps } from "./context.ts";
 import { openPull } from "./pull.ts";
 
@@ -63,22 +63,21 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     },
 
     async agents() {
-      if (!policy.canUseTasks()) return [];
+      if (!policy.member) return [];
       const at = now();
       const { results } = await db
         .prepare(
-          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, s.branch, u.id AS person_id, u.name AS person_name, t.number, t.title
-           FROM agent_sessions s LEFT JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
+          `SELECT s.id, s.runtime, s.created_at, s.last_seen_at, s.machine, s.branch, u.id AS person_id, u.name AS person_name
+           FROM agent_sessions s JOIN users u ON u.id = s.user_id LEFT JOIN machines m ON m.user_id = s.user_id AND m.name = s.machine
            WHERE s.repo_id = ? AND s.parent_session IS NULL AND s.ended_at IS NULL AND s.status = 'running' AND s.expires_at > ? AND s.mcp_session IS NOT NULL AND ((m.connected = 1 AND s.last_seen_at > ?) OR s.last_seen_at > ?)
            ORDER BY s.last_seen_at DESC`,
         )
         .bind(record.id, at, at - AGENT_IDLE_SECONDS, at - AGENT_ONLINE_SECONDS)
-        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; branch: string | null; person_id: string; person_name: string; number: number | null; title: string | null }>();
+        .all<{ id: string; runtime: string; created_at: number; last_seen_at: number; machine: string | null; branch: string | null; person_id: string; person_name: string }>();
       return results.map((row) => ({
         session: row.id,
         runtime: row.runtime,
         onBehalfOf: { id: row.person_id, name: row.person_name },
-        task: row.number !== null && policy.canOpenTask(record.full_name, row.number) ? { number: row.number, title: row.title! } : null,
         branch: row.branch,
         since: row.created_at,
         lastSeen: row.last_seen_at,
@@ -146,14 +145,14 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     },
 
     async pulls(query) {
-      if (!policy.canUseTasks()) raise("sign_in_required", "Sign in to see pull requests.");
+      if (!policy.member) raise("sign_in_required", "Sign in to see pull requests.");
       const found = await pulls.listPulls(db, record.id, query.status);
-      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })).map(pulls.toPullSummary), counts: found.counts };
+      return { items: found.items.filter((row) => policy.canOpenPull(record.full_name, { head: row.head_ref })).map(pulls.toPullSummary), counts: found.counts };
     },
 
     async pull(number) {
       const row = await pulls.findPull(db, record.id, number);
-      if (!row || !policy.canOpenPull(record.full_name, { task: row.task_number, head: row.head_ref })) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
+      if (!row || !policy.canOpenPull(record.full_name, { head: row.head_ref })) raise("not_found", `No pull request #${number} in ${record.full_name}.`);
       return openPull(deps, policy, row, facts, record.namespace_id, handle, gitRefs);
     },
 
@@ -161,12 +160,10 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
       const person = policy.person ?? raise("sign_in_required", "Sign in to open a pull request.");
       const title = input.title.trim();
       const body = input.body.trim();
-      const textProblem = firstInvalid({ title: tasks.titleError(title), body: tasks.bodyError(body) });
+      const textProblem = firstInvalid({ title: titleError(title), body: bodyError(body) });
       if (textProblem) return textProblem;
       if (input.base === input.head) return invalid("Choose two different branches.", "head");
-      const task = input.task === null ? null : await tasks.findTaskRecord(db, record.id, input.task);
-      if (input.task !== null && (!task || task.repo_id !== record.id)) return invalid(`No task #${input.task} in ${record.full_name}.`, "task");
-      if (!policy.canOpenPull(record.full_name, { task: task?.number ?? null, head: input.head })) return invalid("You can only open pull requests for your task or from your branch.", "task");
+      if (!policy.canOpenPull(record.full_name, { head: input.head })) return invalid("You can only open pull requests from your branch.", "head");
       const [opened, refs] = await Promise.all([handle(), gitRefs()]);
       const baseTip = refs.branches.get(input.base);
       const headTip = refs.branches.get(input.head);
@@ -174,7 +171,7 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
       const existing = await db.prepare("SELECT number FROM pulls WHERE repo_id = ? AND base_ref = ? AND head_ref = ? AND status = 'open'").bind(record.id, input.base, input.head).first<number>("number");
       if (existing) return invalid(`Pull request #${existing} already proposes ${input.head} into ${input.base}.`, "head");
       if (!(await cachedChanges(deps, record.id, opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
-      const created = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, taskId: task?.id ?? null, base: input.base, head: input.head });
+      const created = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, base: input.base, head: input.head });
       if (created.kind === "already_open") return conflict(`A pull request already proposes ${input.head} into ${input.base}.`, "head");
       return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, created.number))!));
     },

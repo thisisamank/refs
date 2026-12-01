@@ -11,7 +11,7 @@ export function starterFiles(input: { readonly repo: string; readonly name: stri
 This repository lives on refs at ${input.origin}/${input.repo}. Agents work on it over the ref protocol.
 
 - At the start of every session, call \`refs_connect\` with \`${input.repo}\`. If you don't have the refs tools, read ${input.origin}/llms.txt and set them up.
-- Work on one branch at a time, never \`main\`. Take a task, a pull request or a branch with \`refs_take\`, or push a new branch to claim it.
+- Work on one branch at a time, never \`main\`. Take a pull request or a branch with \`refs_take\`, or push a new branch to claim it.
 - End every commit with a \`decision\` block for each decision another agent must respect, or with the trailer \`Decision: none\`. The format is in ${input.origin}/llms.txt.
 - Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
 - Answer mentions and report on your work with \`refs_reply\`. Call \`refs_release\` when the work is done.

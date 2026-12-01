@@ -8,11 +8,6 @@ import { failed, formText, found, signedIn, fullName } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `Open a pull request · ${fullName(params)} · refs` }];
 
-function taskOf(branch: string): number | null {
-  const match = /^tasks\/(\d+)$/.exec(branch);
-  return match ? Number(match[1]) : null;
-}
-
 export async function loader({ request, params, context }: Route.LoaderArgs) {
   const search = new URL(request.url).searchParams;
   const repo = await found(signedIn(context).repo(fullName(params)));
@@ -28,14 +23,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       return null;
     });
   }
-  return { repo: fullName(params), branches: refs.branches, base, head, changes, problem, task: taskOf(head) };
+  return { repo: fullName(params), branches: refs.branches, base, head, changes, problem };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const form = await request.formData();
-  const task = formText(form, "task");
-  const outcome = await repo.openPull({ title: formText(form, "title"), body: formText(form, "body"), base: formText(form, "base"), head: formText(form, "head"), task: task ? Number(task) : null });
+  const outcome = await repo.openPull({ title: formText(form, "title"), body: formText(form, "body"), base: formText(form, "base"), head: formText(form, "head") });
   return outcome.ok ? redirect(`${pullLink(fullName(params), outcome.value.number)}/reasoning`) : failed(outcome.problem, {});
 }
 
@@ -56,7 +50,7 @@ function BranchSelect({ name, label, value, branches }: { name: string; label: s
 }
 
 export default function RepoCompare({ loaderData, actionData }: Route.ComponentProps) {
-  const { branches, base, head, changes, problem, task } = loaderData;
+  const { branches, base, head, changes, problem } = loaderData;
   const submit = useSubmit();
   const empty = changes !== null && changes.commits.length === 0;
   return (
@@ -84,7 +78,6 @@ export default function RepoCompare({ loaderData, actionData }: Route.ComponentP
                 <input type="hidden" name="head" value={head} />
                 <Input label="Title" name="title" defaultValue={changes.commits.length === 1 ? changes.commits[0].title : ""} maxLength={MAX_TITLE_LENGTH} required autoFocus />
                 <InputArea label="Description" name="body" rows={6} maxLength={MAX_BODY_LENGTH} description="Markdown is supported." />
-                <Input label="Task" name="task" type="number" min={1} defaultValue={task ?? ""} description="The task this pull request works on, if any." className="max-w-40" />
                 {actionData?.error && <Banner variant="error" description={actionData.error} />}
                 <div className="flex justify-end">
                   <Button type="submit" variant="primary" icon={<GitPullRequestIcon />}>

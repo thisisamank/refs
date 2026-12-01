@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { closingTasks, pullsForTask } from "../pulls.ts";
 import { consumePushes, reconcilePushes, type PushMessage } from "../pushes.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -33,7 +32,7 @@ function setup() {
     INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'refs', 'refs', 'org', 0); INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@x', 'Aman', 'h', 0); INSERT INTO memberships (namespace_id, user_id, role, created_at) VALUES ('ns', 'u1', 'owner', 0);
     INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'refs', 'private', 'refs-art', 'u1', 0);
     INSERT INTO tasks (id, repo_id, number, title, author_id, created_at, updated_at) VALUES (1, 'repo', 7, 't', 'u1', 0, 0);
-    INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, task_id, runtime, created_at, expires_at, ended_at) VALUES ('s1', 'th', 'u1', 'repo', 1, 'claude-code', 0, 1, 1);
+    INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, created_at, expires_at, ended_at) VALUES ('s1', 'th', 'u1', 'repo', 'claude-code', 0, 1, 1);
     INSERT INTO pulls (id, repo_id, number, title, author_id, base_ref, head_ref, created_at, updated_at) VALUES (1, 'repo', 1, 't', 'u1', 'main', 'tasks/7', 0, 0);
   `);
   let failures = 0;
@@ -63,7 +62,7 @@ async function deliver(env: Env, body: PushMessage, attempts = 1, ctx: Pick<Exec
   return outcome!;
 }
 
-const push: PushMessage = { repoId: "repo", actor: { kind: "agent", person: "u1", session: "s1", task: 7 }, updates: [{ ref: "refs/heads/main", from: base, to: merge }], at: 100 };
+const push: PushMessage = { repoId: "repo", actor: { kind: "agent", person: "u1", session: "s1" }, updates: [{ ref: "refs/heads/main", from: base, to: merge }], at: 100 };
 
 mock.method(globalThis, "fetch", async () => new Response(pkt(`${merge} refs/heads/main\n`) + pkt(`${broken} refs/heads/tasks/7\n`) + "0000"));
 
@@ -95,17 +94,14 @@ test("a push whose processing fails is retried until the pull request is merged 
   assert.deepEqual(outcome(sqlite), once);
 });
 
-test("a push is indexed under the task its session held when it pushed, after the session released it or took another", async () => {
-  for (const taskNow of ["NULL", "2"]) {
-    const { sqlite, env } = setup();
-    sqlite.exec(`INSERT INTO tasks (id, repo_id, number, title, author_id, created_at, updated_at) VALUES (2, 'repo', 8, 't', 'u1', 0, 0); UPDATE agent_sessions SET task_id = ${taskNow}`);
-    assert.equal(await deliver(env, push), "ack");
-    assert.deepEqual({ ...sqlite.prepare("SELECT task_id FROM decisions").get() }, { task_id: 1 });
-    assert.deepEqual(outcome(sqlite), once);
-  }
+test("a push is indexed under the session that pushed it, even after the session ended", async () => {
+  const { sqlite, env } = setup();
+  assert.equal(await deliver(env, push), "ack");
+  assert.deepEqual({ ...sqlite.prepare("SELECT session_id FROM decisions").get() }, { session_id: "s1" });
+  assert.deepEqual(outcome(sqlite), once);
 });
 
-test("a human push that lands a task's pull request is captured once as landed work, and a push refs found is not", async (t) => {
+test("a human push that lands a pull request is captured once as landed work, and a push refs found is not", async (t) => {
   const gitResponse = await (await fetch("https://artifacts.test")).text();
   const captured: { event: string; distinct_id: string; properties: Record<string, unknown> }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
@@ -117,7 +113,6 @@ test("a human push that lands a task's pull request is captured once as landed w
   });
   for (const [actor, expected] of [[{ kind: "human", person: "u1", via: "token" }, 1], [{ kind: "system" }, 0]] as const) {
     const { sqlite, env } = setup();
-    sqlite.exec("UPDATE pulls SET task_id = 1");
     Object.assign(env, { POSTHOG_ENABLED: "true", POSTHOG_PROJECT_TOKEN: "project-token", POSTHOG_HOST: "https://us.i.posthog.com" });
     const pending: Promise<unknown>[] = [];
     const ctx = { waitUntil: (promise: Promise<unknown>) => void pending.push(promise) };
@@ -130,7 +125,7 @@ test("a human push that lands a task's pull request is captured once as landed w
     if (expected) {
       assert.equal(landed[0].distinct_id, "human:u1");
       const { repo_id, task_number, merge_method, $groups } = landed[0].properties;
-      assert.deepEqual({ repo_id, task_number, merge_method, $groups }, { repo_id: "repo", task_number: 7, merge_method: "push", $groups: { workspace: "ns" } });
+      assert.deepEqual({ repo_id, task_number, merge_method, $groups }, { repo_id: "repo", task_number: undefined, merge_method: "push", $groups: { workspace: "ns" } });
     }
   }
 });
@@ -157,56 +152,25 @@ test("an indexed push is captured with its commit and decision counts, and a pus
     assert.equal(recorded.length, expected);
     if (expected) {
       const { commit_count, decision_count, task_number, $groups } = recorded[0].properties;
-      assert.deepEqual({ distinct_id: recorded[0].distinct_id, commit_count, decision_count, task_number, $groups }, { distinct_id: "agent:s1", commit_count: 3, decision_count: 1, task_number: 7, $groups: { workspace: "ns" } });
+      assert.deepEqual({ distinct_id: recorded[0].distinct_id, commit_count, decision_count, task_number, $groups }, { distinct_id: "agent:s1", commit_count: 3, decision_count: 1, task_number: undefined, $groups: { workspace: "ns" } });
     }
   }
 });
 
-test("a human push to any branch indexes its decisions, linked to the task each one names", async () => {
+test("a human push to any branch indexes its decisions, with no session", async () => {
   const { sqlite, env } = setup();
   const human: PushMessage = { repoId: "repo", actor: { kind: "human", person: "u1", via: "session" }, updates: [{ ref: "refs/heads/fix-queue", from: base, to: broken }], at: 100 };
   assert.equal(await deliver(env, human), "ack");
-  assert.deepEqual({ ...sqlite.prepare("SELECT task_id, session_id FROM decisions").get() }, { task_id: 1, session_id: null });
-  sqlite.exec("DELETE FROM decisions; DELETE FROM tasks");
-  assert.equal(await deliver(env, { ...human, at: 101 }), "ack");
-  assert.deepEqual({ ...sqlite.prepare("SELECT task_id FROM decisions").get() }, { task_id: null });
+  assert.deepEqual({ ...sqlite.prepare("SELECT session_id FROM decisions").get() }, { session_id: null });
 });
 
-test("a merge into the default branch closes the pull request's task and the tasks it names with closing keywords", async () => {
+test("a merge into the default branch changes no task, even when the pull request names one with a closing keyword", async () => {
   const { sqlite, env } = setup();
-  sqlite.exec("INSERT INTO tasks (id, repo_id, number, title, author_id, created_at, updated_at) VALUES (2, 'repo', 8, 't', 'u1', 0, 0), (3, 'repo', 9, 't', 'u1', 0, 0); UPDATE pulls SET task_id = 1, body = 'Fixes #8 and resolves: #99'");
+  sqlite.exec("UPDATE pulls SET body = 'Closes #7'");
   assert.equal(await deliver(env, push), "ack");
-  assert.deepEqual(
-    sqlite.prepare("SELECT number, status FROM tasks ORDER BY number").all().map((row) => ({ ...row })),
-    [
-      { number: 7, status: "closed" },
-      { number: 8, status: "closed" },
-      { number: 9, status: "open" },
-    ],
-  );
-  assert.equal(count(sqlite, "SELECT count(*) AS n FROM events WHERE kind = 'task.closed' AND json_extract(data, '$.pull') = 1"), 2);
-});
-
-test("closing keywords follow GitHub's", () => {
-  assert.deepEqual(closingTasks("Closes #1, fixes: #2\nRESOLVED #3. Fix #2 again. close #4"), [1, 2, 3, 4]);
-  assert.deepEqual(closingTasks("See #5, closing #6, prefix#7, closes#8, enclosed #9"), []);
-});
-
-test("a task lists the pull requests linked to it or closing it with a keyword, and no others", async () => {
-  const { sqlite, env } = setup();
-  sqlite.exec(`UPDATE pulls SET task_id = 1;
-    INSERT INTO pulls (id, repo_id, number, title, body, author_id, base_ref, head_ref, created_at, updated_at) VALUES
-      (2, 'repo', 2, 'Queue pushes', 'Fixes #7', 'u1', 'main', 'a', 0, 0),
-      (3, 'repo', 3, 'Docs', 'See #7', 'u1', 'main', 'b', 0, 0),
-      (4, 'repo', 4, 'Other', 'Fixes #77', 'u1', 'main', 'c', 0, 0)`);
-  assert.deepEqual((await pullsForTask(env.DB, { id: 1, repo_id: "repo", number: 7 })).map((pull) => pull.number), [2, 1]);
-});
-
-test("a merge into another branch closes no task", async () => {
-  const { sqlite, env } = setup();
-  sqlite.exec("UPDATE repos SET default_branch = 'trunk'; UPDATE pulls SET task_id = 1, body = 'Closes #7'");
-  assert.equal(await deliver(env, push), "ack");
+  assert.equal(count(sqlite, "SELECT count(*) AS n FROM pulls WHERE status = 'merged'"), 1);
   assert.equal(count(sqlite, "SELECT count(*) AS n FROM tasks WHERE status = 'closed'"), 0);
+  assert.equal(count(sqlite, "SELECT count(*) AS n FROM events WHERE kind = 'task.closed'"), 0);
 });
 
 function sweepable(seeded: boolean) {

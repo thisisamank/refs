@@ -1,7 +1,7 @@
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { LineRange, PullCounts, PullDetail, PullStatus, PullSummary } from "./contract/views.ts";
-import { pullStream, recordEvent, taskStream, type Recorder } from "./events.ts";
+import { pullStream, recordEvent, type Recorder } from "./events.ts";
 import { renderMarkdown } from "./markdown.ts";
 
 export interface PullRecord {
@@ -15,9 +15,6 @@ export interface PullRecord {
   author_id: string;
   author: string;
   opened_by_agent: string | null;
-  task_id: number | null;
-  task_number: number | null;
-  task_title: string | null;
   base_ref: string;
   head_ref: string;
   base_sha: string | null;
@@ -32,11 +29,11 @@ export interface PullRecord {
   comments: number;
 }
 
-const SELECT_PULL = `SELECT p.*, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, a.name AS author, t.number AS task_number, t.title AS task_title,
+const SELECT_PULL = `SELECT p.*, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name, a.name AS author,
   src.number AS branched_from_number, src.title AS branched_from_title,
   (SELECT count(*) FROM events e WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.commented') AS comments,
   (SELECT coalesce(g.runtime, 'agent') FROM events e LEFT JOIN agent_sessions g ON g.id = e.actor_id WHERE e.stream = 'pull:' || p.id AND e.kind = 'pull.opened' AND e.actor_kind = 'agent' AND e.actor_id != 'refs') AS opened_by_agent
-  FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id LEFT JOIN tasks t ON t.id = p.task_id
+  FROM pulls p JOIN repos r ON r.id = p.repo_id JOIN users a ON a.id = p.author_id
   LEFT JOIN pulls src ON src.id = p.branched_from`;
 
 const NEXT_NUMBER = "(SELECT coalesce(max(number), 0) + 1 FROM pulls WHERE repo_id = ?1)";
@@ -51,7 +48,6 @@ export function toPullSummary(row: PullRecord): PullSummary {
     agent: row.opened_by_agent,
     base: row.base_ref,
     head: row.head_ref,
-    task: row.task_number !== null ? { number: row.task_number, title: row.task_title! } : null,
     comments: row.comments,
     createdAt: row.created_at,
     closedAt: row.closed_at,
@@ -87,15 +83,6 @@ export async function findPull(db: D1Database, repoId: string, number: number): 
   return db.prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND p.number = ?`).bind(repoId, number).first<PullRecord>();
 }
 
-/** The repository's pull requests linked to `task`, or whose title or body closes it with a keyword, newest first. */
-export async function pullsForTask(db: D1Database, task: { readonly id: number; readonly repo_id: string; readonly number: number }): Promise<PullRecord[]> {
-  const { results } = await db
-    .prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND (p.task_id = ? OR p.title || ' ' || p.body LIKE ?) ORDER BY p.number DESC LIMIT 20`)
-    .bind(task.repo_id, task.id, `%#${task.number}%`)
-    .all<PullRecord>();
-  return results.filter((row) => row.task_id === task.id || closingTasks(`${row.title}\n${row.body}`).includes(task.number));
-}
-
 export async function openPulls(db: D1Database, repoId: string): Promise<PullRecord[]> {
   return (await db.prepare(`${SELECT_PULL} WHERE p.repo_id = ? AND p.status = 'open'`).bind(repoId).all<PullRecord>()).results;
 }
@@ -103,14 +90,14 @@ export async function openPulls(db: D1Database, repoId: string): Promise<PullRec
 export async function createPull(
   db: D1Database,
   actor: Actor,
-  input: { repoId: string; title: string; body: string; authorId: string; taskId: number | null; base: string; head: string; branchedFrom?: { pull: number; commit: string } },
+  input: { repoId: string; title: string; body: string; authorId: string; base: string; head: string; branchedFrom?: { pull: number; commit: string } },
 ): Promise<{ kind: "created"; number: number } | { kind: "already_open" }> {
   const at = now();
   try {
     const [inserted] = await db.batch<{ number: number }>([
       db
-        .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, task_id, base_ref, head_ref, branched_from, branched_at, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8, ?8) RETURNING number`)
-        .bind(input.repoId, input.title, input.body, input.authorId, input.taskId, input.base, input.head, at, input.branchedFrom?.pull ?? null, input.branchedFrom?.commit ?? null),
+        .prepare(`INSERT INTO pulls (repo_id, number, title, body, author_id, base_ref, head_ref, branched_from, branched_at, created_at, updated_at) VALUES (?1, ${NEXT_NUMBER}, ?2, ?3, ?4, ?5, ?6, ?8, ?9, ?7, ?7) RETURNING number`)
+        .bind(input.repoId, input.title, input.body, input.authorId, input.base, input.head, at, input.branchedFrom?.pull ?? null, input.branchedFrom?.commit ?? null),
       recordEvent(db, actor, { newest: "pull", repoId: input.repoId }, "pull.opened", { title: input.title }, at),
     ]);
     return { kind: "created", number: inserted.results[0].number };
@@ -158,31 +145,6 @@ export function markMerged(db: D1Database, actor: Recorder, pull: PullRecord, ti
     db.prepare("UPDATE pulls SET status = 'merged', closed_at = ?, base_sha = ?, head_sha = ?, updated_at = ? WHERE id = ? AND status = 'open'").bind(at, tips.base, tips.head, at, pull.id),
     recordEvent(db, actor, pullStream(pull.id), "pull.merged", { head: tips.head }, at),
   ];
-}
-
-const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
-
-/** The task numbers a text closes with GitHub's keywords: "Closes #12", "fixes: #3", "Resolved #7". */
-export function closingTasks(text: string): number[] {
-  return [...new Set([...text.matchAll(CLOSING)].map((match) => Number(match[1])))];
-}
-
-/**
- * Closes, with the merge, the open tasks a pull request into the default branch is linked to:
- * its task, and every task its title or body names with a closing keyword.
- */
-export async function closeOnMerge(db: D1Database, actor: Recorder, pull: PullRecord, at: number): Promise<D1PreparedStatement[]> {
-  const repo = await db.prepare("SELECT default_branch FROM repos WHERE id = ?").bind(pull.repo_id).first<string>("default_branch");
-  if (pull.base_ref !== repo) return [];
-  const numbers = [...new Set([...(pull.task_number === null ? [] : [pull.task_number]), ...closingTasks(`${pull.title}\n${pull.body}`)])];
-  const { results } = await db
-    .prepare("SELECT id FROM tasks WHERE repo_id = ? AND status = 'open' AND number IN (SELECT value FROM json_each(?))")
-    .bind(pull.repo_id, JSON.stringify(numbers))
-    .all<{ id: number }>();
-  return results.flatMap(({ id }) => [
-    db.prepare("UPDATE tasks SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'").bind(at, at, id),
-    recordEvent(db, actor, taskStream(id), "task.closed", { pull: pull.number }, at),
-  ]);
 }
 
 /** What an agent mentioned on a pull request receives: the comment, with where it was made. */
