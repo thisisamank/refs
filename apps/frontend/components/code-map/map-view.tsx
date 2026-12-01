@@ -73,6 +73,8 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
   const leaves = useMemo(() => [...boxes].filter(([id]) => model.symbol(id) && !model.kids(id).length), [boxes, model]);
   const size = useRef({ width: 0, height: 0 });
   const bounds = useRef<DOMRect | null>(null);
+  /** Until the reader pans or zooms, the map keeps fitting itself as its frame changes size. */
+  const touched = useRef(false);
   const measureVisible = useCallback(() => {
     const { width, height } = size.current;
     labels.current.set?.(placeLabels(candidates, view.current, width, height));
@@ -127,6 +129,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
 
   const zoomTo = useCallback(
     (id: NodeId, minScale = 0) => {
+      touched.current = true;
       const canvas = canvasRef.current;
       const box = boxes.get(id);
       if (!canvas || !box) return;
@@ -154,6 +157,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
   );
 
   const chooseLevel = (next: Level) => {
+    touched.current = next !== "architecture";
     if (next === "architecture") return fit(true);
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -177,6 +181,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      touched.current = true;
       const rect = bounds.current ?? (bounds.current = canvas.getBoundingClientRect());
       if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
         view.current = { ...view.current, tx: view.current.tx - event.deltaX };
@@ -193,7 +198,8 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
     const resize = new ResizeObserver(() => {
       size.current = { width: canvas.clientWidth, height: canvas.clientHeight };
       bounds.current = null;
-      latest.current.measureVisible();
+      if (touched.current) latest.current.measureVisible();
+      else latest.current.fit(false);
     });
     resize.observe(canvas);
     return () => {
@@ -219,6 +225,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
     const dy = event.clientY - start.y;
     if (!start.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
     if (!start.moved) (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    touched.current = true;
     start.moved = moved.current = true;
     view.current = { ...view.current, tx: start.tx + dx, ty: start.ty + dy };
     apply(false);
@@ -281,8 +288,8 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
           <Tabs variant="segmented" value={level} onValueChange={(value) => chooseLevel(value as Level)} tabs={LEVELS.map(({ value, label }) => ({ value, label }))} listClassName="bg-transparent shadow-none max-sm:auto-cols-max" />
         </div>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-hairline" />
-        <Button size="sm" variant="ghost" shape="square" aria-label="Zoom out" icon={<MinusIcon />} onClick={() => zoomBy(1 / 1.35)} />
-        <Button size="sm" variant="ghost" shape="square" aria-label="Zoom in" icon={<PlusIcon />} onClick={() => zoomBy(1.35)} />
+        <Button size="sm" variant="ghost" shape="square" aria-label="Zoom out" icon={<MinusIcon />} onClick={() => ((touched.current = true), zoomBy(1 / 1.35))} />
+        <Button size="sm" variant="ghost" shape="square" aria-label="Zoom in" icon={<PlusIcon />} onClick={() => ((touched.current = true), zoomBy(1.35))} />
         <Button size="sm" variant="ghost" shape="square" aria-label="Show the whole map" icon={<FrameCornersIcon />} onClick={() => fit(true)} />
       </div>
       <MapLabels controller={labels.current} onPick={pick} />
