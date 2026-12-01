@@ -1,5 +1,6 @@
-import { Badge, Shimmer, cn } from "@refs/design-system";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Badge, Button, Shimmer, cn } from "@refs/design-system";
+import { ChatCircleIcon, XIcon } from "@refs/design-system/icons";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CodeToken } from "../highlight";
 import type { CardLine, CodeModel } from "./model";
 import { useFileHighlight, type FileSources } from "./sources";
@@ -21,10 +22,21 @@ export interface CardProps {
   readonly onSelect: (index: number, locate: boolean) => void;
   readonly onCaller: (index: number, caller: string) => void;
   readonly onScroll: () => void;
+  readonly onClose: (index: number) => void;
+  readonly notes?: CardNotes;
+}
+
+/** Review comments in cards: the threads under a head line, and the form to start one. */
+export interface CardNotes {
+  threadsAt(path: string, line: number): readonly ReactNode[];
+  composer(path: string, line: number, close: () => void): ReactNode;
 }
 
 /** One step of a trace: a declaration's code or a whole file, with each name it can follow as a link to the next step. */
-export const CodeCard = memo(function CodeCard({ model, index, id, via, next, active, sources, commit, fold, onFollow, onSelect, onCaller, onScroll }: CardProps) {
+export const CodeCard = memo(function CodeCard({ model, index, id, via, next, active, sources, commit, fold, onFollow, onSelect, onCaller, onScroll, onClose, notes }: CardProps) {
+  const [composing, setComposing] = useState<number | null>(null);
+  useEffect(() => setComposing(null), [notes]);
+  const reviewable = notes && model.span(id) && model.change(model.span(id)!.file)?.status !== "deleted" && model.change(model.span(id)!.file) ? notes : undefined;
   const symbol = model.span(id)!;
   const source = sources.lines(symbol.file);
   const request = sources.request;
@@ -50,7 +62,8 @@ export const CodeCard = memo(function CodeCard({ model, index, id, via, next, ac
   const name = path.pop();
   return (
     <article data-card={index} aria-current={active ? "step" : undefined} className={cn("flex h-full min-w-0 flex-1 basis-0 flex-col overflow-hidden rounded-panel bg-panel shadow-card", active && "shadow-[0_0_0_1px_var(--line),0_0_0_4px_color-mix(in_oklab,var(--porcelain)_14%,transparent)]")} onClick={() => !active && onSelect(index, false)}>
-      <button type="button" className="flex h-10 min-w-0 shrink-0 cursor-pointer items-center gap-2 px-3 text-left shadow-[inset_0_-1px_0_var(--hairline)] hover:bg-hover" onClick={(event) => (event.stopPropagation(), onSelect(index, true))} aria-label={`Step ${index + 1}: ${model.qualifiedName(id)}. Show it on the map.`}>
+      <div className="flex h-10 shrink-0 items-center shadow-[inset_0_-1px_0_var(--hairline)]">
+      <button type="button" className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-3 text-left hover:bg-hover" onClick={(event) => (event.stopPropagation(), onSelect(index, true))} aria-label={`Step ${index + 1}: ${model.qualifiedName(id)}. Show it on the map.`}>
         <span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums", active ? "shadow-[inset_0_0_0_3.5px_var(--porcelain)]" : "shadow-[inset_0_0_0_2px_var(--porcelain)]")}>
           {index + 1}
         </span>
@@ -70,6 +83,8 @@ export const CodeCard = memo(function CodeCard({ model, index, id, via, next, ac
           )}
         </span>
       </button>
+      <Button size="sm" variant="ghost" shape="square" className="hit-area mx-1.5" aria-label={`Close ${model.qualifiedName(id)}`} title="Close this card" icon={<XIcon />} onClick={(event) => (event.stopPropagation(), onClose(index))} />
+      </div>
       <div
         ref={body}
         className="code-view min-h-0 flex-1 overflow-auto py-2"
@@ -89,7 +104,10 @@ export const CodeCard = memo(function CodeCard({ model, index, id, via, next, ac
         )}
         {sources.failed(symbol.file) && <p className="px-4 py-2 text-compact text-muted">This file could not be read. Open it from the Code tab.</p>}
         {lines.map((line, row) => (
-          <Line key={row} line={line} tokens={line.kind === "line" ? tokens?.[line.number - 1] : undefined} follow={follow} lead={line.kind === "line" && line.number === lead} nextName={nextName} onFollow={(to) => line.kind === "line" && onFollow(index, line.number, to)} />
+          <Fragment key={row}>
+            <Line line={line} tokens={line.kind === "line" ? tokens?.[line.number - 1] : undefined} follow={follow} lead={line.kind === "line" && line.number === lead} nextName={nextName} onFollow={(to) => line.kind === "line" && onFollow(index, line.number, to)} onComment={reviewable && line.kind === "line" ? () => setComposing(line.number) : undefined} />
+            {reviewable && line.kind === "line" && <LineNotes notes={reviewable} path={symbol.file} line={line.number} composing={composing === line.number} onClose={() => setComposing(null)} />}
+          </Fragment>
         ))}
       </div>
       {callers.length > 0 && (
@@ -118,6 +136,17 @@ function firstMention(lines: readonly CardLine[], name: string): number | null {
   return found && found.kind === "line" ? found.number : null;
 }
 
+function LineNotes({ notes, path, line, composing, onClose }: { notes: CardNotes; path: string; line: number; composing: boolean; onClose: () => void }) {
+  const threads = notes.threadsAt(path, line);
+  if (!threads.length && !composing) return null;
+  return (
+    <div className="sticky left-0 flex w-[min(100%,40rem)] flex-col gap-3 bg-raised px-3 py-3 font-sans whitespace-normal shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
+      {threads}
+      {composing && notes.composer(path, line, onClose)}
+    </div>
+  );
+}
+
 interface LineProps {
   readonly line: CardLine;
   readonly tokens: readonly CodeToken[] | undefined;
@@ -125,9 +154,10 @@ interface LineProps {
   readonly lead: boolean;
   readonly nextName: string | undefined;
   readonly onFollow: (to: string) => void;
+  readonly onComment?: () => void;
 }
 
-function Line({ line, tokens, follow, lead, nextName, onFollow }: LineProps) {
+function Line({ line, tokens, follow, lead, nextName, onFollow, onComment }: LineProps) {
   if (line.kind === "fold") {
     return (
       <div className="caption flex h-7 items-center bg-sunken px-4 text-faint shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
@@ -139,7 +169,14 @@ function Line({ line, tokens, follow, lead, nextName, onFollow }: LineProps) {
   const added = line.kind === "line" && line.added;
   return (
     <div data-line={line.kind === "line" ? line.number : undefined} data-change={removed || added || undefined} className={cn("flex min-w-max", added && "bg-success-tint", removed && "bg-danger-tint", lead && "bg-hover shadow-[inset_2px_0_0_var(--porcelain)]")}>
-      <span className="line-number shrink-0 select-none">{line.kind === "line" ? line.number : ""}</span>
+      {onComment && line.kind === "line" ? (
+        <button type="button" className="line-number group/number relative shrink-0 cursor-pointer select-none hover:text-ink" title={`Comment on line ${line.number}`} aria-label={`Comment on line ${line.number}`} onClick={(event) => (event.stopPropagation(), onComment())}>
+          <ChatCircleIcon size={12} className="absolute top-1/2 left-1.5 hidden -translate-y-1/2 text-accent-text group-hover/number:block" aria-hidden />
+          {line.number}
+        </button>
+      ) : (
+        <span className="line-number shrink-0 select-none">{line.kind === "line" ? line.number : ""}</span>
+      )}
       <span aria-hidden className={cn("w-4 shrink-0 select-none", added ? "text-success" : removed ? "text-danger" : "text-faint")}>
         {added ? "+" : removed ? "−" : ""}
       </span>

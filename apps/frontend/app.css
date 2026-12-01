@@ -78,7 +78,9 @@
 .code-map { background-image: radial-gradient(var(--hairline) 1px, transparent 1.2px); background-size: 22px 22px; }
 .code-map-world { --inv: 1; }
 
-.code-map-node { border-radius: var(--radius-control); }
+.code-map-node { border-radius: var(--radius-control); contain: layout style; }
+/* Blocks off screen skip layout and paint, so a change of level only draws what the reader can see. */
+.code-map-node:is([data-role="code"], [data-role="file"]) { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 .code-map-node[data-role="folder"] { border-radius: var(--radius-sheet); background: color-mix(in oklab, var(--ink) 2%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); }
 .code-map-node[data-role="file"] { border-radius: var(--radius-panel); background: var(--ground); box-shadow: var(--elevation-card); }
 .code-map-node[data-role="class"] { background: var(--sunken); box-shadow: inset 0 0 0 1px var(--hairline); }
@@ -119,6 +121,13 @@
 .code-map-review .code-map-node[data-status="none"] { opacity: 0.35; }
 .code-map-review .code-map-node:is([data-role="file"], [data-role="code"]):is([data-status="changed"], [data-status="added"]):not([data-traced], [data-current]) { box-shadow: 0 0 0 1.5px var(--ink), var(--elevation-card); }
 .code-map-review .code-map-node[data-role="folder"]:is([data-status="changed"], [data-status="added"]) > .code-map-head .code-map-name { color: var(--ink); }
+
+/* Zoomed out, blocks are too small for their shadow rings, and painting 1,000 rings made a change of level slow. */
+.code-map:is([data-level="architecture"], [data-level="package"]) .code-map-node:is([data-role="code"], [data-role="file"]) { box-shadow: inset 0 0 0 1px var(--hairline); }
+
+/* While the map moves to another level, a light sweeps it, after a short wait so a fast move shows nothing. */
+.code-map-settling { opacity: 0; animation: code-map-settling 1ms 150ms forwards; }
+@keyframes code-map-settling { to { opacity: 1; } }
 
 /* A name in a code card that the reader can follow to its definition. */
 .code-map-ref { padding: 0; border: 0; border-radius: 4px; background: none; font: inherit; color: var(--token-dark, inherit); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.22em; cursor: pointer; transition: text-decoration-color 150ms ease, background-color 150ms ease; }

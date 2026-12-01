@@ -3,6 +3,7 @@ import { Empty, LayerCard, LinkButton, Shimmer } from "@refs/design-system";
 import { FileCodeIcon, TreeStructureIcon, WarningCircleIcon } from "@refs/design-system/icons";
 import { useEffect, type ReactNode } from "react";
 import { useRevalidator } from "react-router";
+import type { CardNotes } from "./code-card";
 import { CodeNavigator } from "./code-navigator";
 import { useFillHeight } from "./fill";
 import { useCodeGraph } from "./use-code-graph";
@@ -10,17 +11,17 @@ import { useCodeGraph } from "./use-code-graph";
 const RECHECK_MS = 2500;
 
 /** The map of a commit in each of its states: being built, loading into the page, ready, or not available. */
-export function CodeMapPanel({ repo, summary, changes, codeHref }: { repo: string; summary: CodeMapSummary; changes?: readonly CodeChange[]; codeHref: string }) {
+export function CodeMapPanel({ repo, summary, changes, notes, codeHref }: { repo: string; summary: CodeMapSummary; changes?: readonly CodeChange[]; notes?: CardNotes; codeHref: string }) {
   if (summary.kind === "indexing") return <MapIndexing commit={summary.commit} />;
   if (summary.kind === "unavailable") return <MapUnavailable state={summary} codeHref={codeHref} />;
-  return <LoadedMap repo={repo} commit={summary.commit} changes={changes} codeHref={codeHref} />;
+  return <LoadedMap repo={repo} commit={summary.commit} changes={changes} notes={notes} codeHref={codeHref} />;
 }
 
-function LoadedMap({ repo, commit, changes, codeHref }: { repo: string; commit: string; changes?: readonly CodeChange[]; codeHref: string }) {
+function LoadedMap({ repo, commit, changes, notes, codeHref }: { repo: string; commit: string; changes?: readonly CodeChange[]; notes?: CardNotes; codeHref: string }) {
   const load = useCodeGraph(repo, commit);
   if (load.kind === "loading") return <MapPlaceholder title={<>Loading the map of <code className="font-mono text-xs text-muted">{commit.slice(0, 7)}</code></>} />;
   if (load.kind === "failed") return <MapUnavailable state={{ kind: "unavailable", commit, reason: "failed" }} codeHref={codeHref} />;
-  return <CodeNavigator key={commit} graph={load.graph} repo={repo} changes={changes} />;
+  return <CodeNavigator key={commit} graph={load.graph} repo={repo} changes={changes} notes={notes} />;
 }
 
 /** While a map is being built, the page checks again every few seconds and opens the map when it is ready. */

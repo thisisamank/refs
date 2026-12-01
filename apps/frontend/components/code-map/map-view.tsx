@@ -64,6 +64,8 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
   const [level, setLevel] = useState<Level>("architecture");
   const [visible, setVisible] = useState<ReadonlySet<NodeId>>(new Set());
   const frame = useRef(0);
+  const rest = useRef(0);
+  const [settling, setSettling] = useState(false);
   const inverse = useRef(1);
   const shownLevel = useRef<Level | null>(null);
   const root = boxes.get("root")!;
@@ -98,7 +100,17 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
       const element = world.current;
       if (!element) return;
       const { scale, tx, ty } = view.current;
-      element.style.transition = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "transform 380ms var(--ease-out)" : "none";
+      const animated = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      element.style.transition = animated ? "transform 380ms var(--ease-out)" : "none";
+      clearTimeout(rest.current);
+      if (animated) {
+        element.style.willChange = "transform";
+        setSettling(true);
+        rest.current = window.setTimeout(() => {
+          element.style.willChange = "auto";
+          setSettling(false);
+        }, 420);
+      }
       element.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
       const next = levelAt(scale);
       if (next !== shownLevel.current || Math.abs(inverse.current * scale - 1) > INVERSE_STEP) {
@@ -180,6 +192,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
     const canvas = canvasRef.current;
     if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
+      if ((event.target as Element).closest("[data-map-chrome]")) return;
       event.preventDefault();
       touched.current = true;
       const rect = bounds.current ?? (bounds.current = canvas.getBoundingClientRect());
@@ -273,6 +286,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
     <div
       ref={canvasRef}
       data-level={level}
+      aria-busy={settling || undefined}
       className={cn("code-map relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden bg-rail select-none active:cursor-grabbing", review && "code-map-review")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -293,6 +307,7 @@ export function MapView({ model, boxes, sources, review, trace, active, current,
         <Button size="sm" variant="ghost" shape="square" aria-label="Show the whole map" icon={<FrameCornersIcon />} onClick={() => fit(true)} />
       </div>
       <MapLabels controller={labels.current} onPick={pick} />
+      {settling && <div aria-hidden className="code-map-settling shimmer pointer-events-none absolute inset-0 rounded-none bg-transparent" />}
       {overlay}
     </div>
   );

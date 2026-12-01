@@ -3,7 +3,7 @@ import { Button, Input, Tabs, cn } from "@refs/design-system";
 import { ArrowUUpLeftIcon, ArrowUUpRightIcon, ArrowsInIcon, ArrowsOutIcon, CaretDownIcon, CaretUpIcon } from "@refs/design-system/icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChangesPanel } from "./changes-panel";
-import { CodeCard } from "./code-card";
+import { CodeCard, type CardNotes } from "./code-card";
 import { useFillHeight } from "./fill";
 import { layoutMap } from "./layout";
 import { MapView, type FocusRequest } from "./map-view";
@@ -37,13 +37,15 @@ export interface CodeNavigatorProps {
   readonly repo: string;
   /** A pull request's changes. With them, the navigator marks the changed code and steps through it. */
   readonly changes?: readonly CodeChange[];
+  /** Review comments on lines, on a pull request. */
+  readonly notes?: CardNotes;
 }
 
 /**
  * The code navigator: a map of the commit on top and a trace below. Following a name in a card adds its
  * definition as the next card, so the reader builds a storyline without jumping around the code.
  */
-export function CodeNavigator({ graph, repo, changes }: CodeNavigatorProps) {
+export function CodeNavigator({ graph, repo, changes, notes }: CodeNavigatorProps) {
   const review = changes !== undefined;
   const model = useMemo(() => new CodeModel(graph, changes), [graph, changes]);
   const boxes = useMemo(() => layoutMap(model), [model]);
@@ -92,6 +94,10 @@ export function CodeNavigator({ graph, repo, changes }: CodeNavigatorProps) {
     if (show) locate(step.id);
   }, [locate]);
   const fromCaller = useCallback((index: number, caller: string) => record({ steps: [{ id: caller, via: null }, ...latest.current.steps.slice(index)], active: 0 }), [record]);
+  const close = useCallback((index: number) => {
+    const steps = latest.current.steps.filter((_, at) => at !== index).map((step, at, all) => (at === all.length - 1 ? { ...step, via: null } : step));
+    record({ steps, active: Math.min(steps.length - 1, Math.max(0, latest.current.active - (index <= latest.current.active ? 1 : 0))) });
+  }, [record]);
   const begin = useCallback((id: string, show: boolean) => {
     record({ steps: [{ id, via: null }], active: 0 });
     if (show) locate(id);
@@ -341,6 +347,8 @@ export function CodeNavigator({ graph, repo, changes }: CodeNavigatorProps) {
                 onSelect={select}
                 onCaller={fromCaller}
                 onScroll={redraw}
+                onClose={close}
+                notes={notes}
               />
             ))}
           </div>
