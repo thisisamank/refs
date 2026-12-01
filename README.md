@@ -17,6 +17,10 @@ Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an 
 - **Repositories** are public or private. [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/) stores them.
 - **Plain Git** over HTTPS: `clone`, `fetch`, `pull` and `push` with personal access tokens.
 - **Browsing**: see files, branches, tags, commit history, one commit with its diff, and rendered READMEs.
+- **Code map**: the **Map** tab of a repository shows the TypeScript and JavaScript code of the default branch as blocks inside blocks: folders, files, declarations and class members.
+  - Zoom from **Architecture** to **Package**, **Module** and **Code**. At **Code** the blocks show the code.
+  - Select a name in a code card to follow it. Its definition joins the trace below the map, so you read a path through the code as one storyline.
+  - refs builds the map of a commit on push, for the default branch and the branches of open pull requests. A commit without a map gets one the first time someone opens it.
 - **Forks**: fork a repository that you can see into your namespace.
 - **Imports**: import a repository from a public HTTPS Git URL.
 
@@ -34,6 +38,10 @@ Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an 
   3. Link a task. refs fills in the task for a `tasks/<n>` branch.
 - **Conversation, Commits and Files changed** tabs, as on GitHub.
 - **Diffs** use [`@pierre/diffs`](https://diffs.com): split or unified view, syntax highlighting, word-level changes, and unchanged lines that you can expand.
+- **Map** tab: the code map of the head commit, with every changed file and declaration marked with its added and removed lines.
+  - The **Changes** list names each changed declaration. Select one to go to it on the map and in the trace.
+  - Press `]` for the next change and `[` for the previous one.
+  - **Diff only** folds the unchanged lines in each code card. **All code** shows them.
 - **Merge detection**: a pull request changes to merged when a push brings its branch into the base. The method of the merge is not important. Merged and closed pull requests keep their diff when their branches move or are deleted.
 - **Review threads** on a range of lines:
   - Select the lines. Drag, shift-click, or highlight the code.

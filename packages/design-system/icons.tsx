@@ -78,6 +78,14 @@ import {
   UsersRound,
   X,
   Zap,
+  ChevronUp,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Redo2,
+  Scan,
+  Search,
+  Undo2,
   type LucideIcon,
 } from "lucide-react";
 import { useId, type ReactElement, type ReactNode, type SVGProps } from "react";
@@ -127,8 +135,12 @@ export const ArrowClockwiseIcon = outline(RotateCw);
 export const ArrowCounterClockwiseIcon = outline(RotateCcw);
 export const ArrowLeftIcon = outline(ArrowLeft);
 export const ArrowRightIcon = outline(ArrowRight);
+export const ArrowUUpLeftIcon = outline(Undo2);
+export const ArrowUUpRightIcon = outline(Redo2);
 export const ArrowsClockwiseIcon = outline(RefreshCw);
+export const ArrowsInIcon = outline(Minimize2);
 export const ArrowsLeftRightIcon = outline(ArrowLeftRight);
+export const ArrowsOutIcon = outline(Maximize2);
 export const AtIcon = outline(AtSign);
 export const BookOpenIcon = outline(BookOpen);
 export const BroadcastIcon = outline(Radio);
@@ -138,6 +150,7 @@ export const CaretDownIcon = outline(ChevronDown);
 export const CaretLeftIcon = outline(ChevronLeft);
 export const CaretRightIcon = outline(ChevronRight);
 export const CaretUpDownIcon = outline(ChevronsUpDown);
+export const CaretUpIcon = outline(ChevronUp);
 export const ChartLineUpIcon = outline(ChartLine);
 export const ChatCircleIcon = outline(MessageCircle);
 export const CheckCircleIcon = outline(CircleCheck, disc(<path d="m8.5 12.2 2.4 2.4 4.6-4.9" />));
@@ -159,6 +172,7 @@ export const FileCodeIcon = outline(FileCode);
 export const FileDashedIcon = outline(FileQuestionMark);
 export const FileIcon = outline(File);
 export const FolderIcon = outline(Folder, SolidFolder);
+export const FrameCornersIcon = outline(Scan);
 export const GearIcon = outline(Settings);
 export const GitBranchIcon = outline(GitBranch);
 export const GitCommitIcon = outline(GitCommitHorizontal);
@@ -175,6 +189,8 @@ export const LightningIcon = outline(Zap);
 export const ListChecksIcon = outline(ListChecks);
 export const ListIcon = outline(Menu);
 export const LockIcon = outline(Lock);
+export const MagnifyingGlassIcon = outline(Search);
+export const MinusIcon = outline(Minus);
 export const MoonIcon = outline(Moon);
 export const PathIcon = outline(Route);
 export const PencilSimpleIcon = outline(Pencil);

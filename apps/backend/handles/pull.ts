@@ -13,6 +13,7 @@ import { Policy, type RepoFacts } from "../policy.ts";
 import { pendingPermissions } from "../permissions.ts";
 import * as pulls from "../pulls.ts";
 import * as tasks from "../tasks.ts";
+import { codeChanges, codeMapSummaryAt } from "../code-maps.ts";
 import { cachedChanges, type Deps } from "./context.ts";
 import { branchProblem, parseDecisions } from "@refs/protocol";
 
@@ -27,6 +28,12 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     const base = branches.get(row.base_ref);
     const head = branches.get(row.head_ref);
     return base && head ? { base, head } : null;
+  }
+
+  /** While open, the live branches; once merged or closed, the commits they pointed at then. */
+  async function reviewedTips(): Promise<{ base: string; head: string }> {
+    const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
+    return tips ?? raise("not_found", `The ${row.head_ref} or ${row.base_ref} branch no longer exists.`);
   }
 
   async function reopenProblem(): Promise<Outcome | null> {
@@ -81,10 +88,16 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     },
 
     async changes() {
-      const tips = row.base_sha && row.head_sha ? { base: row.base_sha, head: row.head_sha } : await liveTips();
-      if (!tips) raise("not_found", `The ${row.head_ref} or ${row.base_ref} branch no longer exists.`);
+      const tips = await reviewedTips();
       const changes = await cachedChanges(deps, row.repo_id, await handle(), tips.base, tips.head);
       return { ...changes, commits: await withPushers(db, row.repo_id, changes.commits) };
+    },
+
+    async codeMap() {
+      const tips = await reviewedTips();
+      const opened = await handle();
+      const [changes, map] = await Promise.all([cachedChanges(deps, row.repo_id, opened, tips.base, tips.head), codeMapSummaryAt(deps.env, deps.ctx, row.repo_id, opened, tips.head)]);
+      return { head: tips.head, map, changes: codeChanges(changes) };
     },
 
     async comment(body, then, assign) {

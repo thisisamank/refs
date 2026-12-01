@@ -7,6 +7,9 @@ import type {
   AgentGrant,
   Choice,
   ChangeSet,
+  CodeMapState,
+  CodeMapSummary,
+  PullCodeMap,
   CommitDetail,
   CommitSummary,
   LineRange,
@@ -212,6 +215,10 @@ export interface Repo {
   pull(number: number): Promise<Pull>;
   openPull(input: NewPull): Promise<Outcome<PullSummary>>;
   commit(hash: string): Promise<CommitDetail>;
+  /** Whether the code map at a branch, a tag or a commit (the default branch when `ref` is absent) is ready. Starts building it when it is not. Throws `not_found` when the ref does not exist. */
+  codeMap(ref?: string): Promise<{ readonly ref: string; readonly map: CodeMapSummary }>;
+  /** The full code map of one commit. Commits never change, so a ready map can be cached for good. */
+  codeGraph(commit: string): Promise<CodeMapState>;
   /** Agent sessions connected to this repository right now, idle or on a task. Empty for anonymous viewers. */
   agents(): Promise<OnlineAgent[]>;
   /** Tool approvals agents on this repository are waiting for. */
@@ -315,6 +322,8 @@ export interface Pull {
   timeline(): Promise<TimelineItem[]>;
   /** While open, the live branches; once merged or closed, the commits they pointed at then. Throws `not_found` when an open pull request's branch is gone. */
   changes(): Promise<ChangeSet>;
+  /** The head commit's code map and the lines each changed file changed, so the map can mark them. */
+  codeMap(): Promise<PullCodeMap>;
   /**
    * With `then`, also closes or reopens the pull request in the same change. Agents it mentions receive it
    * through the linked task, as a task comment would reach them; with `assign`, they also take that task.

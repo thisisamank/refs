@@ -1,6 +1,7 @@
 import { captureWorkEvent } from "./analytics.ts";
 import { agentSessionById, now, type User } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
+import { indexPushedTips } from "./code-maps.ts";
 import { indexPush } from "./decisions.ts";
 import { MAX_ANCESTORS, ancestors } from "./diff.ts";
 import { recordEvent, repoStream, type Recorder } from "./events.ts";
@@ -53,6 +54,7 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   const task = pushedTask(actor, message.updates);
   const indexed = await indexPush(env, actor, task, record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
+  await indexPushedTips(env, record, message.updates).catch((error: unknown) => console.error(`code map indexing failed for ${describe(message)}`, error));
   if (indexed.commits && actor.kind !== "system") {
     const branch = message.updates.find((update) => update.ref.startsWith("refs/heads/"))?.ref.slice("refs/heads/".length) ?? null;
     captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, taskNumber: task, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });

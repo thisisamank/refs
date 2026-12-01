@@ -1,5 +1,7 @@
 import { now } from "../auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "../browse.ts";
+import { codeMapAt, codeMapSummaryAt } from "../code-maps.ts";
+import { isCommitHash } from "../contract/links.ts";
 import { commitDetail, rememberReads } from "../diff.ts";
 import type { Outcome } from "../contract/common.ts";
 import type { Pull, Repo, RepoSettings } from "../contract/handles.ts";
@@ -175,6 +177,21 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
       const created = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, taskId: task?.id ?? null, base: input.base, head: input.head });
       if (created.kind === "already_open") return conflict(`A pull request already proposes ${input.head} into ${input.base}.`, "head");
       return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, created.number))!));
+    },
+
+    async codeMap(ref) {
+      const [opened, refs] = await Promise.all([handle().catch(() => raise("not_found", "The repository is not ready yet.")), gitRefs()]);
+      const name = ref ?? defaultRef(refs);
+      if (!name) return raise("not_found", `${record.full_name} has no commits yet.`);
+      const commit = refs.branches.get(name) ?? refs.tags.get(name) ?? (isCommitHash(name) ? name : null);
+      if (!commit) return raise("not_found", `No branch, tag or commit named ${name} in ${record.full_name}.`);
+      return { ref: name, map: await codeMapSummaryAt(env, ctx, record.id, opened, commit) };
+    },
+
+    async codeGraph(commit) {
+      if (!isCommitHash(commit)) return raise("not_found", `${commit} is not a commit hash.`);
+      const opened = await handle().catch(() => raise("not_found", "The repository is not ready yet."));
+      return codeMapAt(env, ctx, record.id, opened, commit);
     },
 
     async commit(hash) {

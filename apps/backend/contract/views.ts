@@ -352,3 +352,73 @@ export interface Choice {
   readonly id: Id;
   readonly name: string;
 }
+
+export type CodeSymbolKind = "function" | "class" | "method" | "field" | "interface" | "type" | "enum" | "const";
+
+/** A declaration in the code map. Its id is `path#name`, or `path#Class.member` for a class member. */
+export interface CodeSymbol {
+  readonly id: string;
+  readonly file: string;
+  readonly name: string;
+  readonly kind: CodeSymbolKind;
+  readonly parent: string | null;
+  readonly start: number;
+  readonly end: number;
+  readonly exported: boolean;
+  readonly doc: string | null;
+}
+
+export type CodeEdgeKind = "calls" | "creates" | "types" | "reads";
+
+/** One symbol using another, with the number of times it does. */
+export interface CodeEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly kind: CodeEdgeKind;
+  readonly count: number;
+}
+
+export interface CodeFile {
+  readonly path: string;
+  readonly lines: number;
+}
+
+/** The declarations of a commit's TypeScript and JavaScript files and how they use each other. */
+export interface CodeGraph {
+  readonly commit: string;
+  readonly files: readonly CodeFile[];
+  readonly symbols: readonly CodeSymbol[];
+  readonly edges: readonly CodeEdge[];
+  /** Source files left out because they were too large or past the file limit. */
+  readonly skipped: number;
+}
+
+/** The code map of a commit: ready, still being built, or not available with the reason. */
+export type CodeMapState =
+  | { readonly kind: "ready"; readonly graph: CodeGraph }
+  | { readonly kind: "indexing"; readonly commit: string }
+  | { readonly kind: "unavailable"; readonly commit: string; readonly reason: "empty" | "too_large" | "failed" };
+
+/** What a page needs to know about a commit's map before it loads the map itself. */
+export type CodeMapSummary =
+  | { readonly kind: "ready"; readonly commit: string; readonly files: number; readonly symbols: number }
+  | Exclude<CodeMapState, { kind: "ready" }>;
+
+/** The lines a pull request changed in one file, by line number in the head version. */
+export interface CodeChange {
+  readonly path: string;
+  readonly status: ChangeFile["status"];
+  readonly additions: number;
+  readonly deletions: number;
+  /** Line numbers in the head version that the pull request added. */
+  readonly added: readonly number[];
+  /** Removed lines, each placed after a head line (0 places it before the first line). */
+  readonly removed: readonly { readonly after: number; readonly text: string }[];
+}
+
+/** A pull request's code map: the head commit's map and the changes that the map highlights. */
+export interface PullCodeMap {
+  readonly map: CodeMapSummary;
+  readonly head: string;
+  readonly changes: readonly CodeChange[];
+}

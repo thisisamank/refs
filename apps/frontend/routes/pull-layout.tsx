@@ -43,7 +43,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   return outcome.ok ? { intent, error: null } : failed(outcome.problem, { intent });
 }
 
-type Tab = "reasoning" | "conversation" | "files";
+type Tab = "reasoning" | "conversation" | "map" | "files";
 
 const STATUS_TEXT = { open: "text-success", merged: "text-success", closed: "text-danger" } as const;
 
@@ -51,8 +51,8 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
   const { pull, changes, permissions, now } = loaderData;
   const pathname = useIntendedPath();
   const base = pullLink(pull.repo, pull.number);
-  const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/files") ? "files" : "conversation";
-  const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, files: `${base}/files` };
+  const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/files") ? "files" : pathname.endsWith("/map") ? "map" : "conversation";
+  const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, map: `${base}/map`, files: `${base}/files` };
   const commits = changes?.commits.length ?? 0;
   const decisions = changes?.commits.reduce((total, commit) => total + parseDecisions(commit.message ?? "", commit.hash).decisions.length, 0) ?? 0;
   const branch = (name: string) => <LineBadge name={name} main={name === pull.base} />;
@@ -119,7 +119,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
         </div>
       )}
       <div className="mb-5">
-        <Tabs variant="underline" value={current} tabs={[tab("reasoning", "Reasoning", decisions), tab("conversation", "Conversation", pull.comments), tab("files", "Files", changes?.files.length ?? 0)]} />
+        <Tabs variant="underline" value={current} tabs={[tab("reasoning", "Reasoning", decisions), tab("conversation", "Conversation", pull.comments), tab("map", "Map", 0), tab("files", "Files", changes?.files.length ?? 0)]} />
       </div>
       <PendingView kind="section" covers={(to) => under(to, base)}>
         <Outlet />

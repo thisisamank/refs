@@ -35,7 +35,7 @@ export interface ShellState {
  * The shared page column: the header, the tabs and the content all align to it. It is narrow, so a page reads
  * as one calm column; `wide` is for pages that show code side by side.
  */
-const column = (wide: boolean) => cn("mx-auto w-full px-4 sm:px-8", wide ? "max-w-[1360px]" : "max-w-[1080px]");
+const column = (wide: boolean, full = false) => cn("mx-auto w-full", full ? "px-4 sm:px-5" : "px-4 sm:px-8", full ? "" : wide ? "max-w-[1360px]" : "max-w-[1080px]");
 
 function RailLink({ href, icon: Glyph, active, children }: { href: string; icon: Icon; active: boolean; children: ReactNode }) {
   return (
@@ -256,24 +256,27 @@ function Crumbs({ trail }: { trail: Crumb[] }) {
  * The header floats over the page as a translucent material. Its hairline is a scroll edge when the header
  * stands alone, and a fixed divider when it carries tabs.
  */
-function Header({ subnav, wide, children }: { subnav?: ReactNode; wide: boolean; children: ReactNode }) {
+function Header({ subnav, wide, full, children }: { subnav?: ReactNode; wide: boolean; full: boolean; children: ReactNode }) {
   return (
     <header className={cn("material-chrome sticky top-0 z-20", subnav ? "shadow-[inset_0_-1px_0_var(--hairline)]" : "scroll-edge")}>
-      <div className={cn(column(wide), "flex h-13 items-center gap-3")}>{children}</div>
-      {subnav && <div className={column(wide)}>{subnav}</div>}
+      <div className={cn(column(wide, full), "flex h-13 items-center gap-3")}>{children}</div>
+      {subnav && <div className={column(wide, full)}>{subnav}</div>}
     </header>
   );
 }
 
-/** The signed-in frame: a quiet rail on the left, the floating header with location and actions, then the page. */
-export function AppShell({ state, crumbs = [], subnav, wide = false, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; wide?: boolean; children: ReactNode }) {
+/**
+ * The signed-in frame: a quiet rail on the left, the floating header with location and actions, then the page.
+ * `full` gives the page the whole width, for a canvas such as the code map.
+ */
+export function AppShell({ state, crumbs = [], subnav, wide = false, full = false, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; wide?: boolean; full?: boolean; children: ReactNode }) {
   const { user } = state;
   const trail: Crumb[] = [...(state.org ? [{ label: state.org, href: state.namespace ? `/${state.namespace}` : "/" }] : []), ...crumbs];
   if (!user) {
     return (
       <>
         <SkipLink />
-        <Header subnav={subnav} wide={wide}>
+        <Header subnav={subnav} wide={wide} full={full}>
           <Wordmark />
           {trail.length > 0 && <span aria-hidden className="h-4 w-px bg-line" />}
           <Crumbs trail={trail} />
@@ -284,7 +287,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, children }:
             </LinkButton>
           </div>
         </Header>
-        <main id="content" tabIndex={-1} className={cn(column(wide), "overflow-x-clip py-8 outline-none")}>
+        <main id="content" tabIndex={-1} className={cn(column(wide, full), "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "py-8")}>
           {children}
         </main>
       </>
@@ -297,7 +300,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, children }:
         <Rail state={state} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header subnav={subnav} wide={wide}>
+        <Header subnav={subnav} wide={wide} full={full}>
           <MobileRail state={state} />
           <RailToggle />
           <span className="md:hidden">
@@ -312,7 +315,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, children }:
             <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
           </div>
         </Header>
-        <main id="content" tabIndex={-1} className={cn(column(wide), "overflow-x-clip pt-8 pb-16 outline-none")}>
+        <main id="content" tabIndex={-1} className={cn(column(wide, full), "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "pt-8 pb-16")}>
           {children}
         </main>
       </div>
