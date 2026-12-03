@@ -25,7 +25,7 @@ export interface DocPage {
 
 const SECTIONS: readonly { title: string; slugs: readonly string[] }[] = [
   { title: "Get started", slugs: ["overview", "quickstart", "concepts"] },
-  { title: "Guides", slugs: ["git", "connect-an-agent", "work-with-agents", "pull-requests", "tasks", "ci", "organizations"] },
+  { title: "Guides", slugs: ["git", "connect-an-agent", "work-with-agents", "hosted-agents", "pull-requests", "tasks", "ci", "organizations"] },
   { title: "Reference", slugs: ["decision-records", "ci-config", "protocol", "cli", "permissions-and-limits", "glossary"] },
 ];
 
