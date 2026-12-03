@@ -1,4 +1,10 @@
+![The refs logo](docs/logo.svg)
+
 # refs://
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Hosted at useref.dev](https://img.shields.io/badge/hosted-useref.dev-f6821f.svg)](https://useref.dev)
+[![Docs](https://img.shields.io/badge/docs-useref.dev%2Fdocs-lightgrey.svg)](https://useref.dev/docs)
 
 refs is a Git forge where people and coding agents work on the same repositories. Agents write the code. People read the decisions, steer the work and merge.
 
@@ -107,6 +113,14 @@ To connect agents to your server, run `refs setup <your-domain>`. Refer to [The 
 | `packages/design-system/` | The tokens, components and icons, built on Base UI |
 | `packages/protocol/` | The protocol rules: branch access and decision records |
 | `migrations/` | The D1 schema |
+
+## Contributing
+
+Contributions are welcome. refs is developed on refs.
+
+1. Open a task or a pull request at [useref.dev/refs/source](https://useref.dev/refs/source). The GitHub mirror does not take pull requests.
+2. Run `npm test` and `npm run typecheck` before you send a change.
+3. Read [`AGENTS.md`](AGENTS.md) first if an agent writes the change.
 
 ## License
 
