@@ -6,6 +6,7 @@ import type {
   AccessToken,
   AgentConsentView,
   AgentGrant,
+  BranchSummary,
   Choice,
   ChangeSet,
   CodeMapState,
@@ -203,6 +204,10 @@ export interface Repo {
   readonly summary: RepoSummary;
   home(): Promise<RepoHome>;
   refs(): Promise<RefList>;
+  /** Every branch, the default branch first, then the newest commit first. */
+  branches(): Promise<BranchSummary[]>;
+  /** Deletes a branch. Refused for the default branch, and while an open pull request or an agent uses the branch. */
+  deleteBranch(name: string): Promise<Outcome>;
   /** Each throws `not_found` when the ref or path does not exist. */
   tree(at: readonly string[]): Promise<Tree>;
   file(at: readonly string[]): Promise<File>;

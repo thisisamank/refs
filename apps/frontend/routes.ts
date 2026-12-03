@@ -37,6 +37,7 @@ export default [
     route("commit/:hash", "routes/repo-commit.tsx"),
     route("tasks", "routes/repo-tasks.tsx"),
     route("pulls", "routes/repo-pulls.tsx"),
+    route("branches", "routes/repo-branches.tsx"),
     route("compare", "routes/repo-compare.tsx"),
     route("pulls/:number", "routes/pull-layout.tsx", [
       index("routes/pull.tsx"),

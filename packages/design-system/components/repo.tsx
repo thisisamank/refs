@@ -175,6 +175,8 @@ export function BranchPicker({ repo, refs, current }: { repo: string; refs: RefL
             ))}
           </>
         )}
+        <DropdownMenu.Separator />
+        <DropdownMenu.LinkItem href={`/${repo}/branches`}>View all branches</DropdownMenu.LinkItem>
       </DropdownMenu.Content>
     </DropdownMenu>
   );
@@ -360,9 +362,9 @@ export function TreeView({
             <PathBreadcrumbs repo={repo} current={current} path={path} />
           ) : (
             <div className="hidden items-center gap-4 text-compact text-muted tabular-nums md:flex">
-              <span className="flex items-center gap-1.5">
+              <Link href={`/${repo}/branches`} className="flex items-center gap-1.5 rounded-chip hover:text-ink">
                 <GitBranchIcon size={16} /> <span className="font-semibold text-ink">{refs.branches.length}</span> {plural(refs.branches.length, "branch", "branches").replace(/^\d+ /, "")}
-              </span>
+              </Link>
               <span className="flex items-center gap-1.5">
                 <TagIcon size={16} /> <span className="font-semibold text-ink">{refs.tags.length}</span> {plural(refs.tags.length, "tag", "tags").replace(/^\d+ /, "")}
               </span>

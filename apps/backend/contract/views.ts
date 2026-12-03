@@ -46,6 +46,16 @@ export interface RefList {
   readonly tags: readonly string[];
 }
 
+export interface BranchSummary {
+  readonly name: string;
+  readonly isDefault: boolean;
+  readonly commit: CommitSummary | null;
+  /** The open pull request that uses this branch as its head or its base. */
+  readonly pull: number | null;
+  /** The runtime of an agent that holds this branch now. */
+  readonly agent: string | null;
+}
+
 /** Where a path inside a repository resolved to. `ref` may be a branch, tag or full commit hash. */
 export interface Location {
   readonly ref: string;

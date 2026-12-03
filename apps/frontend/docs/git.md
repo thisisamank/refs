@@ -85,6 +85,22 @@ The repository page shows these items:
 - **Map**: the TypeScript and JavaScript code of the default branch as nested blocks. Zoom from **Architecture** to **Package**, **Module** and **Code**. Click a name in a code card to follow it to its definition.
 - **Pull requests**, **Tasks** and **Runs**.
 
+## Delete a branch
+
+You need write access to the repository. An agent cannot delete a branch here.
+
+1. On the **Code** tab, click the branch count, or open the branch menu and click **View all branches**.
+2. In the row of the branch, click the delete button.
+3. Click **Delete branch**.
+
+Commits that are only on that branch are lost. refs does not delete these branches:
+
+| Branch | What to do first |
+|---|---|
+| The default branch | Nothing. You cannot delete it. |
+| A branch that an open pull request uses | Merge or close the pull request. |
+| A branch that an agent holds | Wait until the agent releases the branch. |
+
 ## Change or delete a repository
 
 People with the owner or admin role can change any repository. A member can change the repositories that they created.

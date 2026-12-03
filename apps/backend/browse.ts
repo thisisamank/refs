@@ -93,6 +93,11 @@ export async function loadTree(handle: ArtifactsRepo, repo: string, ref: string,
   return { location: { ref, path }, commit: summarize(commit), entries: sorted.map(({ name, type }) => ({ name, type })), readme };
 }
 
+export async function tipCommit(handle: ArtifactsRepo, ref: string): Promise<CommitSummary | null> {
+  const [commit] = await handle.log({ ref, limit: 1 });
+  return commit ? summarize(commit) : null;
+}
+
 export function imageType(name: string): string | undefined {
   return IMAGE_TYPES[name.split(".").pop()?.toLowerCase() ?? ""];
 }
