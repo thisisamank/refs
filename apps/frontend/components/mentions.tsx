@@ -2,6 +2,7 @@ import { AtIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, ShieldWarningIcon,
 import type { MentionState, OnlineAgent } from "@refs/backend/contract";
 import { AgentAvatar, Ago, Button, Checkbox, DropdownMenu } from "@refs/design-system";
 import { useState } from "react";
+import { useRouteLoaderData } from "react-router";
 import { AgentName, TimelineRow } from "./timeline";
 
 export function agentLabel(agent: OnlineAgent): string {
@@ -15,21 +16,29 @@ export function agentsOn(agents: readonly OnlineAgent[], branch: string): Online
 
 export function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
   const [assign, setAssign] = useState(false);
+  const hosted = useRouteLoaderData<{ hostedAgents: { handle: string; description: string }[] }>("routes/pull-layout")?.hostedAgents ?? [];
   const mentioned = agents.filter((agent) => body.includes(`@agent/${agent.session}`));
-  const insert = (agent: OnlineAgent) => onBody(`${body}${body && !/\s$/.test(body) ? " " : ""}@agent/${agent.session} `);
+  const insert = (token: string) => onBody(`${body}${body && !/\s$/.test(body) ? " " : ""}${token} `);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <DropdownMenu>
         <DropdownMenu.Trigger
           render={
-            <Button type="button" variant="secondary" size="sm" icon={<AtIcon size={16} />} disabled={agents.length === 0} title={agents.length ? undefined : "No agents are online on this repository"}>
+            <Button type="button" variant="secondary" size="sm" icon={<AtIcon size={16} />}>
               Mention agent
             </Button>
           }
         />
         <DropdownMenu.Content align="start">
+          {hosted.map((agent) => (
+            <DropdownMenu.Item key={agent.handle} onClick={() => insert(`@${agent.handle}`)}>
+              <AgentAvatar name={agent.handle} size="xs" />
+              <span>@{agent.handle}</span>
+              {agent.description && <span className="ml-1 max-w-64 truncate text-xs text-faint">{agent.description}</span>}
+            </DropdownMenu.Item>
+          ))}
           {agents.map((agent) => (
-            <DropdownMenu.Item key={agent.session} onClick={() => insert(agent)}>
+            <DropdownMenu.Item key={agent.session} onClick={() => insert(`@agent/${agent.session}`)}>
               <AgentAvatar name={agent.runtime} size="xs" />
               <AgentName agent={agent} />
               <span className="ml-1 text-xs text-faint">
