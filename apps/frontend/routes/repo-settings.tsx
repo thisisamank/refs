@@ -6,6 +6,7 @@ import { Form, redirect, useNavigation } from "react-router";
 import type { Route } from "./+types/repo-settings";
 
 import { VisibilityField } from "../components/repo-form";
+import { RepoSettingsTabs } from "../components/settings-tabs";
 import { failed, formText, found, refs, fullName } from "../lib/session";
 
 async function settingsFor(context: Route.LoaderArgs["context"], name: string) {
@@ -79,6 +80,7 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
   const changed = description !== loaderData.description || visibility !== loaderData.visibility;
   return (
     <div className="flex max-w-2xl flex-col gap-8">
+      <RepoSettingsTabs repo={loaderData.name} current="general" />
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-base font-semibold">General</h2>
         {updateError && <Banner variant="error" description={updateError} />}

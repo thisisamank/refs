@@ -17,6 +17,8 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleMinus,
+  CircleStop,
   CircleDot,
   CircleQuestionMark,
   CircleUserRound,
@@ -56,6 +58,7 @@ import {
   Network,
   PanelLeft,
   Pencil,
+  Play,
   Plug,
   Plus,
   Radio,
@@ -157,6 +160,8 @@ export const CheckCircleIcon = outline(CircleCheck, disc(<path d="m8.5 12.2 2.4 
 export const CheckIcon = outline(Check);
 export const CheckSquareIcon = outline(SquareCheck);
 export const CircleDashedIcon = outline(CircleDashed);
+export const MinusCircleIcon = outline(CircleMinus);
+export const StopCircleIcon = outline(CircleStop);
 export const CircleNotchIcon = outline(LoaderCircle);
 export const ClockClockwiseIcon = outline(Timer);
 export const ClockCounterClockwiseIcon = outline(History);
@@ -195,6 +200,7 @@ export const MoonIcon = outline(Moon);
 export const PathIcon = outline(Route);
 export const PencilSimpleIcon = outline(Pencil);
 export const PlugsConnectedIcon = outline(Plug);
+export const PlayIcon = outline(Play);
 export const PlusIcon = outline(Plus);
 export const QuestionIcon = outline(CircleQuestionMark);
 export const QueueIcon = outline(Layers);

@@ -3,7 +3,7 @@ import { LayerCard } from "@refs/design-system";
 import { KeyIcon, PlugsConnectedIcon } from "@refs/design-system/icons";
 import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/tokens";
-import { AppShell, useShowMembers } from "../components/shell";
+import { AppShell, useShowMembers, useShowSecrets } from "../components/shell";
 import { SettingsHeader } from "@refs/design-system";
 import { formatDate } from "@refs/design-system";
 import { failed, formText, signedIn } from "../lib/session";
@@ -39,11 +39,12 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 export default function Tokens({ loaderData, actionData }: Route.ComponentProps) {
   const showMembers = useShowMembers();
+  const showSecrets = useShowSecrets();
   const navigation = useNavigation();
   const creating = navigation.state === "submitting" && navigation.formData?.get("intent") === "create";
   return (
     <AppShell>
-      <SettingsHeader current="tokens" description="When Git asks for a password, paste a token. Any username works." showMembers={showMembers} />
+      <SettingsHeader current="tokens" description="When Git asks for a password, paste a token. Any username works." showMembers={showMembers} showSecrets={showSecrets} />
       <div className="flex max-w-4xl flex-col gap-5">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.created && (

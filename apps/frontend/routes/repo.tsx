@@ -15,7 +15,7 @@ export default function RepoLayout({ loaderData }: Route.ComponentProps) {
   const { repo, signedIn } = loaderData;
   const { pathname } = useLocation();
   const intended = useIntendedPath();
-  const current: RepoTab = intended === `/${repo.name}/map` ? "map" : intended.startsWith(`/${repo.name}/tasks`) ? "tasks" : intended.startsWith(`/${repo.name}/pulls`) || intended === `/${repo.name}/compare` ? "pulls" : intended === `/${repo.name}/settings` ? "settings" : "code";
+  const current: RepoTab = intended === `/${repo.name}/map` ? "map" : intended.startsWith(`/${repo.name}/tasks`) ? "tasks" : intended.startsWith(`/${repo.name}/pulls`) || intended === `/${repo.name}/compare` ? "pulls" : intended.startsWith(`/${repo.name}/runs`) ? "runs" : intended.startsWith(`/${repo.name}/settings`) ? "settings" : "code";
   const crumbs = [{ label: repo.name.slice(repo.name.indexOf("/") + 1), href: `/${repo.name}` }];
   const pull = pathname.match(/\/pulls\/(\d+)/)?.[1];
   return (

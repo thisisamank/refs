@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
+import { BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, LockIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "../provider";
@@ -23,6 +23,7 @@ export interface ShellState {
   namespaces: readonly NamespaceRef[];
   user: Person | null;
   showMembers: boolean;
+  showSecrets: boolean;
   showLabels: boolean;
   showWaitlist: boolean;
   pathname: string;
@@ -117,6 +118,11 @@ function Rail({ state }: { state: ShellState }) {
         {state.showMembers && (
           <RailLink href="/settings/members" icon={UsersIcon} active={pathname === "/settings/members"}>
             Members
+          </RailLink>
+        )}
+        {state.showSecrets && (
+          <RailLink href="/settings/secrets" icon={LockIcon} active={pathname === "/settings/secrets"}>
+            CI secrets
           </RailLink>
         )}
         {state.showLabels && (

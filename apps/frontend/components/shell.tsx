@@ -20,6 +20,7 @@ export function AppShell({ crumbs, subnav, keeps, wide, full, children }: { crum
     showWaitlist: root?.can.reviewWaitlist ?? false,
     user: root?.user ?? null,
     showMembers: root?.can.manageMembers ?? false,
+    showSecrets: root?.can.manageCiSecrets ?? false,
     showLabels: root?.can.manageLabels ?? false,
     pathname,
     onSignOut: () => submit(null, { method: "post", action: "/logout" }),
@@ -36,4 +37,8 @@ export function AppShell({ crumbs, subnav, keeps, wide, full, children }: { crum
 
 export function useShowMembers(): boolean {
   return useRouteLoaderData<typeof rootLoader>("root")?.can.manageMembers ?? false;
+}
+
+export function useShowSecrets(): boolean {
+  return useRouteLoaderData<typeof rootLoader>("root")?.can.manageCiSecrets ?? false;
 }

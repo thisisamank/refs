@@ -24,10 +24,10 @@ import { Link } from "../provider";
 import { AgentAvatar, Avatar } from "./brand";
 import { Ago } from "./ago";
 
-export type RepoTab = "code" | "map" | "tasks" | "pulls" | "settings";
+export type RepoTab = "code" | "map" | "tasks" | "pulls" | "runs" | "settings";
 
 export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; current: RepoTab; signedIn: boolean }) {
-  const hrefs: Record<RepoTab, string> = { code: `/${repo.name}`, map: `/${repo.name}/map`, tasks: `/${repo.name}/tasks`, pulls: `/${repo.name}/pulls`, settings: `/${repo.name}/settings` };
+  const hrefs: Record<RepoTab, string> = { code: `/${repo.name}`, map: `/${repo.name}/map`, tasks: `/${repo.name}/tasks`, pulls: `/${repo.name}/pulls`, runs: `/${repo.name}/runs`, settings: `/${repo.name}/settings` };
   const tab = (value: RepoTab, label: string, count?: number) => ({
     value,
     label: (
@@ -43,6 +43,7 @@ export function RepoTabs({ repo, current, signedIn }: { repo: RepoSummary; curre
     tab("code", "Code"),
     tab("map", "Map"),
     ...(signedIn ? [tab("tasks", "Tasks", repo.openTasks), tab("pulls", "Pull requests", repo.openPulls)] : []),
+    tab("runs", "Runs"),
     ...(repo.can.admin ? [tab("settings", "Settings")] : []),
   ];
   return <Tabs variant="underline" listClassName="shadow-none" value={current} tabs={tabs} />;

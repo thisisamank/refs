@@ -2,12 +2,13 @@ import { AgentAvatar, Ago, Banner, Button, InputArea, LayerCard } from "@refs/de
 import { GitMergeIcon, GitPullRequestIcon, TextAaIcon } from "@refs/design-system/icons";
 import { MAX_BODY_LENGTH, pullLink, type Attribution, type MentionState, type OnlineAgent, type TimelineItem } from "@refs/backend/contract";
 import { Fragment, useState } from "react";
-import { data, useFetcher, useRouteLoaderData } from "react-router";
+import { Link, data, useFetcher, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull";
 import type { loader as pullLoader } from "./pull-layout";
 import { useLive } from "../components/live";
 import { MentionStates, MentionTools, RUN_STATES, RunRows, agentsOn } from "../components/mentions";
 import { MergeBox } from "../components/merge-box";
+import { CI_STATE_LABEL, CiStatusIcon } from "../components/ci-status";
 import { ReviewThreadCard, type ThreadComment } from "../components/review-thread";
 import { THREAD_INTENTS, threadAction } from "../lib/threads";
 import { failed, formText, found, signedIn, fullName } from "../lib/session";
@@ -18,14 +19,15 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const refs = signedIn(context);
-  const [timeline, agents, mentions, threads, mergeability] = await Promise.all([
+  const [timeline, agents, mentions, threads, mergeability, checks] = await Promise.all([
     pull.timeline(),
     repo.agents(),
     pull.mentions(),
     pull.threads(),
     pull.detail.status === "open" ? pull.mergeability() : null,
+    repo.ci().runs({ pull: pull.detail.number, limit: 5 }),
   ]);
-  return { timeline, agents, mentions, threads, mergeability, canResolve: refs.viewer.agent === null && repo.summary.can.write };
+  return { timeline, agents, mentions, threads, mergeability, checks, canResolve: refs.viewer.agent === null && repo.summary.can.write };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -128,7 +130,7 @@ function Composer({ status, agents }: { status: "open" | "closed" | "merged"; ag
 }
 
 export default function PullConversation({ loaderData }: Route.ComponentProps) {
-  const { timeline, agents, mentions, threads, mergeability, canResolve } = loaderData;
+  const { timeline, agents, mentions, threads, mergeability, checks, canResolve } = loaderData;
   const threadById = new Map(threads.map((thread) => [thread.id, thread]));
   const threadComments = (thread: (typeof threads)[number]) => timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread === thread.id);
   const mentionsOf = (comment: string) => mentions.filter((mention) => mention.comment === comment && !RUN_STATES.has(mention.state));
@@ -172,6 +174,23 @@ export default function PullConversation({ loaderData }: Route.ComponentProps) {
         <Composer status={pull.status} agents={agents} />
       </Timeline>
       <aside className="flex flex-col">
+        <Field label="Checks">
+          {checks.length ? (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {checks.map((run) => (
+                <li key={run.id}>
+                  <Link to={`/${pull.repo}/runs/${run.id}`} className="flex items-center gap-2 text-ink hover:text-accent-text">
+                    <CiStatusIcon state={run.state} size={14} />
+                    <span className="min-w-0 flex-1 truncate">{CI_STATE_LABEL[run.state]}</span>
+                    <span className="font-mono text-xs text-faint">{run.sha.slice(0, 7)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-muted">No CI runs for this pull request.</span>
+          )}
+        </Field>
         <Field label="Agents">
           {working.length ? (
             <ul className="m-0 flex list-none flex-col gap-2 p-0">

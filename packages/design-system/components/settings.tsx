@@ -2,9 +2,9 @@ import { Tabs } from "../ui/navigation";
 import { useNavigate } from "../provider";
 import { PageHeader } from "./shell";
 
-export function SettingsHeader({ current, description, showMembers }: { current: "tokens" | "members"; description: string; showMembers: boolean }) {
+export function SettingsHeader({ current, description, showMembers, showSecrets = false }: { current: "tokens" | "members" | "secrets"; description: string; showMembers: boolean; showSecrets?: boolean }) {
   const navigate = useNavigate();
-  const tabs = [{ value: "tokens", label: "Access tokens" }, ...(showMembers ? [{ value: "members", label: "Members" }] : [])];
+  const tabs = [{ value: "tokens", label: "Access tokens" }, ...(showMembers ? [{ value: "members", label: "Members" }] : []), ...(showSecrets ? [{ value: "secrets", label: "CI secrets" }] : [])];
   if (tabs.length === 1) return <PageHeader title={tabs[0].label} description={description} />;
   return (
     <>
