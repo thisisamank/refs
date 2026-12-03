@@ -3,7 +3,7 @@ import type { Route } from "./+types/repo-tree";
 import { splatSegments } from "@refs/backend/contract";
 import { TreeView } from "@refs/design-system";
 import { useLastChanges } from "../components/last-changes";
-import { commitCheck } from "../components/ci-status";
+import { commitCheck } from "../lib/commit-check";
 import { found, refs, fullName, nowSeconds } from "../lib/session";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `${params["*"]} · ${fullName(params)} · refs` }];

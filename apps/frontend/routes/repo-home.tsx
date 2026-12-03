@@ -5,7 +5,7 @@ import { About, Preparing, QuickSetup, RepoTitle, TreeView } from "@refs/design-
 import type { loader as repoLoader } from "./repo";
 import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
-import { commitCheck } from "../components/ci-status";
+import { commitCheck } from "../lib/commit-check";
 import { found, refs, signedIn, fullName, nowSeconds } from "../lib/session";
 import { decidePermission } from "../lib/permissions";
 
