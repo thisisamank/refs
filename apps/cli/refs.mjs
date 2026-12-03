@@ -699,13 +699,8 @@ async function mcp() {
 }
 
 function repoOf(cwd, origin) {
-  try {
-    const remote = execFileSync("git", ["-C", cwd, "config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    const match = remote.match(/^(https?:\/\/[^/]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
-    return match && match[1] === origin ? match[2] : null;
-  } catch {
-    return null;
-  }
+  const match = (cloneUrl(cwd) ?? "").match(/^(https?:\/\/[^/]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/);
+  return match && match[1] === origin ? match[2] : null;
 }
 
 async function connectSession(runtime, clientSession, cwd) {
@@ -751,10 +746,7 @@ async function sessionEnd() {
 async function openCodePrompt() {
   const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
   if (!input.session_id || !readCredentials() || !repoOf(input.cwd ?? process.cwd(), readCredentials().origin)) return;
-  let known = {};
-  try {
-    known = JSON.parse(fs.readFileSync(OPENCODE_SESSIONS, "utf8"));
-  } catch {}
+  const known = openCodeSessions();
   const parts = [];
   if (!known[input.session_id]) {
     const session = await connectSession("opencode", input.session_id, input.cwd);
