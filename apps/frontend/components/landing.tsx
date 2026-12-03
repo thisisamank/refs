@@ -1,23 +1,13 @@
 import {
   ArrowRightIcon,
-  BuildingsIcon,
   CaretRightIcon,
-  CheckCircleIcon,
   CheckIcon,
-  CircleDashedIcon,
-  GitBranchIcon,
   CopyIcon,
-  FrameCornersIcon,
-  KeyIcon,
-  ListChecksIcon,
-  PlayIcon,
-  PlugsConnectedIcon,
-  TerminalWindowIcon,
-  TreeStructureIcon,
 } from "@refs/design-system/icons";
-import { Badge, Button, CodeGlobe, LinkButton, SwapIcon, ThemeMenu, Wordmark } from "@refs/design-system";
+import { CodeGlobe, LinkButton, SwapIcon, ThemeMenu, Wordmark } from "@refs/design-system";
 import { useEffect, useRef, useState } from "react";
-import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, MentionLoop, MergeNotify, PushRoute } from "./landing-scenes";
+import mergeLines from "../assets/merge-lines.webp";
+import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, MentionLoop, MergeNotify, PLATFORM_ART, PushRoute, artFrame } from "./landing-scenes";
 
 const AGENT = "@agent/7c1e";
 const INSTALL_PARTS = ["curl -fsSL", "https://useref.dev/install | sh"] as const;
@@ -89,31 +79,27 @@ const BUILT_IN = [
 const CI_AGENT = ["jobs:", "  review:", "    agent: reviewer", "    prompt: Check the error handling."] as const;
 
 const PLATFORM = [
-  {
-    group: "Code",
-    rows: [
-      { icon: GitBranchIcon, title: "Git hosting", line: "Public and private repositories, forks and imports.", href: "/docs/git" },
-      { icon: FrameCornersIcon, title: "Code map", line: "Zoom from folders to code, and see what calls a change.", href: "/docs/pull-requests#use-the-code-map" },
-      { icon: PlayIcon, title: "CI", line: "Pipelines run in containers on each push and pull request.", href: "/docs/ci" },
-      { icon: KeyIcon, title: "Secrets and environments", line: "Sealed secrets. A deploy job waits for a person.", href: "/docs/ci#protect-deploys-with-environments" },
-    ],
-  },
-  {
-    group: "Team and tools",
-    rows: [
-      { icon: ListChecksIcon, title: "Tasks", line: "A plain tracker with labels, assignees and comments.", href: "/docs/tasks" },
-      { icon: BuildingsIcon, title: "Organizations", line: "Owner, admin and member roles. Invite by email.", href: "/docs/organizations" },
-      { icon: TerminalWindowIcon, title: "refs CLI", line: "Pull requests, tasks and CI runs from the terminal.", href: "/docs/cli" },
-      { icon: PlugsConnectedIcon, title: "MCP server", line: "Claude Code, OpenCode, Codex and any MCP client.", href: "/docs/connect-an-agent" },
-    ],
-  },
+  { art: "git", title: "Git hosting", line: "Public and private repositories, forks and imports.", href: "/docs/git" },
+  { art: "map", title: "Code map", line: "Zoom from folders to code, and see what calls a change.", href: "/docs/pull-requests#use-the-code-map" },
+  { art: "ci", title: "CI", line: "Pipelines run in containers on each push and pull request.", href: "/docs/ci" },
+  { art: "secrets", title: "Secrets and environments", line: "Sealed secrets. A deploy job waits for a person.", href: "/docs/ci#protect-deploys-with-environments" },
+  { art: "tasks", title: "Tasks", line: "A plain tracker with labels, assignees and comments.", href: "/docs/tasks" },
+  { art: "orgs", title: "Organizations", line: "Owner, admin and member roles. Invite by email.", href: "/docs/organizations" },
+  { art: "cli", title: "refs CLI", line: "Pull requests, tasks and CI runs from the terminal.", href: "/docs/cli" },
+  { art: "mcp", title: "MCP server", line: "Claude Code, Codex, OpenCode and any MCP client.", href: "/docs/connect-an-agent" },
 ] as const;
 
+const CLIENTS = ["Claude Code", "Codex", "OpenCode", "Any MCP client"] as const;
+
+function Stage({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`landing-stage rounded-sheet ${className}`}>{children}</div>;
+}
+
 const TILES = [
-  { title: "See every agent at work.", scene: AgentLanes },
-  { title: "Steer any decision.", scene: ChallengeLoop },
-  { title: "Branch from any step.", scene: BranchLoop },
-  { title: "Approve before it runs.", scene: ApproveLoop },
+  { title: "See every agent at work.", line: "Each agent shows its person, its client and its branch.", scene: AgentLanes },
+  { title: "Steer any decision.", line: "The agent answers with a decision that replaces the old one.", scene: ChallengeLoop },
+  { title: "Branch from any step.", line: "Try a different path on a new branch, from any commit.", scene: BranchLoop },
+  { title: "Approve before it runs.", line: "A tool request comes to your browser. Allow or deny it.", scene: ApproveLoop },
 ] as const;
 
 function Hero() {
@@ -137,6 +123,11 @@ function Hero() {
             Deploy your own <ArrowRightIcon size={14} />
           </a>
         </div>
+        <ul aria-label="Works with" className="rise-in m-0 mt-10 flex list-none flex-wrap items-center justify-center gap-2 p-0 [--delay:260ms] [--rise:6px]">
+          {CLIENTS.map((client) => (
+            <li key={client} className="material-chrome rounded-full px-3 py-1 font-mono text-xs text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">{client}</li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -156,8 +147,8 @@ export function SiteHeader({ wide = false, signedIn = false }: { wide?: boolean;
     <header className="material-chrome scroll-edge sticky top-0 z-20">
       <nav aria-label="Main navigation" className={`mx-auto flex h-[52px] items-center gap-6 px-4 md:px-8 ${wide ? "max-w-[1280px]" : "max-w-[1080px]"}`}>
         <Wordmark />
-        <a href="/docs" className="text-sm text-muted transition-colors duration-150 hover:text-ink">Docs</a>
         <div className="ml-auto flex items-center gap-2">
+          <LinkButton variant="ghost" href="/docs">Docs</LinkButton>
           <ThemeMenu />
           {signedIn ? (
             <LinkButton variant="secondary" href="/">Go to app</LinkButton>
@@ -178,148 +169,163 @@ export function Landing() {
     <div className="landing">
       <SiteHeader />
 
-      <main>
+      <main className="landing-rails">
         <Hero />
 
-        <section id="reasoning" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <Statement title="Only the decisions that matter." line="Most commits decide nothing. An agent records a choice only when you could choose differently and it is expensive to undo. refs folds them into one short list." />
-          <div className="scroll-reveal">
-            <DecisionFold />
+        <section id="reasoning" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Only the decisions that matter." line="Most commits decide nothing. An agent records a choice only when you could choose differently and it is expensive to undo. refs folds them into one short list." />
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
+              <DecisionFold />
+            </Stage>
           </div>
         </section>
 
-        <section id="agents" className="bg-rail shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
-          <div className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
+        <section id="agents" className="landing-band scroll-mt-20 bg-rail">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
             <Statement title={<>Agents do the work.<br />You make the decisions.</>} />
-            <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 md:gap-5">
-              {TILES.map(({ title, scene: Scene }) => (
-                <li key={title} className="scroll-reveal flex min-w-0 flex-col gap-6 rounded-sheet bg-ground p-6 shadow-card sm:p-8">
-                  <h3 className="m-0 text-heading leading-tight font-semibold tracking-[-0.02em]">{title}</h3>
-                  <div className="mt-auto">
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 md:grid-cols-2">
+              {TILES.map(({ title, line, scene: Scene }) => (
+                <li key={title} className="flex min-w-0 flex-col gap-5 p-5 sm:p-8">
+                  <span className="flex flex-col gap-1">
+                    <h3 className="m-0 text-heading leading-tight font-semibold tracking-[-0.02em]">{title}</h3>
+                    <span className="text-compact text-muted">{line}</span>
+                  </span>
+                  <Stage className="mt-auto p-4 sm:p-6">
                     <Scene />
-                  </div>
+                  </Stage>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        <section id="hosted-agents" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <Statement title="Agents on call." line="Mention an agent on a pull request. refs runs it, and it answers in one short comment." />
-          <div className="grid grid-cols-1 items-start gap-4 md:gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
-            <div className="scroll-reveal flex flex-col gap-4 md:gap-5">
-              <MentionLoop />
-              <div className="flex flex-col gap-2">
-                <span className="caption text-faint">Or run one on each pull request, in CI</span>
-                <Command parts={CI_AGENT} label="Copy CI agent job" lines prompt={false} />
+        <section id="hosted-agents" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Agents on call." line="Mention an agent on a pull request. refs runs it, and it answers in one short comment." />
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
+              <div className="grid grid-cols-1 items-start gap-4 md:gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
+                <div className="flex flex-col gap-4 md:gap-5">
+                  <MentionLoop />
+                  <div className="flex flex-col gap-2">
+                    <span className="caption text-muted">Or run one on each pull request, in CI</span>
+                    <Command parts={CI_AGENT} label="Copy CI agent job" lines prompt={false} />
+                  </div>
+                </div>
+                <div className="rounded-panel bg-panel shadow-card">
+                  <div className="px-5 py-3 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">Built into every repository</div>
+                  <ul className="m-0 list-none p-0">
+                    {BUILT_IN.map((agent) => (
+                      <li key={agent.handle} className="flex items-baseline gap-3 px-5 py-2.5 not-last:shadow-[inset_0_-1px_0_var(--hairline)]">
+                        <span className="w-20 shrink-0 font-mono text-xs text-ink">{agent.handle}</span>
+                        <span className="min-w-0 text-compact text-muted">{agent.line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-            </div>
-            <div className="scroll-reveal">
-              <div className="rounded-panel bg-panel shadow-card">
-                <div className="px-5 py-3 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">Built into every repository</div>
-                <ul className="m-0 list-none p-0">
-                  {BUILT_IN.map((agent) => (
-                    <li key={agent.handle} className="flex items-baseline gap-3 px-5 py-2.5 not-last:shadow-[inset_0_-1px_0_var(--hairline)]">
-                      <span className="w-20 shrink-0 font-mono text-xs text-ink">{agent.handle}</span>
-                      <span className="min-w-0 text-compact text-muted">{agent.line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            </Stage>
           </div>
         </section>
 
-        <section id="merge" className="bg-rail shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
-          <div className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
+        <section id="merge" className="landing-band scroll-mt-20 bg-rail">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
             <Statement title="Merge once. Every agent knows." />
-            <div className="scroll-reveal">
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
               <MergeNotify />
-            </div>
+            </Stage>
           </div>
         </section>
 
-        <section id="platform" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <Statement title="Everything around the code." line="Hosting, CI, tasks and teams, in the same place as your agents." />
-          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-5">
-            {PLATFORM.map(({ group, rows }) => (
-              <div key={group} className="scroll-reveal rounded-panel bg-panel shadow-card">
-                <div className="px-5 py-3 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">{group}</div>
-                <ul className="m-0 list-none p-1">
-                  {rows.map(({ icon: Icon, title, line, href }) => (
-                    <li key={title}>
-                      <a href={href} className="group flex items-center gap-4 rounded-control px-4 py-3 transition-colors duration-150 hover:bg-hover">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-sunken text-ink shadow-[inset_0_0_0_1px_var(--hairline)]">
-                          <Icon size={18} />
+        <section id="platform" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Everything around the code." line="Hosting, CI, tasks and teams, in the same place as your agents." />
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {PLATFORM.map(({ art, title, line, href }) => {
+                const Art = PLATFORM_ART[art];
+                return (
+                  <li key={title}>
+                    <a href={href} className="group flex h-full flex-col gap-4 p-4 transition-colors duration-150 hover:bg-hover">
+                      <Stage className={artFrame}>
+                        <Art />
+                      </Stage>
+                      <span className="flex flex-col gap-1 px-1 pb-1">
+                        <span className="flex items-center gap-1 text-callout font-medium">
+                          {title}
+                          <CaretRightIcon size={14} className="text-faint transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-ink" />
                         </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="text-callout font-medium">{title}</span>
-                          <span className="text-compact text-muted text-pretty">{line}</span>
-                        </span>
-                        <CaretRightIcon size={14} className="shrink-0 text-faint transition-colors duration-150 group-hover:text-ink" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                        <span className="text-compact text-muted text-pretty">{line}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </section>
 
-        <section id="deploy" className="scroll-mt-12 bg-rail shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
+        <section id="deploy" className="landing-band scroll-mt-12 bg-rail">
           <div className="mx-auto grid max-w-[1080px] items-center gap-14 px-4 py-28 md:px-8 md:py-40 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
             <div className="scroll-reveal flex flex-col items-start gap-6">
               <h2 className="m-0 text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance">Yours to run.</h2>
               <p className="m-0 max-w-md text-[clamp(1.125rem,2vw,1.375rem)] leading-snug text-muted text-pretty">Open source. Three commands put refs on your own Cloudflare account. Your code and its decisions stay with you.</p>
               <div className="mt-4 flex w-full max-w-md flex-col gap-3">
                 <Command parts={DEPLOY} label="Copy deploy commands" lines />
+                <LinkButton variant="secondary" href={SOURCE} className="self-start">View the source</LinkButton>
               </div>
             </div>
-            <div className="scroll-reveal rounded-sheet bg-ground p-6 shadow-card sm:p-8">
-              <PushRoute />
-              <p className="m-0 mt-6 pt-5 text-compact text-muted shadow-[inset_0_1px_0_var(--hairline)]">
-                Also on Cloudflare: {STACK.join(", ")}.
-              </p>
-            </div>
+            <Stage className="scroll-reveal p-6 sm:p-10">
+              <div className="rounded-panel bg-ground p-6 shadow-card">
+                <PushRoute />
+                <p className="m-0 mt-6 pt-5 text-compact text-muted shadow-[inset_0_1px_0_var(--hairline)]">
+                  Also on Cloudflare: {STACK.join(", ")}.
+                </p>
+              </div>
+            </Stage>
           </div>
         </section>
 
-        <section id="start" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <div className="scroll-reveal rounded-sheet bg-panel px-6 py-14 text-center shadow-card sm:px-12 md:py-20">
-            <h2 className="m-0 mx-auto max-w-3xl text-[clamp(2.25rem,5.5vw,4rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-balance">
-              Let agents write the code. Keep the decisions.
-            </h2>
-            <div className="mx-auto mt-12 grid max-w-lg grid-cols-1 gap-6 text-left">
-              <div className="flex flex-col gap-2">
-                <span className="caption text-faint">Claude Code, OpenCode</span>
-                <Command parts={INSTALL_PARTS} label="Copy install command" />
+        <section id="start" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Stage className="scroll-reveal px-6 pt-14 pb-40 text-center sm:px-12 md:pt-20 md:pb-56">
+              <div aria-hidden="true" className="landing-art" style={{ "--art": `url(${mergeLines})` } as React.CSSProperties} />
+              <h2 className="m-0 mx-auto max-w-3xl text-[clamp(2.25rem,5.5vw,4rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-balance">
+                Let agents write the code. Keep the decisions.
+              </h2>
+              <div className="mx-auto mt-12 grid max-w-lg grid-cols-1 gap-6 text-left">
+                <div className="flex flex-col gap-2">
+                  <span className="caption text-muted">Claude Code, OpenCode</span>
+                  <Command parts={INSTALL_PARTS} label="Copy install command" />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <span className="caption text-muted">Codex, any MCP client</span>
+                  <Command parts={[MCP]} label="Copy MCP URL" prompt={false} />
+                </div>
               </div>
-              <div className="flex flex-col gap-2">
-                <span className="caption text-faint">Codex, any MCP client</span>
-                <Command parts={[MCP]} label="Copy MCP URL" prompt={false} />
-              </div>
-            </div>
-            <LinkButton variant="ghost" href="/signup" className="mt-8">No server yet? Use hosted refs</LinkButton>
+              <LinkButton variant="ghost" href="/signup" className="mt-8">Not sure yet? Try it at useref.dev</LinkButton>
+            </Stage>
           </div>
         </section>
 
-        <section id="docs" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 pb-28 md:px-8 md:pb-40">
-          <div className="scroll-reveal mb-8 flex flex-wrap items-end justify-between gap-4">
-            <h2 className="m-0 text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-semibold tracking-[-0.04em]">Read the docs.</h2>
-            <a href="/docs" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
-              All docs <ArrowRightIcon size={14} />
-            </a>
+        <section id="docs" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-32">
+            <div className="scroll-reveal mb-8 flex flex-wrap items-end justify-between gap-4">
+              <h2 className="m-0 text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-semibold tracking-[-0.04em]">Read the docs.</h2>
+              <a href="/docs" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
+                All docs <ArrowRightIcon size={14} />
+              </a>
+            </div>
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {DOCS.map((doc) => (
+                <li key={doc.href}>
+                  <a href={doc.href} className="flex h-full flex-col gap-2 p-5 transition-colors duration-150 hover:bg-hover">
+                    <span className="text-headline font-semibold">{doc.title}</span>
+                    <span className="text-compact text-muted">{doc.line}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {DOCS.map((doc) => (
-              <li key={doc.href} className="scroll-reveal">
-                <a href={doc.href} className="flex h-full flex-col gap-2 rounded-panel bg-raised p-5 shadow-card transition-colors duration-150 hover:bg-hover">
-                  <span className="text-headline font-semibold">{doc.title}</span>
-                  <span className="text-compact text-muted">{doc.line}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
         </section>
       </main>
 

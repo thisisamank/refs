@@ -360,3 +360,117 @@ export function MergeNotify() {
     </div>
   );
 }
+
+const art = "flex h-36 items-center justify-center rounded-panel p-4";
+
+function GitArt() {
+  return (
+    <svg viewBox="0 0 220 96" aria-hidden="true" className="w-full max-w-[220px]">
+      <path d="M12 70 H208" stroke="var(--porcelain)" strokeWidth={3} strokeLinecap="round" fill="none" />
+      <path d="M52 70 L82 40 H150 L180 70" stroke="var(--ochre)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M96 70 L120 16 H176" stroke="var(--sage)" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <line x1={176} y1={9} x2={176} y2={23} stroke="var(--sage)" strokeWidth={3} strokeLinecap="round" />
+      {[32, 132, 208].map((x) => <circle key={x} cx={x} cy={70} r={5.5} fill="var(--sunken)" stroke="var(--porcelain)" strokeWidth={2} />)}
+      {[110, 140].map((x) => <circle key={x} cx={x} cy={40} r={5.5} fill="var(--sunken)" stroke="var(--ochre)" strokeWidth={2} />)}
+      <circle cx={148} cy={16} r={5.5} fill="var(--sunken)" stroke="var(--sage)" strokeWidth={2} />
+    </svg>
+  );
+}
+
+function MapArt() {
+  return (
+    <div className="grid h-full w-full max-w-[220px] grid-cols-[3fr_2fr] gap-1.5 rounded-control p-1.5 shadow-[inset_0_0_0_1px_var(--hairline)]">
+      <div className="grid grid-rows-[2fr_1fr] gap-1.5 rounded-chip p-1.5 shadow-[inset_0_0_0_1px_var(--hairline)]">
+        <div className="relative rounded-chip bg-panel shadow-card">
+          <span className="absolute right-1.5 bottom-1 font-mono text-xs"><span className="text-success">+12</span> <span className="text-danger">−3</span></span>
+        </div>
+        <div className="rounded-chip bg-panel/60 shadow-[inset_0_0_0_1px_var(--hairline)]" />
+      </div>
+      <div className="grid grid-rows-3 gap-1.5">
+        {[0, 1, 2].map((key) => <div key={key} className="rounded-chip shadow-[inset_0_0_0_1px_var(--hairline)]" />)}
+      </div>
+    </div>
+  );
+}
+
+const CI_STEPS = ["Install", "Test", "Build"] as const;
+
+function CiArt() {
+  const [ref, step] = useSteps(5, 900);
+  return (
+    <div ref={ref} className="flex w-full max-w-[200px] flex-col gap-1.5 rounded-control bg-panel p-2 shadow-card">
+      {CI_STEPS.map((name, index) => (
+        <span key={name} className="flex items-center gap-2 rounded-chip px-2 py-1 text-compact">
+          {index < step ? <CheckCircleIcon weight="fill" size={14} className="text-success" /> : <span className={`size-3.5 rounded-full shadow-[inset_0_0_0_1.5px_var(--line)] ${index === step ? "landing-ping" : ""}`} />}
+          <span className={index <= step ? "text-ink" : "text-faint"}>{name}</span>
+          <span className="ml-auto font-mono text-xs text-faint tabular-nums">{index < step ? `${(index + 1) * 7}s` : ""}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SecretArt() {
+  return (
+    <div className="flex w-full max-w-[210px] flex-col gap-2 rounded-control bg-panel p-3 shadow-card">
+      <span className="flex items-center justify-between font-mono text-xs"><span>DEPLOY_TOKEN</span><span className="tracking-[0.2em] text-faint">••••••</span></span>
+      <span className="flex items-center gap-2 text-xs text-needs-text"><span className="size-2 rounded-full bg-needs" /> production waits for you</span>
+    </div>
+  );
+}
+
+function TaskArt() {
+  return (
+    <div className="flex w-full max-w-[210px] flex-col gap-1 rounded-control bg-panel p-1.5 shadow-card">
+      {[["Retry failed webhooks", "maya"], ["Add delivery logs", "leo"]].map(([title, who], index) => (
+        <span key={title} className="flex items-center gap-2 rounded-chip px-2 py-1.5 text-compact not-last:shadow-[inset_0_-1px_0_var(--hairline)]">
+          <span className={`size-3.5 shrink-0 rounded-full ${index === 0 ? "bg-success" : "shadow-[inset_0_0_0_1.5px_var(--line)]"}`} />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <Avatar name={who} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function OrgArt() {
+  return (
+    <div className="flex w-full max-w-[210px] flex-col gap-1.5">
+      {[["maya", "Owner"], ["leo", "Admin"], ["ana", "Member"]].map(([who, role]) => (
+        <span key={who} className="flex items-center gap-2 rounded-control bg-panel px-2.5 py-1.5 text-compact shadow-card">
+          <Avatar name={who} /> {who}
+          <span className="caption ml-auto rounded-chip bg-hover px-1.5 text-muted">{role}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function CliArt() {
+  return (
+    <code className="flex w-full max-w-[220px] flex-col gap-1 rounded-control bg-panel p-3 font-mono text-xs shadow-card">
+      <span><span className="text-faint select-none">$ </span>refs pr checks 42</span>
+      <span className="flex items-center gap-1.5 text-muted"><CheckIcon size={12} className="text-success" /> test   21s</span>
+      <span className="flex items-center gap-1.5 text-muted"><CheckIcon size={12} className="text-success" /> build  48s</span>
+      <span className="landing-caret inline-block h-3.5 w-1.5 rounded-[1px] bg-muted" />
+    </code>
+  );
+}
+
+function McpArt() {
+  const clients = ["Claude Code", "Codex", "OpenCode"] as const;
+  return (
+    <div className="grid w-full max-w-[230px] grid-cols-[auto_1fr_auto] items-center">
+      <div className="flex flex-col gap-1.5">
+        {clients.map((client) => <span key={client} className="rounded-chip bg-panel px-2 py-1 text-xs shadow-card">{client}</span>)}
+      </div>
+      <svg viewBox="0 0 40 84" preserveAspectRatio="none" aria-hidden="true" className="h-[84px] w-full">
+        {[12, 42, 72].map((y) => <path key={y} d={`M0 ${y} C 20 ${y}, 20 42, 40 42`} stroke="var(--porcelain)" strokeOpacity={0.5} strokeWidth={1.5} fill="none" />)}
+      </svg>
+      <span className="flex size-12 items-center justify-center rounded-panel bg-panel font-mono text-xs font-medium shadow-card">refs</span>
+    </div>
+  );
+}
+
+export const PLATFORM_ART = { git: GitArt, map: MapArt, ci: CiArt, secrets: SecretArt, tasks: TaskArt, orgs: OrgArt, cli: CliArt, mcp: McpArt } as const;
+export const artFrame = art;
