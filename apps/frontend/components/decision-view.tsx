@@ -47,6 +47,12 @@ export function DecisionView({ record, picks, muted = false }: { record: Decisio
         </Section>
       )}
 
+      {record.toReverse && (
+        <Section title="If this changes later">
+          <p className="m-0 max-w-[70ch] text-compact leading-relaxed">{record.toReverse}</p>
+        </Section>
+      )}
+
       {notTaken.length > 0 && (
         <Section title="Paths considered">
           <ol className="m-0 flex max-w-[70ch] list-none flex-col p-0 text-sm">

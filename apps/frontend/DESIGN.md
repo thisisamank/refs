@@ -219,7 +219,7 @@ Cards give a page its structure. Every list, table, file, comment and form sits 
 
 The root font size is 87.5%, so the interface is 14px by default and follows the reader's text size. On a phone the root is 100%: body text is 16px and a button is 40px tall. All sizes are in rem. The named sizes are `text-title` (24), `text-heading` (22), `text-headline` (16), `text-callout` (15), `text-base` (14), `text-compact` (13) and `text-xs` (12). No text is smaller than 12px.
 
-On a pull request the order is: title, status and meta row, view tabs, the line diagram, then the steps with their decision cards. Sign-in pages have two columns: the form, and the product at work.
+On a pull request the order is: title, status and meta row, view tabs, the line diagram, the decisions card, then the steps. The decisions card lists only the decisions that still hold, one row for each, with its reasons and the cost of a later change. A row carries the station ring of its step. The first five rows are open. A step shows its decisions as one line each, linked to the card. Sign-in pages have two columns: the form, and the product at work.
 
 Check 360, 768 and 1280px. No horizontal scroll. Small icon-only controls keep a 40px target through `.hit-area`.
 

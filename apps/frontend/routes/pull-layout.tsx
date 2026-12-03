@@ -1,7 +1,7 @@
 import { CheckCircleIcon, GitBranchIcon } from "@refs/design-system/icons";
 import { pullLink, refsErrorCode } from "@refs/backend/contract";
 import { Ago, LineBadge, LinkButton, TabCount, Tabs } from "@refs/design-system";
-import { parseDecisions } from "@refs/protocol";
+import { netDecisions, parseDecisions } from "@refs/protocol";
 import { Outlet, data } from "react-router";
 import { PendingView, under, useIntendedPath } from "../components/pending";
 import { AppLink } from "../components/link";
@@ -54,7 +54,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
   const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/files") ? "files" : pathname.endsWith("/map") ? "map" : "conversation";
   const hrefs: Record<Tab, string> = { reasoning: `${base}/reasoning`, conversation: base, map: `${base}/map`, files: `${base}/files` };
   const commits = changes?.commits.length ?? 0;
-  const decisions = changes?.commits.reduce((total, commit) => total + parseDecisions(commit.message ?? "", commit.hash).decisions.length, 0) ?? 0;
+  const decisions = netDecisions(changes?.commits.flatMap((commit) => parseDecisions(commit.message ?? "", commit.hash).decisions.map((record) => ({ record }))) ?? []).length;
   const branch = (name: string) => <LineBadge name={name} main={name === pull.base} />;
   const tab = (value: Tab, label: string, count: number) => ({
     value,
