@@ -76,18 +76,52 @@ function readGitTokens() {
   }
 }
 
-function saveGitToken(remote, value) {
+/** The session tokens of `remote`, one for each agent process that holds a branch there. A token is kept only while its agent runs. */
+function agentTokens(remote) {
+  const held = readGitTokens()[remote];
+  if (!held || typeof held !== "object") return {};
+  return Object.fromEntries(Object.entries(held).filter(([owner]) => alive(Number(owner))));
+}
+
+function saveGitToken(remote, value, owner = process.ppid) {
   const tokens = readGitTokens();
-  if (value) tokens[remote] = value;
+  const held = { ...agentTokens(remote) };
+  if (value) held[owner] = value;
+  else delete held[owner];
+  if (Object.keys(held).length) tokens[remote] = held;
   else delete tokens[remote];
   writeFileAtomic(GIT_TOKENS, JSON.stringify(tokens, null, 2), 0o600);
+  return Object.keys(held).length;
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+/** The process IDs from this process up to the first process of the machine. */
+function ancestors() {
+  const parents = new Map();
+  try {
+    for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n")) {
+      const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+      if (pid) parents.set(pid, ppid);
+    }
+  } catch {}
+  const chain = [process.pid];
+  for (let pid = process.ppid; pid > 1 && !chain.includes(pid); pid = parents.get(pid) ?? 0) chain.push(pid);
+  return chain;
 }
 
 function gitRemote(url) {
   return url.replace(/(\.git)?\/?$/, ".git");
 }
 
-/** git's credential helper: answers `get` for a refs remote with the session token the MCP proxy holds for it, else with your own sign-in. */
+/** git's credential helper. Git that an agent runs gets that agent's session token. Git that a person runs gets the person's own sign-in. */
 async function credentialHelper(action) {
   const fields = Object.fromEntries(
     fs
@@ -98,8 +132,10 @@ async function credentialHelper(action) {
   );
   if (!fields.path) return;
   const remote = gitRemote(`${fields.protocol}://${fields.host}/${fields.path}`);
-  const saved = readGitTokens()[remote];
-  if (action === "erase" && saved && fields.password === saved) saveGitToken(remote, null);
+  const held = agentTokens(remote);
+  const owner = ancestors().find((pid) => held[pid]);
+  const saved = owner && held[owner];
+  if (action === "erase" && saved && fields.password === saved) saveGitToken(remote, null, owner);
   if (action !== "get") return;
   if (saved) return process.stdout.write(`username=x-token\npassword=${saved}\n`);
   const signedIn = readCredentials();
@@ -150,7 +186,7 @@ function useCredentialHelper(cwd, remote) {
 }
 
 function dropCredentialHelper(cwd, remote) {
-  saveGitToken(remote, null);
+  if (saveGitToken(remote, null)) return;
   const url = cloneUrl(cwd);
   if (!url || gitRemote(url) !== remote) return;
   gitConfig(cwd, "--unset-all", `credential.${url}.helper`);

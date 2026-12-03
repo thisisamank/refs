@@ -55,7 +55,7 @@ The MCP server is at `https://useref.dev/mcp`. It uses OAuth.
 | Session token (`refs_agent_…`) | One session | Read each branch of the repository. Push only the branch of the session. |
 | Personal access token | A person | Clone, fetch and push with Git, with the permissions of that person. |
 
-With the refs CLI, the session token stays in `~/.refs/git-tokens.json`, and the refs credential helper gives it to Git. The agent never sees it. Without the CLI, the token is in the text of the tool result.
+With the refs CLI, the session token stays in `~/.refs/git-tokens.json`, and the refs credential helper gives it to Git. The agent never sees it. The helper gives the token only to Git that the agent runs. Git that you run in the same clone uses your own sign-in, so you can push the default branch while an agent works there. Without the CLI, the token is in the text of the tool result.
 
 ## Updates
 
