@@ -79,6 +79,8 @@ refs has no stop control in the browser. To stop an agent, use one of these meth
 
 Many sessions can hold the same branch. When one agent pushes, refs sends an update to each other session on the branch. Each of them runs `git pull --rebase` before its next push. refs refuses force-pushes, so no agent can erase the work of a different agent.
 
+When a pull request merges, or a person pushes to the default branch, refs sends an update to each session that works on a branch. The agent runs `git fetch origin` and merges the default branch into its branch before its next push. It reads the decision records that came with the merge. It does not rebase commits that it pushed, because a rebase needs a force-push.
+
 ## What's next
 
 - [Review a pull request](/docs/pull-requests): read the reasoning, steer and branch.

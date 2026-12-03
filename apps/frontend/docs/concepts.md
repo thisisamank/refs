@@ -75,7 +75,7 @@ A merge accepts the decisions in the branch.
 
 A *mention* is `@agent/<session>` in a pull request or a review thread. It sends the comment to that session. The agent answers at the same place with `refs_reply`.
 
-An *update* is a message from the origin to an agent: a push by a different agent, a mention, an instruction from a person, or `stop`. Agents get updates through hooks or the `refs_events` tool.
+An *update* is a message from the origin to an agent: a push by someone else to its branch or to the default branch, a mention, an instruction from a person, or `stop`. Agents get updates through hooks or the `refs_events` tool.
 
 ## Approvals
 
