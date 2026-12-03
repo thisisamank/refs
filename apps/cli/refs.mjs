@@ -743,6 +743,15 @@ async function sessionEnd() {
   if (input.session_id && saved && repoOf(input.cwd ?? process.cwd(), saved.origin)) await callTool("claude-code", "refs_events", { event: "SessionEnd", client_session: input.session_id });
 }
 
+/** Claude Code's UserPromptSubmit and PostToolUse hook: outside a refs clone it exits silently, so other projects never see a refs error. */
+async function events() {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  const saved = readCredentials();
+  if (!input.session_id || !saved || !repoOf(input.cwd ?? process.cwd(), saved.origin)) return;
+  const updates = await callTool("claude-code", "refs_events", { event: input.hook_event_name, client_session: input.session_id });
+  if (updates) console.log(updates);
+}
+
 /** OpenCode's refs plugin calls this before each prompt: the first one connects the session, every one gets the updates. */
 async function openCodePrompt() {
   const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
@@ -778,7 +787,7 @@ function editClaudeHooks(add) {
     if (!hooks[event].length) delete hooks[event];
   }
   if (add) {
-    const updates = [{ type: "mcp_tool", server: "refs", tool: "refs_events", input: { event: "${hook_event_name}", client_session: "${session_id}" } }];
+    const updates = [{ type: "command", command: `"${BIN}" hook events` }];
     (hooks.SessionStart ??= []).push({ hooks: [{ type: "command", command: `"${BIN}" hook session-start` }] });
     (hooks.SessionEnd ??= []).push({ hooks: [{ type: "command", command: `"${BIN}" hook session-end` }] });
     (hooks.UserPromptSubmit ??= []).push({ hooks: updates });
@@ -1161,7 +1170,7 @@ const commands = {
   mcp,
   credential: () => credentialHelper(args[0]),
   hook: () => {
-    const hook = { "session-start": sessionStart, "session-end": sessionEnd, "opencode-prompt": openCodePrompt, "refresh-opencode": () => editOpenCode(true), "refresh-claude": () => editClaudeHooks(true) }[args[0]];
+    const hook = { "session-start": sessionStart, "session-end": sessionEnd, events, "opencode-prompt": openCodePrompt, "refresh-opencode": () => editOpenCode(true), "refresh-claude": () => editClaudeHooks(true) }[args[0]];
     return hook ? hook() : fail(`Unknown hook ${args[0]}.`);
   },
   update,

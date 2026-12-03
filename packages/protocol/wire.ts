@@ -96,7 +96,7 @@ export function describeDeliveries(deliveries: readonly Delivery[]): string {
 }
 
 /**
- * The text an `mcp_tool` hook hands to Claude Code: hook JSON that adds the deliveries to the
+ * The text the `refs hook events` command hands to Claude Code: hook JSON that adds the deliveries to the
  * conversation for `event`, or nothing when there is nothing to say.
  */
 export function hookOutput(event: string, context: string): string {
