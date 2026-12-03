@@ -15,6 +15,8 @@ import * as pulls from "../pulls.ts";
 import { bodyError, requiredBodyError, titleError } from "../text.ts";
 import { codeChanges, codeMapSummaryAt } from "../code-maps.ts";
 import { cachedChanges, type Deps } from "./context.ts";
+import { startPullCi } from "./ci.ts";
+import { findRepoRecordById } from "../repos.ts";
 import { branchProblem, parseDecisions } from "@refs/protocol";
 
 const REVIEW_LABELS: Record<ReviewVerdict, string> = { comment: "Reviewed", approve: "Approved", "request-changes": "Requested changes" };
@@ -193,6 +195,8 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const created = await pulls.createPull(db, actor, { repoId: row.repo_id, title: name, body, authorId: person.id, base: row.base_ref, head, branchedFrom: { pull: row.id, commit: from } });
       if (created.kind === "already_open") return conflict(`A pull request already proposes ${head} into ${row.base_ref}.`);
       const number = created.number;
+      const record = await findRepoRecordById(db, row.repo_id);
+      if (record) startPullCi(deps, policy, record, { number, base: row.base_ref, head, sha: from });
       const fresh = (await pulls.findPull(db, row.repo_id, number))!;
       const briefing = `${text}\n\nThe branch ${head} already exists and starts at ${from} (${point}). Check it out and continue from there: decisions made after that point on ${row.head_ref} don't bind this branch.`;
       await deliverMentions(deps.env, deps.ctx, actor, onPull(fresh), pulls.mentionText(fresh, deps.origin, briefing), null, { assign });

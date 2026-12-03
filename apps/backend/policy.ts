@@ -134,6 +134,11 @@ export class Policy {
     return this.role === "owner" ? ROLES : ["admin", "member"];
   }
 
+  /** CI secrets and settings change only by a person's hand: an agent could otherwise widen what its own runs get. */
+  canManageCiSecrets(): boolean {
+    return this.actor.kind === "human" && this.member && this.role !== "member" && this.orgGranted("admin");
+  }
+
   canModerateComments(): boolean {
     return this.member && this.role !== "member";
   }

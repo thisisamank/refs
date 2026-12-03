@@ -35,6 +35,7 @@ export type {
   TaskQuery,
 } from "./handles.ts";
 export type * from "./views.ts";
+export type * from "./ci.ts";
 export type * as Direction from "./agents.ts";
 export * from "./limits.ts";
 export * from "./links.ts";

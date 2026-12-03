@@ -9,6 +9,7 @@ import { recordEvent, repoStream } from "../events.ts";
 import type { Actor } from "../contract/actor.ts";
 import { conflict, firstInvalid, invalid, ok, problem, raise } from "../outcomes.ts";
 import { Policy } from "../policy.ts";
+import { openNamespaceSecrets } from "./ci.ts";
 import { descriptionError, findRepoRecord, findRepoRecordById, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "../repos.ts";
 import * as tasks from "../tasks.ts";
 import { openMe, openWaitlist } from "./account.ts";
@@ -86,7 +87,7 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
       namespaces: mine.map(({ slug, name, kind }) => ({ slug, name, kind })),
       person: policy.person,
       agent: actor.kind === "agent" ? actor.agent : null,
-      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks(), reviewWaitlist: actor.kind === "human" && adminEmails(env).has(actor.person.email.toLowerCase()) },
+      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageCiSecrets: policy.canManageCiSecrets(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks(), reviewWaitlist: actor.kind === "human" && adminEmails(env).has(actor.person.email.toLowerCase()) },
     },
 
     async repos() {
@@ -215,6 +216,11 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
 
     async me() {
       return openMe(env, signedIn());
+    },
+
+    async namespaceSecrets() {
+      if (!policy.canManageCiSecrets()) raise("not_found", "Only owners and admins can manage CI secrets.");
+      return openNamespaceSecrets(env, policy, member().namespace);
     },
 
     async members() {

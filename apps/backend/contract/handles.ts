@@ -1,5 +1,6 @@
 import type { Grant, Person, Role } from "./actor.ts";
 import type { Id, Outcome, Page, PageRequest } from "./common.ts";
+import type { CiSettings, NamespaceSecrets, RepoCi } from "./ci.ts";
 import type { TimelineItem } from "./events.ts";
 import type {
   AccessToken,
@@ -182,6 +183,8 @@ export interface Refs {
   members(): Promise<Members>;
   /** People waiting for an account. Only the service's admins (ADMIN_EMAILS) get this handle. */
   waitlist(): Promise<Waitlist>;
+  /** Throws `not_found` unless the actor is an owner or admin of the namespace. */
+  namespaceSecrets(): Promise<NamespaceSecrets>;
   /** A narrower handle for the same actor. Grants only ever intersect, so this can never widen access. */
   attenuate(grant: Grant): Refs;
 }
@@ -228,6 +231,7 @@ export interface Repo {
   fork(input: Omit<NewRepo, "importFrom">): Promise<Outcome<RepoSummary>>;
   /** Throws `not_found` unless the actor may administer this repository. */
   settings(): Promise<RepoSettings>;
+  ci(): RepoCi;
 }
 
 export interface RepoSettings {
@@ -236,6 +240,7 @@ export interface RepoSettings {
   update(changes: { readonly description?: string; readonly visibility?: Visibility }): Promise<Outcome>;
   /** Permanently deletes the repository and its history. `confirmName` must equal the repository's name. */
   delete(confirmName: string): Promise<Outcome>;
+  readonly ci: CiSettings;
 }
 
 /**

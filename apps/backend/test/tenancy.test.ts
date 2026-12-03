@@ -145,3 +145,20 @@ test("an agent grant stops granting repository access once its expiry time passe
   assert.equal(new Policy(actor, "member", [grant], false, 999).canWriteRepo(repo), true);
   assert.equal(new Policy(actor, "member", [grant], false, 1001).canWriteRepo(repo), false);
 });
+
+test("CI runs and secrets stay inside their repository and namespace", async () => {
+  const db = seeded();
+  await db.prepare("INSERT INTO ci_runs (id, repo_id, sha, ref, trigger, actor_kind, trust, secrets, trust_reason, state, config_hash, created_at) VALUES ('run-a', 'a-secret', 'abc', 'refs/heads/main', 'push', 'human', 'trusted', 'repo', 'x', 'queued', 'h', 0)").run();
+  await db.prepare("INSERT INTO ci_namespace_secrets (namespace_id, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('ns-a', 'TOKEN', 'c', 'k', 'alice', 0)").run();
+  const env = { DB: db } as unknown as Env;
+  const { openNamespaceSecrets, openRepoCi } = await import("../handles/ci.ts");
+  const bobRepo = (await findRepoRecord(db, "bob/app"))!;
+  const bobPolicy = await namespacePolicy(db, new Policy(human("bob"), null), "ns-b");
+  const ci = openRepoCi(env, bobPolicy, bobRepo);
+  assert.deepEqual(await ci.runs(), []);
+  await assert.rejects(ci.run("run-a"), /not_found|No run/);
+  await assert.rejects(ci.logs("run-a", "test"), /not_found|No run/);
+  assert.deepEqual(await openNamespaceSecrets(env, bobPolicy, { id: "ns-b", slug: "bob", name: "bob", kind: "user" }).list(), []);
+  assert.equal((await namespacePolicy(db, new Policy(human("bob"), null), "ns-a")).canManageCiSecrets(), false);
+  assert.equal((await namespacePolicy(db, new Policy(human("alice"), null), "ns-a")).canManageCiSecrets(), true);
+});

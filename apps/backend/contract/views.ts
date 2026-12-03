@@ -24,7 +24,7 @@ export interface Viewer {
   readonly person: Person | null;
   readonly agent: AgentIdentity | null;
   /** Permission hints for rendering. The handles enforce the real rules. */
-  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageLabels: boolean; readonly useTasks: boolean; readonly reviewWaitlist: boolean };
+  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageCiSecrets: boolean; readonly manageLabels: boolean; readonly useTasks: boolean; readonly reviewWaitlist: boolean };
 }
 
 export interface RepoSummary {

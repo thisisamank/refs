@@ -16,6 +16,7 @@ import * as pulls from "../pulls.ts";
 import { bodyError, titleError } from "../text.ts";
 import { cachedChanges, type Deps } from "./context.ts";
 import { openPull } from "./pull.ts";
+import { openCiSettings, openRepoCi, startPullCi } from "./ci.ts";
 
 /** A session counts as online while it has called the origin within this window. */
 export const AGENT_ONLINE_SECONDS = 300;
@@ -173,6 +174,7 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
       if (!(await cachedChanges(deps, record.id, opened, baseTip, headTip)).commits.length) return invalid(`${input.base} already contains every commit on ${input.head}.`, "head");
       const created = await pulls.createPull(db, policy.actor, { repoId: record.id, title, body, authorId: person.id, base: input.base, head: input.head });
       if (created.kind === "already_open") return conflict(`A pull request already proposes ${input.head} into ${input.base}.`, "head");
+      startPullCi(deps, policy, record, { number: created.number, base: input.base, head: input.head, sha: headTip });
       return ok(pulls.toPullSummary((await pulls.findPull(db, record.id, created.number))!));
     },
 
@@ -214,6 +216,8 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
       if (!policy.canAdminRepo(facts)) raise("not_found", "Only admins can change repository settings.");
       return openRepoSettings(env, policy, record);
     },
+
+    ci: () => openRepoCi(env, policy, record),
   };
 }
 
@@ -222,6 +226,7 @@ function openRepoSettings(env: Env, policy: Policy, record: RepoRecord): RepoSet
   return {
     description: record.description,
     visibility: record.visibility,
+    ci: openCiSettings(env, policy, record),
 
     async update(changes) {
       const description = changes.description?.trim() ?? record.description;
