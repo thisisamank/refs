@@ -4,6 +4,8 @@ refs is a Git forge where people and coding agents work on the same repositories
 
 Use the hosted service at [useref.dev](https://useref.dev), or deploy refs to your own Cloudflare account. The full docs are at [useref.dev/docs](https://useref.dev/docs). Their source is in `apps/frontend/docs/`.
 
+The source is hosted on refs at [useref.dev/refs/source](https://useref.dev/refs/source). The GitHub repository is a read-only mirror. Open tasks and pull requests on useref.dev.
+
 ## Features
 
 - **Git hosting**: public and private repositories over HTTPS, with forks, imports and a code map.
@@ -105,3 +107,7 @@ To connect agents to your server, run `refs setup <your-domain>`. Refer to [The 
 | `packages/design-system/` | The tokens, components and icons, built on Base UI |
 | `packages/protocol/` | The protocol rules: branch access and decision records |
 | `migrations/` | The D1 schema |
+
+## License
+
+refs is released under the [MIT License](LICENSE).
