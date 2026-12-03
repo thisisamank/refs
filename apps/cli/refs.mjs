@@ -7,6 +7,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { parseArgs } from "node:util";
 
 const VERSION = "0.1.0";
 const HOME = process.env.REFS_HOME || path.join(os.homedir(), ".refs");
@@ -972,6 +973,179 @@ function uninstall() {
   console.log("refs is uninstalled: the daemon, the Claude Code and OpenCode setup, and ~/.refs are gone.");
 }
 
+const FLAGS = {
+  repo: { type: "string", short: "R" },
+  json: { type: "boolean" },
+  closed: { type: "boolean" },
+  title: { type: "string", short: "t" },
+  body: { type: "string", short: "b" },
+  base: { type: "string", short: "B" },
+  "log-failed": { type: "boolean" },
+  public: { type: "boolean" },
+  description: { type: "string", short: "d" },
+  empty: { type: "boolean" },
+  clone: { type: "boolean" },
+};
+
+function options(argv) {
+  try {
+    return parseArgs({ args: argv, options: FLAGS, allowPositionals: true });
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
+function git(...argv) {
+  return execFileSync("git", argv, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+}
+
+function targetRepo(values) {
+  return values.repo ?? repoOf(process.cwd(), credentials().origin) ?? fail("Run this in a clone of a refs repository, or pass -R <namespace>/<repo>.");
+}
+
+async function repoApi(repo, pathname, body) {
+  const init = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {};
+  const response = await api(`/api/cli/repos${repo ? `/${repo}/${pathname}` : ""}`, init);
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) fail(answer.error ?? `refs answered HTTP ${response.status}.`);
+  return answer;
+}
+
+function show(values, data, print) {
+  if (values.json) console.log(JSON.stringify(data, null, 2));
+  else print(data);
+}
+
+function number(value, what) {
+  return /^\d+$/.test(value ?? "") ? value : fail(`Give the ${what} number.`);
+}
+
+async function pullNumber(repo, value) {
+  if (value) return number(value, "pull request");
+  const branch = git("symbolic-ref", "--short", "HEAD");
+  const open = (await repoApi(repo, "pulls?state=open")).items.find((pull) => pull.head === branch);
+  return open?.number ?? fail(`No open pull request from ${branch}. Give the pull request number.`);
+}
+
+function mergeLine(pull) {
+  if (pull.status !== "open") return `Merge: ${pull.status}.`;
+  const merge = pull.mergeability;
+  return merge?.state === "clean" ? "Merge: no conflicts." : merge?.state === "conflicts" ? `Merge: conflicts in ${merge.paths.join(", ")}.` : `Merge: unknown (${merge?.reason ?? "no answer"}).`;
+}
+
+function confirm(question) {
+  const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => prompt.question(`${question} [y/N] `, (answer) => (prompt.close(), resolve(/^y(es)?$/i.test(answer.trim())))));
+}
+
+const pr = {
+  async list(values) {
+    const repo = targetRepo(values);
+    show(values, await repoApi(repo, `pulls?state=${values.closed ? "closed" : "open"}`), ({ items }) => {
+      if (!items.length) return console.log(`No ${values.closed ? "closed" : "open"} pull requests in ${repo}.`);
+      for (const pull of items) console.log(`#${pull.number}\t${pull.status}\t${pull.head} → ${pull.base}\t${pull.title}\t${pull.author.name}${pull.agent ? ` (${pull.agent})` : ""}`);
+    });
+  },
+  async view(values, [value]) {
+    const repo = targetRepo(values);
+    const pull = await repoApi(repo, `pulls/${await pullNumber(repo, value)}`);
+    show(values, pull, () => {
+      console.log(`#${pull.number} ${pull.title}`);
+      console.log(`${pull.status} · ${pull.head} → ${pull.base} · by ${pull.author.name}${pull.agent ? ` (${pull.agent})` : ""}`);
+      console.log(`${credentials().origin}/${repo}/pulls/${pull.number}`);
+      console.log(mergeLine(pull));
+      console.log(`Review threads not resolved: ${pull.threads}`);
+      console.log(pull.checks.length ? `Checks: run ${pull.checks[0].id} ${pull.checks[0].state}` : "Checks: no runs");
+      if (pull.body) console.log(`\n${pull.body}`);
+    });
+  },
+  async create(values) {
+    const repo = targetRepo(values);
+    if (!values.title) fail("Give a title with --title.");
+    const head = git("symbolic-ref", "--short", "HEAD");
+    const pull = await repoApi(repo, "pulls", { title: values.title, body: values.body ?? "", base: values.base, head });
+    show(values, pull, () => console.log(`Opened pull request #${pull.number}: ${credentials().origin}/${repo}/pulls/${pull.number}`));
+  },
+  async checkout(values, [value]) {
+    const repo = targetRepo(values);
+    const { head } = await repoApi(repo, `pulls/${number(value, "pull request")}`);
+    git("fetch", "origin", `refs/heads/${head}:refs/remotes/origin/${head}`);
+    git("checkout", "-B", head, "--track", `origin/${head}`);
+    console.log(`Switched to ${head}.`);
+  },
+  async checks(values, [value]) {
+    const repo = targetRepo(values);
+    const { checks } = await repoApi(repo, `pulls/${await pullNumber(repo, value)}`);
+    show(values, checks, () => {
+      if (!checks.length) return console.log("No CI runs.");
+      for (const run of checks) console.log(`${run.id}\t${run.state}\t${run.sha.slice(0, 7)}\t${run.trigger}\t${run.branch}`);
+    });
+    const latest = checks[0]?.state;
+    if (latest && !["succeeded", "queued", "running", "waiting_image", "waiting_approval"].includes(latest)) process.exitCode = 1;
+  },
+  async merge(values, [value]) {
+    const repo = targetRepo(values);
+    const pull = await repoApi(repo, `pulls/${number(value, "pull request")}`);
+    if (!process.stdin.isTTY) fail("refs pr merge asks for confirmation in a terminal, so only a person can merge. Merge on the pull request page instead.");
+    if (!(await confirm(`Merge #${pull.number} "${pull.title}", ${pull.head} into ${pull.base}?`))) return console.log("Not merged.");
+    const { commit } = await repoApi(repo, `pulls/${pull.number}/merge`, {});
+    console.log(`Merged #${pull.number} into ${pull.base} as ${commit.slice(0, 7)}.`);
+  },
+};
+
+const task = {
+  async list(values) {
+    const repo = targetRepo(values);
+    show(values, await repoApi(repo, `tasks?state=${values.closed ? "closed" : "open"}`), ({ page }) => {
+      if (!page.items.length) return console.log(`No ${values.closed ? "closed" : "open"} tasks in ${repo}.`);
+      for (const item of page.items) console.log(`#${item.number}\t${item.status}\t${item.title}\t${item.assignee?.name ?? ""}\t${item.labels.map((label) => label.name).join(", ")}`);
+    });
+  },
+  async view(values, [value]) {
+    const repo = targetRepo(values);
+    const item = await repoApi(repo, `tasks/${number(value, "task")}`);
+    show(values, item, () => {
+      console.log(`#${item.number} ${item.title}`);
+      console.log(`${item.status} · by ${item.author.name}${item.assignee ? ` · assigned to ${item.assignee.name}` : ""}${item.labels.length ? ` · ${item.labels.map((label) => label.name).join(", ")}` : ""}`);
+      console.log(`${credentials().origin}/${item.repo}/tasks/${item.number}`);
+      if (item.body) console.log(`\n${item.body}`);
+    });
+  },
+  async create(values) {
+    const repo = targetRepo(values);
+    if (!values.title) fail("Give a title with --title.");
+    const item = await repoApi(repo, "tasks", { title: values.title, body: values.body ?? "" });
+    show(values, item, () => console.log(`Created task #${item.number}: ${credentials().origin}/${repo}/tasks/${item.number}`));
+  },
+};
+
+const ci = {
+  async view(values, [id]) {
+    const repo = targetRepo(values);
+    const run = await repoApi(repo, `runs/${encodeURIComponent(id ?? fail("Give the run id, from refs pr checks."))}`);
+    const failed = run.jobs.filter((job) => job.state === "failed" || job.state === "timed_out");
+    const logs = values["log-failed"] ? await Promise.all(failed.map((job) => repoApi(repo, `runs/${run.id}/logs/${encodeURIComponent(job.name)}`))) : [];
+    show(values, values["log-failed"] ? { ...run, logs: Object.fromEntries(failed.map((job, index) => [job.name, logs[index].steps])) } : run, () => {
+      console.log(`Run ${run.id} ${run.state} · ${run.branch} ${run.sha.slice(0, 7)} · ${run.trigger}${run.trusted ? "" : " · untrusted"}`);
+      for (const job of run.jobs) console.log(`  ${job.state}\t${job.name}${job.failedStep === null ? "" : ` (step ${job.failedStep}: ${job.steps[job.failedStep - 1] ?? "setup"})`}`);
+      failed.forEach((job, index) => {
+        if (!logs[index]) return;
+        console.log(`\n--- ${job.name} ---`);
+        for (const step of logs[index].steps) console.log(step.text);
+      });
+    });
+  },
+};
+
+function group(name, verbs) {
+  return () => {
+    const { values, positionals } = options(args);
+    const [verb, ...rest] = positionals;
+    const run = verbs[verb] ?? fail(`Usage: refs ${name} ${Object.keys(verbs).join("|")}`);
+    return run(values, rest);
+  };
+}
+
 const [command, ...args] = process.argv.slice(2);
 const commands = {
   setup: () => setup(args[0]),
@@ -993,20 +1167,57 @@ const commands = {
   update,
   uninstall,
   version: () => console.log(VERSION),
+  repo: group("repo", {
+    async create(values, [name]) {
+      const [owner, repoName] = (name ?? fail("Usage: refs repo create [<namespace>/]<name> [--public] [--description <d>] [--empty] [--clone]")).includes("/") ? name.split("/") : [undefined, name];
+      const repo = await repoApi(null, null, { owner, name: repoName, description: values.description ?? "", visibility: values.public ? "public" : "private", setUp: !values.empty });
+      show(values, repo, () => console.log(`Created ${repo.visibility} repository ${repo.name}: ${credentials().origin}/${repo.name}`));
+      if (values.clone) execFileSync("git", ["clone", repo.cloneUrl], { stdio: ["ignore", "inherit", "inherit"] });
+    },
+    clone: (values, [name, dir]) => execFileSync("git", ["clone", `${credentials().origin}/${name ?? fail("Usage: refs repo clone <namespace>/<repo> [directory]")}.git`, ...(dir ? [dir] : [])], { stdio: "inherit" }),
+  }),
+  browse: () => {
+    const { values, positionals } = options(args);
+    const url = `${credentials().origin}/${targetRepo(values)}${positionals[0] ? `/pulls/${number(positionals[0], "pull request")}` : ""}`;
+    openBrowser(url);
+    console.log(url);
+  },
+  pr: group("pr", pr),
+  task: group("task", task),
+  run: group("run", ci),
 };
 
 const run = commands[command];
 if (!run) {
-  console.log(`refs ${VERSION}: connect your coding agents to refs.
+  console.log(`refs ${VERSION}: connect your coding agents to refs, and work with its repositories.
 
-  refs setup <origin>   sign in for Git and agents, set up Claude Code and OpenCode, and start the daemon
-  refs status           show sign-in and daemon state
-  refs update           download the latest CLI from your refs
-  refs logout           forget the sign-in
-  refs uninstall        remove the daemon, the agent setup and ~/.refs`);
+Setup
+  refs setup <origin>      sign in for Git and agents, set up Claude Code and OpenCode, and start the daemon
+  refs status              show sign-in and daemon state
+  refs login [origin]      sign in again
+  refs logout              forget the sign-in
+  refs update              download the latest CLI from your refs
+  refs uninstall           remove the daemon, the agent setup and ~/.refs
+  refs version             show the version
+
+Repositories (in a clone, or with -R <namespace>/<repo>; add --json for machine-readable output)
+  refs repo create [<namespace>/]<name> [--public] [--description <d>] [--empty] [--clone]
+                                             private and set up for agents unless told otherwise
+  refs repo clone <namespace>/<repo> [dir]
+  refs browse [number]                       open the repository or a pull request in the browser
+  refs pr list [--closed]
+  refs pr view [number]                      the pull request of the current branch without a number
+  refs pr create --title <t> [--body <b>] [--base <branch>]
+  refs pr checkout <number>
+  refs pr checks [number]                    exits 1 when the latest run failed
+  refs pr merge <number>                     asks for confirmation in a terminal
+  refs task list [--closed]
+  refs task view <number>
+  refs task create --title <t> [--body <b>]
+  refs run view <id> [--log-failed]`);
   process.exit(command ? 1 : 0);
 }
-Promise.resolve(run()).catch((error) => {
+Promise.resolve().then(run).catch((error) => {
   console.error(error instanceof CliError ? error.message : error);
   process.exit(1);
 });

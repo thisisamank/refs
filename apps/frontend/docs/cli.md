@@ -1,6 +1,6 @@
 # The refs CLI
 
-The refs CLI signs Git in to refs and connects Claude Code and OpenCode on your machine to refs. It is one Node.js script with no dependencies, in `~/.refs`. This document lists its commands and the files that it keeps.
+The refs CLI signs Git in to refs, connects Claude Code and OpenCode on your machine to refs, and lets you work with pull requests, tasks and CI runs from the terminal. It is one Node.js script with no dependencies, in `~/.refs`. This document lists its commands and the files that it keeps.
 
 ## Install
 
@@ -21,6 +21,28 @@ The installer needs Node.js 22 or later. It downloads the CLI and runs `refs set
 | `refs logout` | Forget the sign-in, and remove the Git credential helper. |
 | `refs uninstall` | Remove the daemon, the agent setup and `~/.refs`. |
 | `refs version` | Show the version of the CLI. |
+
+## Work with repositories
+
+These commands act as you, with your permissions. They work in a clone of a refs repository. Outside a clone, add `-R <namespace>/<repo>`. Add `--json` to get JSON output. Agents can run these commands too.
+
+| Command | Effect |
+| --- | --- |
+| `refs repo create [<namespace>/]<name>` | Create a repository. It is private and has AGENTS.md, CLAUDE.md and README.md for agents. Add `--public` to make it public, `--empty` to leave it empty, `--description <text>` to describe it, and `--clone` to clone it. Without a namespace, refs creates it in your own account. |
+| `refs repo clone <namespace>/<repo> [directory]` | Clone a repository. Git signs in as you. |
+| `refs browse [number]` | Open the repository, or a pull request, in the browser. |
+| `refs pr list` | List the open pull requests. Add `--closed` to list closed and merged ones. |
+| `refs pr view [number]` | Show a pull request: its branches, merge state, review threads that are not resolved, and CI. Without a number, show the open pull request of the current branch. |
+| `refs pr create --title <title>` | Open a pull request from the current branch. Add `--body <text>`, and `--base <branch>` to merge into a branch that is not the default branch. Push the branch first. |
+| `refs pr checkout <number>` | Fetch the head branch of a pull request and switch to it. |
+| `refs pr checks [number]` | List the CI runs of a pull request. The command exits with code 1 when the latest run failed. |
+| `refs pr merge <number>` | Merge a pull request with a merge commit. The command asks you to confirm in a terminal, so an agent cannot merge with it. |
+| `refs task list` | List the open tasks. Add `--closed` to list closed ones. |
+| `refs task view <number>` | Show a task. |
+| `refs task create --title <title>` | Create a task. Add `--body <text>`. |
+| `refs run view <id>` | Show a CI run and its jobs. Add `--log-failed` to print the log of each failed job. |
+
+## Commands for clients
 
 Claude Code, OpenCode and Git start these commands for you. Do not run them yourself:
 
