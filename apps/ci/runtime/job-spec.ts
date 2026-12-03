@@ -1,10 +1,15 @@
 import type { InstanceSize, Step } from "../config/pipeline.ts";
 import type { Outcome } from "../runs/run.ts";
 
-/** Everything a job runner needs to run one job. It holds no secret: a runner fetches its own short-lived clone token. */
+/**
+ * Everything a job runner needs to run one job. It holds no secret, because the Workflow stores it: the runner asks
+ * RunHub for the job's secrets and fetches its own short-lived clone token.
+ */
 export interface JobSpec {
   readonly runId: string;
   readonly job: string;
+  /** The key of the namespace's job slots. */
+  readonly slots: string;
   readonly repo: string;
   readonly sha: string;
   readonly ref: string;

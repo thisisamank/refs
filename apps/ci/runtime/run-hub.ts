@@ -3,31 +3,38 @@ import { JobGraph } from "../config/job-graph.ts";
 import { parsePipeline } from "../config/parse-pipeline.ts";
 import type { Pipeline } from "../config/pipeline.ts";
 import { LogMasker } from "../logs/log-masker.ts";
+import { gateEnvironment, type EnvironmentRules } from "../runs/environment-gate.ts";
 import { Run, type Advance, type JobRecord } from "../runs/run.ts";
 import type { JobState, RunState } from "../runs/states.ts";
-
-const TERMINAL_RUN: readonly RunState[] = ["succeeded", "failed", "cancelled", "timed_out"];
-function runEnded(state: RunState): boolean {
-  return TERMINAL_RUN.includes(state);
-}
 import type { TrustDecision } from "../runs/trust.ts";
+import { openJobSecrets, type OpenedSecrets } from "../secrets/job-secrets.ts";
 import type { CiEnv } from "./ci-env.ts";
 import type { JobResult, JobSpec } from "./job-spec.ts";
 
+const TERMINAL_RUN: readonly RunState[] = ["succeeded", "failed", "cancelled", "timed_out"];
+
 export interface RunMeta {
   readonly runId: string;
-  /** The refs repository's ID, or null for a run on a bare Artifacts repo that refs does not track. */
-  readonly repoId: string | null;
+  readonly repoId: string;
+  readonly namespaceId: string;
+  /** The Artifacts repository name. */
   readonly repo: string;
   readonly sha: string;
   readonly ref: string;
+  /** The branch that environment rules check: the pushed branch or the pull request's head. Null for a tag. */
+  readonly branch: string | null;
+  readonly pull: number | null;
   readonly trigger: "push" | "pull_request" | "manual";
   readonly trust: TrustDecision;
+  /** The rules of each environment the pipeline names, as they were when the run started. */
+  readonly environments: Readonly<Record<string, EnvironmentRules | null>>;
   readonly createdAt: number;
 }
 
 export interface JobView extends JobRecord {
   readonly environment: string | null;
+  readonly image: string;
+  readonly steps: readonly string[];
   readonly exitCode: number | null;
   readonly failedStep: number | null;
   readonly startedAt: number | null;
@@ -65,12 +72,13 @@ interface Loaded {
 type JobRow = { name: string; state: JobState; reason: string | null; exit_code: number | null; failed_step: number | null; started_at: number | null; ended_at: number | null };
 
 /**
- * One run's state and logs (D4). It is the only writer of both: the Workflow, the job runners and the routes all call
- * it, and it saves after each change. It masks job output before it stores or sends a line.
+ * One run's state and logs (D4). It is the only writer of both: the Workflow, the job runners and the backend all
+ * call it, and it saves after each change. It masks job output with the job's secrets before it stores or sends a line.
  */
 export class RunHub extends DurableObject<CiEnv> {
   #loaded: Loaded | null = null;
-  #mirrored: RunState | null = null;
+  #mirroredRun: RunState | null = null;
+  readonly #mirroredJobs = new Map<string, string>();
   readonly #maskers = new Map<string, LogMasker>();
   readonly #watchers = new Set<WritableStreamDefaultWriter<Uint8Array>>();
 
@@ -99,10 +107,10 @@ export class RunHub extends DurableObject<CiEnv> {
    * Only the Workflow calls it, and only when no job is in flight, so a queued job here has not started.
    */
   advance(): Advance {
-    const { pipeline, run } = this.#load();
+    const { meta, pipeline, run } = this.#load();
     const advance = run.advance((job) => {
       const environment = pipeline.jobs.get(job)?.environment;
-      return environment ? { kind: "needs_approval", waitSeconds: 0, reason: `Jobs in the ${environment} environment need a person to approve them.` } : null;
+      return environment ? gateEnvironment(environment, meta.environments[environment] ?? null, { branch: meta.branch, trust: meta.trust.trust }) : null;
     });
     this.#save();
     const approved = run.records().filter((job) => job.state === "queued" && !advance.start.some((entry) => entry.job === job.name));
@@ -113,13 +121,26 @@ export class RunHub extends DurableObject<CiEnv> {
     const { meta, pipeline } = this.#load();
     const definition = pipeline.jobs.get(job);
     if (!definition) throw new Error(`No job named ${job}.`);
-    const image = definition.image.kind === "built-in" ? definition.image.name : `custom:${definition.image.name}`;
-    return { runId: meta.runId, job, repo: meta.repo, sha: meta.sha, ref: meta.ref, image, size: definition.size, steps: definition.steps, timeoutMinutes: definition.timeoutMinutes };
+    return { runId: meta.runId, job, slots: meta.namespaceId, repo: meta.repo, sha: meta.sha, ref: meta.ref, image: definition.image.name, size: definition.size, steps: definition.steps, timeoutMinutes: definition.timeoutMinutes };
   }
 
-  started(job: string): void {
-    if (this.#load().run.started(job) === "applied") this.ctx.storage.sql.exec("UPDATE jobs SET started_at = ? WHERE name = ?", Date.now(), job);
+  /** Opens the secrets the job names and starts masking them in its output. Only the job's runner calls it. */
+  async secrets(job: string): Promise<OpenedSecrets> {
+    const opened = await this.#openSecrets(job);
+    this.#maskers.set(job, new LogMasker(Object.values(opened.values)));
+    return opened;
+  }
+
+  /** Marks the job running. Returns false when it ended before its container came up, such as after a cancel. */
+  started(job: string): boolean {
+    const applied = this.#load().run.started(job) === "applied";
+    if (applied) this.ctx.storage.sql.exec("UPDATE jobs SET started_at = ? WHERE name = ?", Date.now(), job);
     this.#save();
+    return applied;
+  }
+
+  isQueued(job: string): boolean {
+    return this.#load().run.job(job).state === "queued";
   }
 
   record(job: string, result: JobResult): void {
@@ -130,11 +151,15 @@ export class RunHub extends DurableObject<CiEnv> {
     this.#save();
   }
 
-  decide(job: string, decision: "approved" | "rejected", by: string): void {
-    const { run } = this.#load();
-    if (decision === "approved") run.approve(job, by);
-    else run.reject(job, by);
+  decide(job: string, decision: "approved" | "rejected", by: { readonly id: string; readonly name: string }): void {
+    const { meta, run } = this.#load();
+    if (decision === "approved") {
+      run.approve(job, by.name);
+      this.ctx.storage.sql.exec("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", `approved:${job}`, by.id);
+    } else run.reject(job, by.name);
     this.#save();
+    const audit = this.env.DB.prepare("INSERT OR REPLACE INTO ci_approvals (run_id, job, decided_by, decision, at) VALUES (?, ?, ?, ?, ?)").bind(meta.runId, job, by.id, decision, Date.now()).run();
+    this.ctx.waitUntil(audit.then(() => undefined, (error: unknown) => console.error(`ci_approvals write failed for ${meta.runId}`, error)));
   }
 
   /** Cancels the run. Returns the jobs that have a container, so the caller can stop them. */
@@ -157,20 +182,39 @@ export class RunHub extends DurableObject<CiEnv> {
     const rows = new Map(this.ctx.storage.sql.exec<JobRow>("SELECT * FROM jobs").toArray().map((row) => [row.name, row]));
     const jobs = run.records().map((record) => {
       const row = rows.get(record.name);
-      return { ...record, environment: pipeline.jobs.get(record.name)?.environment ?? null, exitCode: row?.exit_code ?? null, failedStep: row?.failed_step ?? null, startedAt: row?.started_at ?? null, endedAt: row?.ended_at ?? null };
+      const definition = pipeline.jobs.get(record.name);
+      return {
+        ...record,
+        environment: definition?.environment ?? null,
+        image: definition?.image.name ?? "base",
+        steps: definition?.steps.map((step) => step.name) ?? [],
+        exitCode: row?.exit_code ?? null,
+        failedStep: row?.failed_step ?? null,
+        startedAt: row?.started_at ?? null,
+        endedAt: row?.ended_at ?? null,
+      };
     });
     return { meta, state: run.state, jobs };
   }
 
-  append(job: string, step: number, text: string): void {
-    const masker = this.#maskers.get(job) ?? new LogMasker([]);
-    this.#maskers.set(job, masker);
+  /**
+   * Job runners send output in order, one batch at a time, so a masker rebuilt after an eviction sees no race. When the
+   * secrets cannot be opened again, the batch is refused and dropped rather than stored unmasked.
+   */
+  async append(job: string, step: number, text: string): Promise<void> {
+    let masker = this.#maskers.get(job);
+    if (!masker) {
+      masker = new LogMasker(Object.values((await this.#openSecrets(job)).values));
+      this.#maskers.set(job, masker);
+    }
     this.#store(job, step, masker.push(text));
   }
 
-  logs(job: string | null): string {
-    const rows = job === null ? this.ctx.storage.sql.exec<{ text: string }>("SELECT text FROM logs ORDER BY seq") : this.ctx.storage.sql.exec<{ text: string }>("SELECT text FROM logs WHERE job = ? ORDER BY seq", job);
-    return rows.toArray().map((row) => row.text).join("");
+  /** The stored output of one job, and the sequence number of the last line in the whole run, so a reader of the event stream can skip what it has. */
+  logs(job: string): { readonly text: string; readonly seq: number } {
+    const sql = this.ctx.storage.sql;
+    const text = sql.exec<{ text: string }>("SELECT text FROM logs WHERE job = ? ORDER BY seq", job).toArray().map((row) => row.text).join("");
+    return { text, seq: sql.exec<{ seq: number | null }>("SELECT max(seq) AS seq FROM logs").one().seq ?? 0 };
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -184,6 +228,20 @@ export class RunHub extends DurableObject<CiEnv> {
     this.#watchers.add(writer);
     writer.closed.catch(() => undefined).finally(() => this.#watchers.delete(writer));
     return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
+  }
+
+  #openSecrets(job: string): Promise<OpenedSecrets> {
+    const { meta, pipeline } = this.#load();
+    const definition = pipeline.jobs.get(job);
+    if (!definition) throw new Error(`No job named ${job}.`);
+    return openJobSecrets(this.env.DB, this.env.CI_SECRETS_KEY, {
+      repoId: meta.repoId,
+      namespaceId: meta.namespaceId,
+      environment: definition.environment,
+      access: meta.trust.secrets,
+      approved: this.#meta(`approved:${job}`) !== null,
+      names: definition.secrets,
+    });
   }
 
   #load(): Loaded {
@@ -210,18 +268,34 @@ export class RunHub extends DurableObject<CiEnv> {
     this.#mirror();
   }
 
-  /** Copies the run state to D1's ci_runs, where lists and the push hook read it. A failed copy is retried at the next save. */
+  /** Copies the run and job states to D1's ci_runs and ci_jobs, where lists read them. A failed copy is retried at the next save. */
   #mirror(): void {
     const { meta, run } = this.#load();
+    const db = this.env.DB;
+    const statements: D1PreparedStatement[] = [];
     const state = run.state;
-    if (!meta.repoId || state === this.#mirrored) return;
-    this.#mirrored = state;
-    const ended = runEnded(state) ? Date.now() : null;
-    const update = this.env.DB.prepare("UPDATE ci_runs SET state = ?, ended_at = COALESCE(ended_at, ?) WHERE id = ?").bind(state, ended, meta.runId).run();
-    this.ctx.waitUntil(update.then(() => undefined, (error: unknown) => {
-      this.#mirrored = null;
-      console.error(`ci_runs mirror failed for ${meta.runId}`, error);
-    }));
+    const runChanged = state !== this.#mirroredRun;
+    if (runChanged) statements.push(db.prepare("UPDATE ci_runs SET state = ?, ended_at = COALESCE(ended_at, ?) WHERE id = ?").bind(state, TERMINAL_RUN.includes(state) ? Date.now() : null, meta.runId));
+    const changedJobs: string[] = [];
+    for (const row of this.ctx.storage.sql.exec<JobRow>("SELECT * FROM jobs").toArray()) {
+      const signature = JSON.stringify(row);
+      if (this.#mirroredJobs.get(row.name) === signature) continue;
+      changedJobs.push(row.name);
+      this.#mirroredJobs.set(row.name, signature);
+      statements.push(db.prepare("UPDATE ci_jobs SET state = ?, reason = ?, exit_code = ?, failed_step = ?, started_at = ?, ended_at = ? WHERE run_id = ? AND name = ?").bind(row.state, row.reason, row.exit_code, row.failed_step, row.started_at, row.ended_at, meta.runId, row.name));
+    }
+    if (!statements.length) return;
+    this.#mirroredRun = state;
+    this.ctx.waitUntil(
+      db.batch(statements).then(
+        () => undefined,
+        (error: unknown) => {
+          if (runChanged) this.#mirroredRun = null;
+          for (const name of changedJobs) this.#mirroredJobs.delete(name);
+          console.error(`CI mirror failed for ${meta.runId}`, error);
+        },
+      ),
+    );
   }
 
   #flushMasker(job: string): void {

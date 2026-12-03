@@ -3,6 +3,7 @@ import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { cliApi, consumePushes, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage } from "@refs/backend";
 
 export { RepoHub, UserHub } from "@refs/backend";
+export { JobRunner, JobSlots, RunHub, RunPipeline } from "@refs/ci/runtime";
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);

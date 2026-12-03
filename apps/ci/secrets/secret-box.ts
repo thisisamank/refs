@@ -3,7 +3,8 @@ const KEY_BYTES = 32;
 
 /** Where a secret belongs. It is bound into the ciphertext, so a sealed value copied to another row does not open. */
 export interface SecretScope {
-  readonly repoId: string;
+  /** `repo:<id>` for a repository secret, `namespace:<id>` for an organization secret. */
+  readonly owner: string;
   readonly environment: string | null;
   readonly name: string;
 }
@@ -86,7 +87,7 @@ async function decrypt(key: CryptoKey, sealed: Uint8Array<ArrayBuffer>, aad: Uin
 }
 
 function scopeBytes(scope: SecretScope): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(JSON.stringify(["refs-ci-secret/1", scope.repoId, scope.environment, scope.name]));
+  return new TextEncoder().encode(JSON.stringify(["refs-ci-secret/2", scope.owner, scope.environment, scope.name]));
 }
 
 function toBase64(bytes: Uint8Array): string {

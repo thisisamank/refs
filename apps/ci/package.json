@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./control": "./runtime/control.ts",
     "./runtime": "./runtime/index.ts"
   },
   "dependencies": {

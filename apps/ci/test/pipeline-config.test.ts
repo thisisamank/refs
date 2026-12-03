@@ -80,11 +80,17 @@ test("a step is named after the first line of its command", () => {
   assert.equal(long.name.length, 80);
 });
 
-test("images: built-in, dated built-in, custom", () => {
-  const pipeline = valid(parsePipeline("jobs:\n  a:\n    image: rust@2026-12\n    steps: [x]\n  b:\n    image: refs/android\n    steps: [x]\n  c:\n    image: rust-wasm\n    steps: [x]\n"));
+test("images: built-in and dated built-in; an unknown image is refused", () => {
+  const pipeline = valid(parsePipeline("jobs:\n  a:\n    image: rust@2026-12\n    steps: [x]\n  b:\n    image: refs/android\n    steps: [x]\n"));
   assert.deepEqual(pipeline.jobs.get("a")!.image, { kind: "built-in", name: "rust", version: "2026-12" });
   assert.deepEqual(pipeline.jobs.get("b")!.image, { kind: "built-in", name: "android", version: null });
-  assert.deepEqual(pipeline.jobs.get("c")!.image, { kind: "custom", name: "rust-wasm" });
+  assert.deepEqual(problems(parsePipeline("jobs:\n  c:\n    image: rust-wasm\n    steps: [x]\n")).map((problem) => problem.split(":")[0]), ["jobs.c.image"]);
+});
+
+test("a job names the secrets it gets, in secret-name form", () => {
+  const pipeline = valid(parsePipeline("jobs:\n  a:\n    secrets: [NPM_TOKEN, DEPLOY_KEY]\n    steps: [x]\n"));
+  assert.deepEqual(pipeline.jobs.get("a")!.secrets, ["NPM_TOKEN", "DEPLOY_KEY"]);
+  assert.deepEqual(problems(parsePipeline("jobs:\n  a:\n    secrets: [npm-token]\n    steps: [x]\n")).map((problem) => problem.split(":")[0]), ["jobs.a.secrets"]);
 });
 
 test("every problem is reported with its path, not only the first", () => {

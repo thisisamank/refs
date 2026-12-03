@@ -124,11 +124,12 @@ test("trust follows who started the run", () => {
   assert.equal(decideTrust({ kind: "push", pusher: "human", branch: "feature" }, []).secrets, "repo");
   assert.deepEqual(decideTrust({ kind: "push", pusher: "agent", branch: "main" }, protectedBranches), { trust: "untrusted", secrets: "none", reason: "An agent pushed this commit." });
   assert.equal(decideTrust({ kind: "push", pusher: "system", branch: "main" }, protectedBranches).trust, "untrusted");
-  assert.equal(decideTrust({ kind: "pull_request", author: "human", fromFork: true }, protectedBranches).secrets, "none");
-  assert.equal(decideTrust({ kind: "pull_request", author: "agent", fromFork: false }, protectedBranches).secrets, "none");
-  assert.equal(decideTrust({ kind: "pull_request", author: "human", fromFork: false }, protectedBranches).secrets, "repo");
-  assert.equal(decideTrust({ kind: "manual", canWrite: true }, protectedBranches).secrets, "all");
-  assert.equal(decideTrust({ kind: "manual", canWrite: false }, protectedBranches).trust, "untrusted");
+  assert.equal(decideTrust({ kind: "pull_request", author: "human", fromFork: true, number: 1, base: "main", head: "feature" }, protectedBranches).secrets, "none");
+  assert.equal(decideTrust({ kind: "pull_request", author: "agent", fromFork: false, number: 1, base: "main", head: "feature" }, protectedBranches).secrets, "none");
+  assert.equal(decideTrust({ kind: "pull_request", author: "human", fromFork: false, number: 1, base: "main", head: "feature" }, protectedBranches).secrets, "repo");
+  assert.equal(decideTrust({ kind: "manual", by: "human", branch: "main" }, protectedBranches).secrets, "all");
+  assert.equal(decideTrust({ kind: "manual", by: "human", branch: "agent/try" }, protectedBranches).secrets, "repo");
+  assert.equal(decideTrust({ kind: "manual", by: "agent", branch: "main" }, protectedBranches).trust, "untrusted");
   assert.deepEqual(approvedTrust("aman"), { trust: "trusted", secrets: "repo", reason: "aman approved the run." });
 });
 

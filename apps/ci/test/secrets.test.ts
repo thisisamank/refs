@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LogMasker, MASK } from "../logs/log-masker.ts";
 import { InvalidMasterKey, SecretBox, SecretUnreadable } from "../secrets/secret-box.ts";
+import { namespaceSecretScope, openJobSecrets, repoSecretScope } from "../secrets/job-secrets.ts";
 import { d1, migrated } from "../../backend/test/d1.ts";
 
 const MASTER = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7)));
-const scope = { repoId: "repo", environment: "production", name: "CLOUDFLARE_API_TOKEN" };
+const scope = { owner: "repo:repo", environment: "production", name: "CLOUDFLARE_API_TOKEN" };
 
 test("a sealed secret opens with the same scope", async () => {
   const box = await SecretBox.fromBase64(MASTER);
@@ -24,7 +25,7 @@ test("sealing twice gives different ciphertexts", async () => {
 test("a sealed secret copied to another repo, environment or name does not open", async () => {
   const box = await SecretBox.fromBase64(MASTER);
   const sealed = await box.seal("tok_123", scope);
-  for (const moved of [{ ...scope, repoId: "other" }, { ...scope, environment: null }, { ...scope, name: "OTHER" }]) {
+  for (const moved of [{ ...scope, owner: "namespace:repo" }, { ...scope, environment: null }, { ...scope, name: "OTHER" }]) {
     await assert.rejects(box.open(sealed, moved), SecretUnreadable);
   }
 });
@@ -68,4 +69,30 @@ test("the CI tables accept a run and refuse a secret name that is not upper snak
   await db.prepare("INSERT INTO ci_secrets (repo_id, environment, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('repo', '', 'NPM_TOKEN_2', 'c', 'k', 'u1', 0)").run();
   await assert.rejects(db.prepare("INSERT INTO ci_secrets (repo_id, environment, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('repo', '', 'npm-token', 'c', 'k', 'u1', 0)").run());
   await assert.rejects(db.prepare("INSERT INTO ci_secrets (repo_id, environment, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('repo', '', '9LIVES', 'c', 'k', 'u1', 0)").run());
+});
+
+test("a job gets only the secrets it names: environment over repository over organization, and environment secrets only when allowed", async () => {
+  const sqlite = migrated();
+  sqlite.exec("INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'acme', 'Acme', 'org', 0); INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@x', 'A', 'h', 0); INSERT INTO repos (id, namespace_id, name, visibility, artifacts_name, creator_id, created_at) VALUES ('repo', 'ns', 'web', 'private', 'art', 'u1', 0);");
+  const db = d1(sqlite);
+  const box = await SecretBox.fromBase64(MASTER);
+  const put = async (table: "ci_secrets" | "ci_namespace_secrets", environment: string, name: string, value: string) => {
+    const sealed = await box.seal(value, table === "ci_namespace_secrets" ? namespaceSecretScope("ns", name) : repoSecretScope("repo", environment || null, name));
+    if (table === "ci_namespace_secrets") await db.prepare("INSERT INTO ci_namespace_secrets (namespace_id, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('ns', ?, ?, ?, 'u1', 0)").bind(name, sealed.ciphertext, sealed.wrappedKey).run();
+    else await db.prepare("INSERT INTO ci_secrets (repo_id, environment, name, ciphertext, wrapped_key, updated_by, updated_at) VALUES ('repo', ?, ?, ?, ?, 'u1', 0)").bind(environment, name, sealed.ciphertext, sealed.wrappedKey).run();
+  };
+  await put("ci_namespace_secrets", "", "TOKEN", "org");
+  await put("ci_namespace_secrets", "", "ORG_ONLY", "org-only");
+  await put("ci_secrets", "", "TOKEN", "repo");
+  await put("ci_secrets", "production", "TOKEN", "prod");
+  await put("ci_secrets", "", "UNNAMED", "x");
+  const request = { repoId: "repo", namespaceId: "ns", environment: "production", access: "repo" as const, approved: false, names: ["TOKEN", "ORG_ONLY", "MISSING"] };
+
+  const held = await openJobSecrets(db, MASTER, request);
+  assert.deepEqual(held.values, { TOKEN: "repo", ORG_ONLY: "org-only" });
+  assert.equal(held.notes.length, 2);
+  assert.deepEqual((await openJobSecrets(db, MASTER, { ...request, approved: true })).values, { TOKEN: "prod", ORG_ONLY: "org-only" });
+  assert.deepEqual((await openJobSecrets(db, MASTER, { ...request, access: "all" })).values, { TOKEN: "prod", ORG_ONLY: "org-only" });
+  assert.deepEqual((await openJobSecrets(db, MASTER, { ...request, access: "none", approved: true })).values, {});
+  await assert.rejects(openJobSecrets(db, undefined, request), /CI_SECRETS_KEY/);
 });

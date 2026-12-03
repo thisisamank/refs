@@ -36,17 +36,21 @@ function setup() {
     INSERT INTO pulls (id, repo_id, number, title, author_id, base_ref, head_ref, created_at, updated_at) VALUES (1, 'repo', 1, 't', 'u1', 'main', 'tasks/7', 0, 0);
   `);
   let failures = 0;
+  const ci = { reads: [] as unknown[], down: false };
   const handle = {
+    readFile: async (query: unknown) => {
+      if (ci.down) throw new Error("ci down");
+      ci.reads.push(query);
+      return null;
+    },
     log: async ({ ref }: { ref: string }) => log(ref === "main" ? merge : ref),
     readCommit: async (hash: string) => commits.get(hash) ?? null,
     info: async () => ({ remote: "https://artifacts.test/refs-art" }),
     createToken: async () => ({ plaintext: "t" }),
     [Symbol.dispose]() {},
   };
-  const ciPushes: unknown[] = [];
   const env = {
     DB: d1(sqlite),
-    CI: { onPush: async (ci: unknown) => (ciPushes.push(ci), []) },
     ARTIFACTS: {
       get: async () => {
         if (failures-- > 0) throw new Error("Artifacts unavailable");
@@ -54,7 +58,7 @@ function setup() {
       },
     },
   } as unknown as Env;
-  return { sqlite, env, ciPushes, failNext: (count: number) => (failures = count) };
+  return { sqlite, env, ci, failNext: (count: number) => (failures = count) };
 }
 
 async function deliver(env: Env, body: PushMessage, attempts = 1, ctx: Pick<ExecutionContext, "waitUntil"> = { waitUntil() {} }): Promise<"ack" | "retry"> {
@@ -88,11 +92,11 @@ test("a push delivered twice, by a session that has since ended, has its consequ
   assert.deepEqual(outcome(sqlite), once);
 });
 
-test("a push hands its branch tips to CI, and a CI failure does not fail the push", async () => {
-  const { sqlite, env, ciPushes } = setup();
+test("a push asks CI for the pipeline at its branch tip, and a CI failure does not fail the push", async () => {
+  const { sqlite, env, ci } = setup();
   assert.equal(await deliver(env, push), "ack");
-  assert.deepEqual(ciPushes, [{ repoId: "repo", repo: "refs-art", pusher: "agent", actorId: "u1", updates: [{ ref: "refs/heads/main", to: merge }] }]);
-  Object.assign(env, { CI: { onPush: async () => Promise.reject(new Error("ci down")) } });
+  assert.deepEqual(ci.reads, [{ ref: merge, path: ".refs/ci.yml" }]);
+  ci.down = true;
   const original = console.error;
   console.error = () => undefined;
   try {

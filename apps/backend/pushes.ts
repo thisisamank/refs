@@ -1,4 +1,4 @@
-import type { CiService } from "@refs/ci/runtime";
+import { onPush } from "@refs/ci/control";
 import { captureWorkEvent } from "./analytics.ts";
 import { agentSessionById, now, type User } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
@@ -63,14 +63,13 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
 }
 
 /**
- * Hands the pushed branch tips to the CI Worker, which starts a run for each tip whose pipeline asks for it. A run
- * ID is fixed by repo, commit and config, so a push processed twice starts each run once.
+ * Starts the CI runs the pushed branch tips ask for. A run ID is fixed by repo, commit, config and source, so a push
+ * processed twice starts each run once.
  */
 async function startCi(env: Env, record: RepoRecord, message: PushMessage): Promise<void> {
-  const ci = env.CI as unknown as Service<CiService>;
   const actorId = message.actor.kind === "system" ? null : message.actor.person;
-  const outcomes = await ci.onPush({ repoId: record.id, repo: record.artifacts_name, pusher: message.actor.kind, actorId, updates: message.updates.map(({ ref, to }) => ({ ref, to })) });
-  for (const outcome of outcomes) if (outcome.kind === "started" || outcome.kind === "invalid") console.log(`CI ${outcome.kind} for ${outcome.ref} in repo ${record.id}`);
+  const outcomes = await onPush(env, { repoId: record.id, namespaceId: record.namespace_id, repo: record.artifacts_name, pusher: message.actor.kind, actorId, updates: message.updates.map(({ ref, to }) => ({ ref, to })) });
+  for (const outcome of outcomes) if (outcome.kind === "started" || outcome.kind === "invalid") console.log(`CI ${outcome.kind} for ${outcome.ref}${outcome.pull ? ` (pull ${outcome.pull})` : ""} in repo ${record.id}`);
 }
 
 /** Marks each ref as processed through its new tip, unless a push accepted later already moved the mark. */

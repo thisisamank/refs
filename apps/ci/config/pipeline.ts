@@ -8,10 +8,8 @@ export const DEFAULT_SIZE: InstanceSize = "standard-2";
 export const DEFAULT_TIMEOUT_MINUTES = 60;
 export const MAX_TIMEOUT_MINUTES = 360;
 
-/** A built-in image, optionally pinned to a dated release (`rust@2026-12`), or a Dockerfile in `.refs/images/`. */
-export type ImageRef =
-  | { readonly kind: "built-in"; readonly name: BuiltInImage; readonly version: string | null }
-  | { readonly kind: "custom"; readonly name: string };
+/** A built-in image, optionally pinned to a dated release (`rust@2026-12`). Images deploy with the Worker, so a repo cannot bring its own. */
+export type ImageRef = { readonly kind: "built-in"; readonly name: BuiltInImage; readonly version: string | null };
 
 export interface Step {
   readonly name: string;
@@ -33,6 +31,8 @@ export interface Job {
   readonly timeoutMinutes: number;
   readonly cache: CacheSpec | null;
   readonly artifacts: readonly string[];
+  /** The secrets the job's steps get as environment variables. A job gets no secret it does not name. */
+  readonly secrets: readonly string[];
 }
 
 /** Branch patterns a trigger accepts. An empty list accepts every branch. */

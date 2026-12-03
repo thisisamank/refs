@@ -26,11 +26,12 @@ export const MAX_STEPS = 100;
 const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const IMAGE = /^(?:refs\/)?([a-z0-9][a-z0-9-]{0,63})(?:@(\d{4}-\d{2}))?$/;
 const STEP_NAME_LENGTH = 80;
+export const SECRET_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 
 const ROOT_KEYS = new Set(["on", "jobs"]);
 const TRIGGER_KEYS = new Set(["push", "pull_request", "manual"]);
 const FILTER_KEYS = new Set(["branches"]);
-const JOB_KEYS = new Set(["image", "size", "needs", "steps", "environment", "timeout_minutes", "cache", "artifacts"]);
+const JOB_KEYS = new Set(["image", "size", "needs", "steps", "environment", "timeout_minutes", "cache", "artifacts", "secrets"]);
 const STEP_KEYS = new Set(["name", "run"]);
 const CACHE_KEYS = new Set(["key", "paths"]);
 
@@ -145,18 +146,26 @@ class Reader {
     const timeoutMinutes = value.timeout_minutes === undefined ? DEFAULT_TIMEOUT_MINUTES : this.timeout(value.timeout_minutes, `${path}.timeout_minutes`);
     const cache = value.cache === undefined ? null : this.cache(value.cache, `${path}.cache`);
     const artifacts = value.artifacts === undefined ? [] : this.strings(value.artifacts, `${path}.artifacts`);
-    if (this.problems.length > before || !image || !size || !needs || !steps || timeoutMinutes === null || !artifacts) return null;
-    return { name, image, size, needs, steps, environment, timeoutMinutes, cache, artifacts };
+    const secrets = value.secrets === undefined ? [] : this.secretNames(value.secrets, `${path}.secrets`);
+    if (this.problems.length > before || !image || !size || !needs || !steps || timeoutMinutes === null || !artifacts || !secrets) return null;
+    return { name, image, size, needs, steps, environment, timeoutMinutes, cache, artifacts, secrets };
   }
 
   image(value: unknown, path: string): ImageRef | null {
     const match = typeof value === "string" ? IMAGE.exec(value) : null;
-    if (!match) return this.fail(path, "Must be an image name such as node, rust@2026-12 or the name of a file in .refs/images/.");
+    if (!match) return this.fail(path, "Must be an image name such as node or rust@2026-12.");
     const [, name, version] = match;
     if (isBuiltIn(name)) return { kind: "built-in", name, version: version ?? null };
     if (version) return this.fail(path, "Only built-in images have dated versions.");
     if (typeof value === "string" && value.startsWith("refs/")) return this.fail(path, `There is no built-in image named "${name}".`);
-    return { kind: "custom", name };
+    return this.fail(path, `There is no image named "${name}". Use one of ${BUILT_IN_IMAGES.join(", ")}.`);
+  }
+
+  secretNames(value: unknown, path: string): string[] | null {
+    const names = this.strings(value, path);
+    if (!names) return null;
+    const bad = names.find((name) => !SECRET_NAME.test(name));
+    return bad === undefined ? names : this.fail(path, `"${bad}" is not a secret name. Use capital letters, digits and _, and do not start with a digit.`);
   }
 
   steps(value: unknown, path: string): Step[] | null {

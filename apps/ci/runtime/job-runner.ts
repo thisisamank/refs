@@ -33,8 +33,8 @@ export class JobRunner extends DurableObject<CiEnv> {
   async run(spec: JobSpec): Promise<JobResult> {
     const container = this.ctx.container;
     if (!container) return failedJob("The job runner has no container binding.");
-    const image = spec.image.startsWith("custom:") ? undefined : container.images[spec.image];
-    if (!image) return failedJob(spec.image.startsWith("custom:") ? "Custom images are not built yet." : `The ${spec.image} image is not deployed yet.`);
+    const image = container.images[spec.image];
+    if (!image) return failedJob(`The ${spec.image} image is not deployed yet.`);
     const hub = this.env.RUN_HUB.getByName(spec.runId);
     const log = new LogBatcher((step, text) => hub.append(spec.job, step, text));
     this.#stop = null;
@@ -44,13 +44,16 @@ export class JobRunner extends DurableObject<CiEnv> {
       const env = jobEnv(spec);
       container.start({ image, enableInternet: true, instance: spec.size, env });
       await waitUntilReady(container);
-      await hub.started(spec.job);
+      if (!(await hub.started(spec.job))) return { outcome: "cancelled", exitCode: null, failedStep: null, reason: "The run was cancelled." };
+      const secrets = await hub.secrets(spec.job);
+      for (const note of secrets.notes) log.write(CHECKOUT_STEP, `${note}\n`);
       const checkout = await this.#checkout(container, spec, env, log);
       if (checkout !== 0) return this.#result(checkout, CHECKOUT_STEP, "The checkout failed.");
+      const stepEnv = { ...secrets.values, ...env };
       for (const [index, step] of spec.steps.entries()) {
         const number = index + 1;
         log.write(number, `\n▶ ${step.name}\n`);
-        const code = await this.#exec(container, ["bash", "-eo", "pipefail", "-c", step.run], env, number, log);
+        const code = await this.#exec(container, ["bash", "-eo", "pipefail", "-c", step.run], stepEnv, number, log);
         if (code !== 0) return this.#result(code, number, `Step ${number} (${step.name}) exited with ${code}.`);
       }
       return { outcome: "succeeded", exitCode: 0, failedStep: null, reason: null };
