@@ -1,8 +1,9 @@
 import { AtIcon, CheckCircleIcon, CircleNotchIcon, ClockIcon, ShieldWarningIcon, WarningCircleIcon } from "@refs/design-system/icons";
 import type { MentionState, OnlineAgent } from "@refs/backend/contract";
-import { AgentAvatar, Ago, Button, Checkbox, DropdownMenu } from "@refs/design-system";
+import { AgentAvatar, Ago, Badge, Button, Checkbox, DropdownMenu, HoverCard } from "@refs/design-system";
 import { useState } from "react";
-import { useRouteLoaderData } from "react-router";
+import { useParams, useRouteLoaderData } from "react-router";
+import { AppLink } from "./link";
 import { AgentName, TimelineRow } from "./timeline";
 
 export function agentLabel(agent: OnlineAgent): string {
@@ -16,7 +17,7 @@ export function agentsOn(agents: readonly OnlineAgent[], branch: string): Online
 
 export function MentionTools({ agents, body, onBody, canAssign }: { agents: readonly OnlineAgent[]; body: string; onBody: (body: string) => void; canAssign: boolean }) {
   const [assign, setAssign] = useState(false);
-  const hosted = useRouteLoaderData<{ hostedAgents: { handle: string; description: string }[] }>("routes/pull-layout")?.hostedAgents ?? [];
+  const hosted = useHostedAgents();
   const mentioned = agents.filter((agent) => body.includes(`@agent/${agent.session}`));
   const insert = (token: string) => onBody(`${body}${body && !/\s$/.test(body) ? " " : ""}${token} `);
   return (
@@ -68,26 +69,98 @@ const MENTION_TEXT: Record<MentionState["state"], (agent: string) => string> = {
 
 export const RUN_STATES: ReadonlySet<MentionState["state"]> = new Set(["working", "approval", "answered", "failed"]);
 
+type HostedProfile = { handle: string; description: string; scope: "builtin" | "namespace" | "repo"; model: string | null };
+
+function useHostedAgents(): HostedProfile[] {
+  return useRouteLoaderData<{ hostedAgents: HostedProfile[] }>("routes/pull-layout")?.hostedAgents ?? [];
+}
+
+const SCOPE_LABEL: Record<HostedProfile["scope"], string> = { builtin: "Built in", namespace: "Shared", repo: "This repository" };
+
+const HOSTED_TEXT: Partial<Record<MentionState["state"], string>> = { working: "is working on this", answered: "answered this", failed: "couldn't finish this" };
+
 export function RunRows({ mentions }: { mentions: readonly MentionState[] }) {
   return mentions.map((mention, index) => (
     <TimelineRow key={index} tone="event" offset="top-[13px]">
       <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1 text-compact text-muted [overflow-wrap:anywhere]">
         <MentionIcon state={mention.state} />
-        <AgentAvatar name={mention.agent} size="xs" />
-        <span className="min-w-0">
-          {MENTION_TEXT[mention.state](mention.agent)}
-          {mention.reason && `: ${mention.reason}`}
-        </span>
+        {mention.hosted ? (
+          <>
+            <HostedAgentChip mention={mention} hosted={mention.hosted} />
+            <span className="min-w-0">
+              {HOSTED_TEXT[mention.state] ?? MENTION_TEXT[mention.state]("").trim()}
+              {mention.reason && `: ${mention.reason}`}
+            </span>
+          </>
+        ) : (
+          <>
+            <AgentAvatar name={mention.agent} size="xs" />
+            <span className="min-w-0">
+              {MENTION_TEXT[mention.state](mention.agent)}
+              {mention.reason && `: ${mention.reason}`}
+            </span>
+          </>
+        )}
       </p>
     </TimelineRow>
   ));
 }
 
+function HostedAgentChip({ mention, hosted }: { mention: MentionState; hosted: NonNullable<MentionState["hosted"]> }) {
+  const params = useParams();
+  const profile = useHostedAgents().find((agent) => agent.handle === hosted.handle);
+  const href = `/${params.ns}/${params.repo}/agents?run=${hosted.session}`;
+  const now = Math.floor(Date.now() / 1000);
+  return (
+    <HoverCard
+      render={
+        <AppLink href={href} className="-mx-1 inline-flex items-center gap-1.5 rounded-chip px-1 font-medium text-ink transition-colors hover:bg-hover focus-visible:bg-hover motion-reduce:transition-none">
+          <AgentAvatar name={hosted.handle} size="xs" />@{hosted.handle}
+        </AppLink>
+      }
+    >
+      <div className="flex flex-col gap-3 text-compact">
+        <div className="flex items-center gap-2.5">
+          <AgentAvatar name={hosted.handle} size="base" />
+          <div className="flex min-w-0 flex-col">
+            <span className="font-semibold text-ink">@{hosted.handle}</span>
+            <span className="text-xs text-muted">{profile?.model ?? "GLM-5.3 on Workers AI"}</span>
+          </div>
+          {profile && (
+            <Badge variant="outline" className="ml-auto">
+              {SCOPE_LABEL[profile.scope]}
+            </Badge>
+          )}
+        </div>
+        {profile?.description && <p className="m-0 text-muted">{profile.description}</p>}
+        <div className="flex flex-col gap-1 rounded-control bg-sunken p-2.5">
+          <span className="flex items-center gap-1.5 font-medium text-ink">
+            <MentionIcon state={mention.state} />
+            {RUN_STATE_LABEL[mention.state] ?? "Waiting"}
+            <span className="ml-auto text-xs font-normal text-faint">
+              <Ago at={hosted.startedAt} now={now} />
+            </span>
+          </span>
+          {mention.state === "working" && (
+            <span className="text-xs text-muted [overflow-wrap:anywhere]">
+              {hosted.lastStep ? `Step ${hosted.lastStep.step}: ${hosted.lastStep.tools.length ? hosted.lastStep.tools.join(" · ") : "writing the answer"}` : "Reading the pull request"}
+            </span>
+          )}
+          {mention.state === "failed" && mention.reason && <span className="text-xs text-muted">{mention.reason}</span>}
+        </div>
+        <span className="text-xs text-accent-text">{mention.state === "working" ? "Click to watch its steps" : "Click to see its steps"}</span>
+      </div>
+    </HoverCard>
+  );
+}
+
+const RUN_STATE_LABEL: Partial<Record<MentionState["state"], string>> = { working: "Working", approval: "Waiting for approval", answered: "Answered", failed: "Didn't finish" };
+
 function MentionIcon({ state }: { state: MentionState["state"] }) {
   if (state === "delivered" || state === "answered") return <CheckCircleIcon size={14} className="text-success" />;
   if (state === "approval") return <ShieldWarningIcon size={14} />;
   if (state === "failed") return <WarningCircleIcon size={14} className="text-danger" />;
-  if (state === "working") return <CircleNotchIcon size={14} className="animate-spin" />;
+  if (state === "working") return <CircleNotchIcon size={14} className="animate-spin motion-reduce:animate-none" />;
   return <ClockIcon size={14} />;
 }
 

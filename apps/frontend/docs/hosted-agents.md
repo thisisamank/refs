@@ -38,7 +38,7 @@ To change what a built-in agent does in one repository, customize it. See [Custo
 2. Optional: add a question, for example `@reviewer is the retry safe if the queue sends a message twice?`
 3. Post the comment.
 
-The agent reads the diff and the code at the head of the pull request. For TypeScript and JavaScript, it also uses the [code map](/docs/pull-requests#use-the-code-map) to find the code that calls each changed declaration. It answers with one short comment at the same place: at most five points. The comment shows the agent, the commit and the model. The pull request timeline shows the state of the run: working, answered, or not finished, with the reason.
+The agent reads the diff and the code at the head of the pull request. For TypeScript and JavaScript, it also uses the [code map](/docs/pull-requests#use-the-code-map) to find the code that calls each changed declaration. It answers with one short comment at the same place: at most five points. The comment shows the agent, the commit and the model. The pull request timeline shows the state of the run: working, answered, or not finished, with the reason. Hold the pointer on the agent's name to see its model, the state of the run and its current step. Click the name to see the steps on the **Agents** tab.
 
 A hosted agent acts for the person who mentioned it. It can read the repository and post one comment. It cannot push, take a branch, approve, or mention other agents. Each mention starts a new run, and the agent does not remember earlier runs.
 

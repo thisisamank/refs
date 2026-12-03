@@ -184,6 +184,8 @@ export interface AgentConsentView {
 export interface MentionState {
   readonly comment: Id | null;
   readonly agent: string;
+  /** The handle of a hosted agent that refs runs, with its run's session; null for an agent that a person connects. */
+  readonly hosted: { readonly handle: string; readonly session: Id; readonly startedAt: number; readonly lastStep: { readonly step: number; readonly tools: readonly string[]; readonly at: number } | null } | null;
   /** `working`, `approval`, `answered` and `failed` are a sub-agent's run on the agent's machine. */
   readonly state: "delivered" | "waiting" | "offline" | "working" | "approval" | "answered" | "failed";
   /** Why a sub-agent couldn't finish; null otherwise. */

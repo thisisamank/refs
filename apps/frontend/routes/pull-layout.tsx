@@ -1,6 +1,6 @@
-import { CheckCircleIcon, GitBranchIcon } from "@refs/design-system/icons";
+import { GitBranchIcon } from "@refs/design-system/icons";
 import { pullLink, refsErrorCode } from "@refs/backend/contract";
-import { Ago, LineBadge, LinkButton, TabCount, Tabs } from "@refs/design-system";
+import { Ago, LineBadge, TabCount, Tabs } from "@refs/design-system";
 import { netDecisions, parseDecisions } from "@refs/protocol";
 import { Outlet, data } from "react-router";
 import { PendingView, under, useIntendedPath } from "../components/pending";
@@ -11,12 +11,14 @@ import { PullStatusIcon, STATUS_LABEL } from "../components/pull-status";
 import { Opener, openerOf } from "../components/timeline";
 import { failed, formText, found, signedIn, fullName, nowSeconds } from "../lib/session";
 import { TitleEditor } from "../components/title-editor";
+import { FinishReview } from "../components/finish-review";
 import { decidePermission } from "../lib/permissions";
 
 export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: loaderData ? `${loaderData.pull.title} · Pull request #${params.number} · ${fullName(params)} · refs` : "Pull request · refs" }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const repo = await found(signedIn(context).repo(fullName(params)));
+  const refs = signedIn(context);
+  const repo = await found(refs.repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
   const [changes, permissions, hosted] = await Promise.all([
     pull.changes().catch((error: unknown) => {
@@ -27,8 +29,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     repo.hostedAgents().then((agents) => agents.list()).catch(() => []),
   ]);
   const summary = changes && { ...changes, files: changes.files.map((file) => ({ ...file, before: null, after: null })) };
-  const hostedAgents = hosted.filter((agent) => !agent.replaced).map(({ handle, description }) => ({ handle, description }));
-  return { pull: pull.detail, changes: summary, permissions, hostedAgents, now: nowSeconds() };
+  const hostedAgents = hosted.filter((agent) => !agent.replaced).map(({ handle, description, scope, model }) => ({ handle, description, scope, model: model ? `${model.provider} · ${model.model}` : null }));
+  return { pull: pull.detail, changes: summary, permissions, hostedAgents, human: refs.viewer.agent === null, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -50,7 +52,7 @@ type Tab = "reasoning" | "conversation" | "map" | "files";
 const STATUS_TEXT = { open: "text-success", merged: "text-success", closed: "text-danger" } as const;
 
 export default function PullLayout({ loaderData }: Route.ComponentProps) {
-  const { pull, changes, permissions, now } = loaderData;
+  const { pull, changes, permissions, human, now } = loaderData;
   const pathname = useIntendedPath();
   const base = pullLink(pull.repo, pull.number);
   const current: Tab = pathname.endsWith("/reasoning") ? "reasoning" : pathname.endsWith("/files") ? "files" : pathname.endsWith("/map") ? "map" : "conversation";
@@ -101,10 +103,8 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
       )}
       <span className="flex items-center gap-2 sm:ml-auto">
         {edit}
-        {pull.status === "open" && changes && (
-          <LinkButton size="sm" variant="primary" icon={<CheckCircleIcon />} href={`${hrefs.files}#review`}>
-            Review
-          </LinkButton>
+        {human && pull.status === "open" && changes && (
+<FinishReview action={hrefs.files} revision={changes.head} />
         )}
       </span>
     </div>

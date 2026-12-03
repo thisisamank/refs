@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Popover as BasePopover } from "@base-ui/react/popover";
+import { PreviewCard } from "@base-ui/react/preview-card";
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import { CheckIcon } from "../icons";
 import { useRef, type ComponentProps, type ReactElement, type ReactNode } from "react";
@@ -162,3 +163,17 @@ export function Tooltip({ content, side = "top", align = "center", render, class
 }
 
 export const TooltipProvider = BaseTooltip.Provider;
+
+/** A card that opens when the pointer rests on `render` or the keyboard focuses it. It previews what the link opens. */
+export function HoverCard({ render, children, className }: { render: ReactElement; children: ReactNode; className?: string }) {
+  return (
+    <PreviewCard.Root>
+      <PreviewCard.Trigger render={render} delay={400} closeDelay={150} />
+      <PreviewCard.Portal>
+        <PreviewCard.Positioner side="bottom" align="start" sideOffset={8} className="z-50">
+          <PreviewCard.Popup className={cn("popup w-72 max-w-[calc(100vw-2rem)] p-4 outline-none", SURFACE, className)}>{children}</PreviewCard.Popup>
+        </PreviewCard.Positioner>
+      </PreviewCard.Portal>
+    </PreviewCard.Root>
+  );
+}

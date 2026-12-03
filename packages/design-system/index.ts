@@ -15,7 +15,7 @@ export { formatAgo, formatDate } from "./format";
 export { Button, LinkButton, type ButtonProps, type ButtonSize, type ButtonVariant } from "./ui/button";
 export { Badge, Banner, ClipboardText, type BadgeVariant } from "./ui/feedback";
 export { Checkbox, Input, InputArea, Radio, Select } from "./ui/form";
-export { Dialog, DropdownMenu, Popover, Tooltip } from "./ui/overlay";
+export { Dialog, DropdownMenu, HoverCard, Popover, Tooltip } from "./ui/overlay";
 export { Breadcrumbs, Pagination, TabCount, Table, Tabs, type TabItem } from "./ui/navigation";
 export { PageSkeleton, Shimmer, type SkeletonKind } from "./ui/skeleton";
 export { cn } from "./ui/cn";
