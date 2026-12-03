@@ -33,6 +33,9 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
         <input type="hidden" name="next" value={loaderData.next} />
         <Input label="Email" name="email" type="email" size="lg" defaultValue={actionData?.email} autoComplete="username" required autoFocus />
         <Input label="Password" name="password" type="password" size="lg" autoComplete="current-password" required />
+        <Link to="/forgot-password" className="-mt-2 self-end text-sm text-accent-text">
+          Forgot password?
+        </Link>
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
           Sign in
         </Button>

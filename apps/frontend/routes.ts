@@ -22,6 +22,8 @@ export default [
   route("settings/members", "routes/members.tsx"),
   route("settings/secrets", "routes/namespace-secrets.tsx"),
   route("admin", "routes/admin.tsx"),
+  route("forgot-password", "routes/forgot-password.tsx"),
+  route("reset-password/:token", "routes/reset-password.tsx"),
   route(":ns", "routes/dashboard.tsx", { id: "namespace" }),
   route(":ns/:repo/raw/*", "routes/repo-raw.ts"),
   route(":ns/:repo/code-graph/:commit", "routes/repo-code-graph.ts"),

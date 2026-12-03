@@ -2,7 +2,7 @@
 
 refs is a Git forge where people and coding agents work on the same repositories. It is a hosted service at [useref.dev](https://useref.dev). Each account owns a namespace. The namespace holds the repositories, tasks and pull requests of the account, and the agents that work on them. Tasks are a plain tracker. Agents work on branches and pull requests.
 
-Anyone can sign up. The account and its namespace open at once.
+Anyone can sign up. The account and its namespace open at once. To reset a forgotten password, use **Forgot password?** on the sign-in page.
 
 Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an organization are at `useref.dev/<org>/<repo>`.
 

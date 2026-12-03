@@ -18,6 +18,8 @@ Make sure that you have these items:
 
 refs signs you in and opens your namespace.
 
+If you forget your password, click **Forgot password?** on the sign-in page. refs sends a reset link to your email. The link works one time and expires in 1 hour.
+
 Your username is your personal namespace. Your repositories are at `useref.dev/<username>/<repo>`.
 
 ## Create a repository

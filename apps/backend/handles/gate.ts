@@ -1,4 +1,5 @@
-import { EMAIL_PATTERN, SESSION_TTL_SECONDS, accountError, createSession, deleteSession, hashPassword, now, pendingInvite, sha256, verifyPassword } from "../auth.ts";
+import { EMAIL_PATTERN, SESSION_TTL_SECONDS, accountError, createSession, deleteSession, hashPassword, now, pendingInvite, randomToken, sha256, verifyPassword } from "../auth.ts";
+import { MIN_PASSWORD_LENGTH } from "../contract/limits.ts";
 import type { Person, Role } from "../contract/actor.ts";
 import type { Gate, PendingInvitation, Session } from "../contract/handles.ts";
 import * as mail from "../mail.ts";
@@ -12,6 +13,8 @@ export async function handleTaken(db: D1Database, handle: string): Promise<boole
   const found = await db.prepare("SELECT EXISTS (SELECT 1 FROM namespaces WHERE slug = ?1) OR EXISTS (SELECT 1 FROM users WHERE handle = ?1) AS taken").bind(handle).first<number>("taken");
   return Boolean(found);
 }
+
+const RESET_TTL_SECONDS = 60 * 60;
 
 /** Opens an account that signed up while sign-up had a waitlist. False when someone took its handle first. */
 async function activate(db: D1Database, userId: string): Promise<boolean> {
@@ -78,6 +81,37 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
 
     async signOut(token) {
       await deleteSession(db, token);
+    },
+
+    async requestPasswordReset(input) {
+      const { success } = await env.LOGIN_LIMITER.limit({ key: `reset:${input.ip}` });
+      if (!success) return problem("rate_limited", "Too many attempts. Try again in a minute.");
+      const email = input.email.trim().toLowerCase();
+      if (!EMAIL_PATTERN.test(email)) return invalid("Enter a valid email address.", "email");
+      const user = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+      if (!user) return ok();
+      const token = randomToken();
+      const at = now();
+      await db.batch([
+        db.prepare("DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?").bind(user.id, at),
+        db.prepare("INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)").bind(await sha256(token), user.id, at + RESET_TTL_SECONDS),
+      ]);
+      mail.send(env, ctx, mail.passwordReset(email, `${env.PUBLIC_ORIGIN}/reset-password/${token}`));
+      return ok();
+    },
+
+    async resetPassword(input) {
+      if (typeof input.password !== "string" || input.password.length < MIN_PASSWORD_LENGTH) return invalid(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, "password");
+      const userId = await db.prepare("DELETE FROM password_resets WHERE token_hash = ? AND expires_at > ? RETURNING user_id").bind(await sha256(input.token), now()).first<string>("user_id");
+      if (!userId) return invalid("This reset link is invalid, has expired, or was already used. Ask for a new one.");
+      await db.batch([
+        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(input.password), userId),
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+      ]);
+      if (!(await activate(db, userId))) return problem("conflict", "Your password changed, but someone took your username before your account opened. Sign up again with another email.");
+      const token = await createSession(db, userId);
+      captureAccountEvent(env, ctx, { name: "account.signed_in", userId });
+      return ok(session(token));
     },
 
     async invitation(token) {

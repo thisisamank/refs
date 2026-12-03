@@ -26,12 +26,24 @@ function setup() {
   return { sqlite, sent, pending, gate: backend.gate(), refsAs };
 }
 
-test("sign-up opens the account at once", async () => {
-  const { sqlite, gate, refsAs } = setup();
+test("sign-up opens the account at once, and a reset link sets a new password one time", async () => {
+  const { sqlite, sent, pending, gate, refsAs } = setup();
   const signedUp = await gate.signUp({ name: "Dana", handle: "dana", email: "Dana@Example.com", password: "first-password", ip: "1" });
   assert.ok(signedUp.ok);
   assert.equal((await refsAs(signedUp.value.token)).viewer.person?.email, "dana@example.com");
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM namespaces WHERE slug = 'dana' AND kind = 'user'").get()!.n, 1);
+
+  assert.ok((await gate.requestPasswordReset({ email: "nobody@example.com", ip: "1" })).ok);
+  assert.ok((await gate.requestPasswordReset({ email: "dana@example.com", ip: "1" })).ok);
+  await Promise.all(pending);
+  const link = sent.find((mail) => mail.to === "dana@example.com")!.text.match(/reset-password\/([0-9a-f]+)/)!;
+  assert.equal(sent.filter((mail) => mail.to === "nobody@example.com").length, 0);
+
+  const reset = await gate.resetPassword({ token: link[1], password: "second-password" });
+  assert.ok(reset.ok);
+  assert.equal((await refsAs(signedUp.value.token)).viewer.person, null);
+  assert.ok((await gate.signIn({ email: "dana@example.com", password: "second-password", ip: "1" })).ok);
+  assert.equal((await gate.resetPassword({ token: link[1], password: "third-password" })).ok, false);
   sqlite.close();
 });
 

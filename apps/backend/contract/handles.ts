@@ -107,6 +107,10 @@ export interface Gate {
   /** Creates the account and its namespace, and signs the person in. */
   signUp(input: SignUpInput): Promise<Outcome<Session>>;
   signIn(input: SignInInput): Promise<Outcome<Session>>;
+  /** Emails a one-hour reset link when the address has an account. Succeeds either way, so it does not reveal who has an account. */
+  requestPasswordReset(input: { readonly email: string; readonly ip: string }): Promise<Outcome>;
+  /** Sets a new password from a reset link, ends every other session, and signs the person in. The link works once. */
+  resetPassword(input: { readonly token: string; readonly password: string }): Promise<Outcome<Session>>;
   signOut(sessionToken: string): Promise<void>;
   /** Throws `not_found` when the token is unknown, used or expired. */
   invitation(token: string): Promise<PendingInvitation>;

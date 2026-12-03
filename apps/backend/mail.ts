@@ -79,6 +79,18 @@ export function newSignup(origin: string, to: string, person: { name: string; em
   };
 }
 
+export function passwordReset(to: string, link: string): Mail {
+  return {
+    to,
+    subject: "Reset your refs password",
+    heading: "Reset your password",
+    paragraphs: ["Use the button below to choose a new password. Signing in with it ends your other sessions."],
+    link: { label: "Choose a new password", href: link },
+    note: "This link works once and expires in 1 hour.",
+    reason: `You received this email because someone asked to reset the password of ${to}. If it was not you, ignore this email. Your password does not change.`,
+  };
+}
+
 export function invited(to: string, org: string, inviter: string, link: string): Mail {
   return {
     to,
