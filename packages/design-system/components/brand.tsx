@@ -1,12 +1,16 @@
 import { Link } from "../provider";
 import { cn } from "../ui/cn";
 
-/** The Pair: a person (the filled orange circle) and an agent (the hollow ring) that overlap, working on the same thing. */
+/** Merge: two agent rings flow into one main line, which stops short of the orange dot. The last step, the decision, is yours. */
 export function LogoMark({ className = "size-[1.15em]" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <circle cx="9" cy="12" r="5.6" fill="#f6821f" />
-      <circle cx="15" cy="12" r="5.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
+      <g fill="none" stroke="currentColor" strokeLinecap="round">
+        <circle cx="7" cy="3.6" r="1.9" strokeWidth="1.6" />
+        <circle cx="17" cy="3.6" r="1.9" strokeWidth="1.6" />
+        <path d="M7 6.3C7 12.25 12 10.75 12 16M17 6.3C17 12.25 12 10.75 12 16" strokeWidth="2" />
+      </g>
+      <circle cx="12" cy="20.4" r="2.3" fill="#f6821f" />
     </svg>
   );
 }

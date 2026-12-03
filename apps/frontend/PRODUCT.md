@@ -42,7 +42,7 @@ The headline is "Stop reading diffs. Start reading decisions." Agents push thous
 
 ## Brand Commitments
 
-- Name: refs. Logo: the Pair (a filled orange circle, the person, that overlaps a hollow ring, the agent) beside `refs` in the UI sans, semibold. Use `LogoMark` and `Wordmark` from `@refs/design-system`.
+- Name: refs. Logo: Merge (two hollow agent rings whose lines flow into one main line, which stops short of an orange decision dot) beside `refs` in the UI sans, semibold. Use `LogoMark` and `Wordmark` from `@refs/design-system`.
 - refs has its own visual world, not Cloudflare's and not GitHub's. It is a calm ink interface: neutral surfaces, cards on soft rings, one line diagram as the signature. Work is a line of decisions: branches are lines, decisions are stations, merges are interchanges.
 - The design method is Apple's Human Interface Guidelines, applied where they fit the web, with Linear as a second reference. `DESIGN.md` holds the rules.
 - The theme follows the system. The reader can pick System, Light or Dark.
