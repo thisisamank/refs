@@ -29,7 +29,7 @@ test("a repository agent replaces the shared and built-in agent of the same hand
   const { env } = setup();
   assert.equal((await openHostedAgents(env, admin, "ns", null, true).save({ ...input, handle: "reviewer", instructions: "Shared review rules." })).ok, true);
   assert.equal((await openHostedAgents(env, admin, "ns", "r1", true).save({ ...input, handle: "reviewer", instructions: "Repo review rules." })).ok, true);
-  const list = await listAgents(env.DB, "ns", "r1");
+  const list = (await listAgents(env.DB, "ns", "r1")).filter((agent) => agent.handle === "reviewer");
   assert.deepEqual(list.map((agent) => [agent.scope, agent.handle, agent.replaced]), [["repo", "reviewer", false], ["namespace", "reviewer", true], ["builtin", "reviewer", true]]);
   assert.equal((await resolveAgent(env, "ns", "r1", "reviewer"))?.instructions, "Repo review rules.");
   assert.equal((await resolveAgent(env, "ns", "other", "reviewer"))?.instructions, "Shared review rules.");

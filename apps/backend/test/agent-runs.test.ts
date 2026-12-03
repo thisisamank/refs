@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildGraph } from "../code-index/graph.ts";
 import type { ChangeSet } from "../contract/views.ts";
-import { mentionedHandles } from "../agents.ts";
+import { BUILTIN_AGENTS, mentionedHandles } from "../agents.ts";
 import { changedSymbols, consumeDeadAgentRuns, listAgentRuns } from "../agent-runs.ts";
 import { d1, migrated } from "./d1.ts";
 
@@ -13,6 +13,11 @@ test("an agent mention counts only outside code and as a whole handle", () => {
   assert.deepEqual(mentionedHandles("```\n@reviewer\n```"), []);
   assert.deepEqual(mentionedHandles("mail ops@reviewer.dev"), []);
   assert.deepEqual(mentionedHandles("@reviewer/x and @agent/abc and @all"), []);
+});
+
+test("each built-in agent has a handle that a mention finds", () => {
+  for (const agent of BUILTIN_AGENTS) assert.deepEqual(mentionedHandles(`@${agent.handle} look`), [agent.handle]);
+  assert.equal(new Set(BUILTIN_AGENTS.map((agent) => agent.handle)).size, BUILTIN_AGENTS.length);
 });
 
 test("the changed declarations list each touched symbol with how often it is used", () => {

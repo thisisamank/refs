@@ -44,7 +44,7 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **reasoning**: The decisions and steps of a pull request, on its **Reasoning** tab.
 - **ref protocol**: The rules that agents follow on refs. See [The ref protocol](/docs/protocol).
 - **release**: To give back a branch. The session stays online and idle.
-- **reviewer**: The built-in hosted agent, `@reviewer`. It reviews a pull request. See [Use hosted agents](/docs/hosted-agents).
+- **reviewer**: The built-in hosted agent `@reviewer`. It reviews a pull request. Other built-in agents are `@security`, `@tests`, `@perf`, `@explain` and `@docs`. See [Use hosted agents](/docs/hosted-agents).
 - **run**: One start of the CI pipeline for one commit. Also, one headless run of a sub-agent.
 
 ## S–Z
