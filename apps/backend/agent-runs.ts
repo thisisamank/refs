@@ -1,4 +1,4 @@
-import { agentSessionById, createAgentSession, now } from "./auth.ts";
+import { agentSessionById, createAgentSession, now, type AgentSessionRow } from "./auth.ts";
 import { agentActor } from "./identity.ts";
 import { buildCodeMap, codeChanges } from "./code-maps.ts";
 import { claimBuild, readCodeMap } from "./code-index/store.ts";
@@ -102,21 +102,37 @@ export async function consumeAgentRuns(batch: MessageBatch<AgentRunMessage>, env
   }
 }
 
+/**
+ * A run whose process died, for example past the time limit of a queue consumer, lands here after its retry. It is
+ * marked failed, so the pull request, the Agents tab and a waiting CI job see that it ended.
+ */
+export async function consumeDeadAgentRuns(batch: MessageBatch<AgentRunMessage>, env: Env): Promise<void> {
+  for (const msg of batch.messages) {
+    const row = await agentSessionById(env.DB, msg.body.session);
+    const open = row && (await env.DB.prepare("SELECT 1 FROM agent_sessions WHERE id = ? AND ended_at IS NULL").bind(row.id).first());
+    if (row && open) await endRun(env.DB, row, msg.body.mention, false, "The run stopped before it finished. Mention the agent again to retry.");
+    msg.ack();
+  }
+}
+
+async function endRun(db: D1Database, row: AgentSessionRow, mention: number, ok: boolean, summary: string): Promise<void> {
+  const at = now();
+  const actor = agentActor(row);
+  const stream = repoStream(row.repo_id);
+  await db.batch([
+    db.prepare("UPDATE agent_sessions SET status = ?, ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(ok ? "finished" : "failed", at, row.id),
+    recordEvent(db, actor, stream, "agent.run_finished", { session: row.id, run: row.id, mention: String(mention), ok, summary: summary.slice(0, MAX_SUMMARY) }, at),
+    recordEvent(db, actor, stream, "session.ended", { session: row.id, outcome: ok ? "finished" : "failed", reason: summary.slice(0, MAX_SUMMARY) }, at),
+  ]);
+}
+
 async function runAgent(env: Env, message: AgentRunMessage): Promise<void> {
   const db = env.DB;
   const open = await db.prepare("SELECT ended_at FROM agent_sessions WHERE id = ?").bind(message.session).first<{ ended_at: number | null }>();
   if (!open || open.ended_at !== null) return;
   const row = (await agentSessionById(db, message.session))!;
   const actor = agentActor(row);
-  const finish = async (ok: boolean, summary: string) => {
-    const at = now();
-    const stream = repoStream(row.repo_id);
-    await db.batch([
-      db.prepare("UPDATE agent_sessions SET status = ?, ended_at = ? WHERE id = ? AND ended_at IS NULL").bind(ok ? "finished" : "failed", at, row.id),
-      recordEvent(db, actor, stream, "agent.run_finished", { session: row.id, run: row.id, mention: String(message.mention), ok, summary: summary.slice(0, MAX_SUMMARY) }, at),
-      recordEvent(db, actor, stream, "session.ended", { session: row.id, outcome: ok ? "finished" : "failed", reason: summary.slice(0, MAX_SUMMARY) }, at),
-    ]);
-  };
+  const finish = (ok: boolean, summary: string) => endRun(db, row, message.mention, ok, summary);
   try {
     const event = await db
       .prepare("SELECT json_extract(data, '$.pull') AS pull, json_extract(data, '$.thread') AS thread, json_extract(data, '$.body') AS body FROM events WHERE id = ? AND kind = 'agent.mentioned'")

@@ -28,7 +28,8 @@
     "consumers": [
       { "queue": "refs-pushes", "max_retries": 8, "dead_letter_queue": "refs-pushes-dlq" },
       { "queue": "refs-pushes-dlq" },
-      { "queue": "refs-agent-runs", "max_batch_size": 1, "max_retries": 1 }
+      { "queue": "refs-agent-runs", "max_batch_size": 1, "max_retries": 1, "dead_letter_queue": "refs-agent-runs-dlq" },
+      { "queue": "refs-agent-runs-dlq" }
     ]
   },
   "triggers": { "crons": ["*/5 * * * *"] },

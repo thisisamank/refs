@@ -1,6 +1,6 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { agentProgressForCi, cliApi, consumePushes, consumeAgentRuns, startAgentForCi, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage, type AgentRunMessage } from "@refs/backend";
+import { agentProgressForCi, cliApi, consumePushes, consumeAgentRuns, consumeDeadAgentRuns, startAgentForCi, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage, type AgentRunMessage } from "@refs/backend";
 
 export { RepoHub, UserHub } from "@refs/backend";
 export { JobRunner, JobSlots, RunHub } from "@refs/ci/runtime";
@@ -90,6 +90,10 @@ function provider(origin: string): OAuthProvider<Env> {
 export default {
   fetch: (request, env, ctx) => provider(new URL(request.url).origin).fetch(request, withHints(env, ctx), ctx),
   queue: (batch, env, ctx) =>
-    batch.queue === "refs-agent-runs" ? consumeAgentRuns(batch as MessageBatch<AgentRunMessage>, withHints(env, ctx)) : consumePushes(batch as MessageBatch<PushMessage>, withHints(env, ctx), ctx),
+    batch.queue === "refs-agent-runs"
+      ? consumeAgentRuns(batch as MessageBatch<AgentRunMessage>, withHints(env, ctx))
+      : batch.queue === "refs-agent-runs-dlq"
+        ? consumeDeadAgentRuns(batch as MessageBatch<AgentRunMessage>, withHints(env, ctx))
+        : consumePushes(batch as MessageBatch<PushMessage>, withHints(env, ctx), ctx),
   scheduled: (_controller, env, ctx) => reconcilePushes(withHints(env, ctx)),
 } satisfies ExportedHandler<Env, PushMessage | AgentRunMessage>;

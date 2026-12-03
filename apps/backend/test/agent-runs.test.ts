@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildGraph } from "../code-index/graph.ts";
 import type { ChangeSet } from "../contract/views.ts";
 import { mentionedHandles } from "../agents.ts";
-import { changedSymbols, listAgentRuns } from "../agent-runs.ts";
+import { changedSymbols, consumeDeadAgentRuns, listAgentRuns } from "../agent-runs.ts";
 import { d1, migrated } from "./d1.ts";
 
 test("an agent mention counts only outside code and as a whole handle", () => {
@@ -51,4 +51,23 @@ test("the run list shows who started each run, where it stands, and the steps of
   assert.deepEqual(runs[0].steps, [{ step: 1, at: 11, thinking: "Read the diff first.", tools: ["read_file(a.ts)"] }]);
   assert.equal(runs[1].steps, null);
   assert.deepEqual((await listAgentRuns(d1(sqlite), "r1", "s2"))[1].steps, []);
+});
+
+test("a dead run is marked failed once, and a run that already ended stays as it is", async () => {
+  const sqlite = migrated();
+  sqlite.exec(`INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'refs', 'refs', 'org', 0);
+    INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@x', 'Aman', '', 0);
+    INSERT INTO repos (id, namespace_id, name, artifacts_name, default_branch, visibility, description, created_at, creator_id) VALUES ('r1', 'ns', 'source', 'a', 'main', 'private', '', 0, 'u1');
+    INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, status, created_at, expires_at, last_seen_at) VALUES ('s1', 'h1', 'u1', 'r1', 'refs:reviewer', 'running', 10, 99999, 10), ('s2', 'h2', 'u1', 'r1', 'refs:reviewer', 'finished', 10, 99999, 10);
+    UPDATE agent_sessions SET ended_at = 20 WHERE id = 's2';`);
+  const acked: string[] = [];
+  const batch = (session: string) => ({ messages: [{ body: { session, mention: 5 }, ack: () => acked.push(session) }] }) as unknown as MessageBatch<{ session: string; mention: number }>;
+  const env = { DB: d1(sqlite) } as unknown as Env;
+  await consumeDeadAgentRuns(batch("s1"), env);
+  await consumeDeadAgentRuns(batch("s1"), env);
+  await consumeDeadAgentRuns(batch("s2"), env);
+  assert.deepEqual(acked, ["s1", "s1", "s2"]);
+  assert.equal((sqlite.prepare("SELECT status FROM agent_sessions WHERE id = 's1'").get() as { status: string }).status, "failed");
+  const finished = sqlite.prepare("SELECT session_id, json_extract(data, '$.ok') AS ok, json_extract(data, '$.mention') AS mention FROM events WHERE kind = 'agent.run_finished'").all();
+  assert.deepEqual(finished.map((row) => ({ ...row })), [{ session_id: "s1", ok: 0, mention: "5" }]);
 });
