@@ -1,3 +1,4 @@
+import { listAgentRuns } from "../agent-runs.ts";
 import { openHostedAgents } from "../agents.ts";
 import { now } from "../auth.ts";
 import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt, tipCommit } from "../browse.ts";
@@ -273,6 +274,11 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     async hostedAgents() {
       if (!policy.member) raise("not_found", "Only members see a repository's agents.");
       return openHostedAgents(env, policy, record.namespace_id, record.id, policy.canAdminRepo(facts));
+    },
+
+    async agentRuns(open) {
+      if (!policy.member) raise("not_found", "Only members see a repository's agents.");
+      return listAgentRuns(db, record.id, open);
     },
   };
 }

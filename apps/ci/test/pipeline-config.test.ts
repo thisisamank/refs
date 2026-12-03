@@ -148,3 +148,19 @@ test("on is a key, not the YAML 1.1 boolean", () => {
 test("a file over 64 KB is refused before parsing", () => {
   assert.deepEqual(problems(parsePipeline(`# ${"x".repeat(64 * 1024)}\njobs: {}`)), [": The file is larger than 64 KB."]);
 });
+
+test("an agent job names a hosted agent and an optional prompt, and takes no container keys", () => {
+  const pipeline = valid(parsePipeline("jobs:\n  test:\n    steps: [npm test]\n  review:\n    agent: '@reviewer'\n    prompt: Check the retry logic.\n    needs: test\n"));
+  const review = pipeline.jobs.get("review")!;
+  assert.deepEqual(review.agent, { handle: "reviewer", prompt: "Check the retry logic." });
+  assert.deepEqual(review.needs, ["test"]);
+  assert.equal(review.timeoutMinutes, 20);
+  assert.deepEqual(review.steps, [{ name: "@reviewer", run: "Check the retry logic." }]);
+  assert.equal(pipeline.jobs.get("test")!.agent, null);
+  assert.deepEqual(problems(parsePipeline("jobs:\n  review:\n    agent: reviewer\n    image: node\n    steps: [ls]\n")), [
+    "jobs.review.image: An agent job takes only agent, prompt, needs and timeout_minutes.",
+    "jobs.review.steps: An agent job takes only agent, prompt, needs and timeout_minutes.",
+  ]);
+  assert.deepEqual(problems(parsePipeline("jobs:\n  review:\n    agent: Not A Handle\n")), ["jobs.review.agent: Must be the handle of a hosted agent, such as reviewer."]);
+  assert.ok(problems(parsePipeline("jobs:\n  test:\n    prompt: hi\n    steps: [ls]\n")).includes("jobs.test.prompt: Only an agent job takes a prompt. Add agent, or remove prompt."));
+});

@@ -46,6 +46,7 @@ import type {
   WaitlistEntry,
   NamespaceRef,
   HostedAgent,
+  AgentRunView,
 } from "./views.ts";
 
 /**
@@ -240,6 +241,8 @@ export interface Repo {
   settings(): Promise<RepoSettings>;
   ci(): RepoCi;
   hostedAgents(): Promise<HostedAgents>;
+  /** The recent runs of hosted agents here. `open` also loads the steps of that finished run. */
+  agentRuns(open: Id | null): Promise<AgentRunView[]>;
 }
 
 export interface RepoSettings {

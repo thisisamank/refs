@@ -1,6 +1,7 @@
-import type { HostedAgent, HostedAgents, ModelProvider } from "@refs/backend/contract";
-import { AgentAvatar, Badge, Banner, Button, Input, InputArea, LayerCard, LinkButton, Select } from "@refs/design-system";
-import { PlusIcon } from "@refs/design-system/icons";
+import type { AgentRunView, HostedAgent, HostedAgents, ModelProvider } from "@refs/backend/contract";
+import { AgentAvatar, Ago, Badge, Banner, Button, Empty, Input, InputArea, LayerCard, LinkButton, Select } from "@refs/design-system";
+import { CheckCircleIcon, CircleNotchIcon, PlusIcon, RobotIcon, WarningCircleIcon } from "@refs/design-system/icons";
+import { AppLink } from "./link";
 import { useState } from "react";
 import { Form, redirect, useNavigation } from "react-router";
 import { failed, formText } from "../lib/session";
@@ -163,4 +164,74 @@ function AgentEditor({ agent, customizing, level }: { agent: HostedAgent | null;
       </Form>
     </LayerCard>
   );
+}
+
+const RUN_TEXT: Record<AgentRunView["state"], string> = { working: "is working", answered: "answered", failed: "did not finish" };
+
+/** The recent runs of the repository's agents. A run that still works shows each step as it lands. */
+export function AgentActivity({ runs, repo, open, now }: { runs: readonly AgentRunView[]; repo: string; open: string | null; now: number }) {
+  return (
+    <section className="flex max-w-4xl flex-col gap-3">
+      <h2 className="m-0 text-base font-semibold">Activity</h2>
+      {runs.length === 0 ? (
+        <LayerCard>
+          <Empty size="sm" icon={<RobotIcon size={24} />} title="No agent runs yet" description="Mention an agent on a pull request, or add an agent job to .refs/ci.yml." />
+        </LayerCard>
+      ) : (
+        <LayerCard className="divide-y divide-hairline">
+          {runs.map((run) => (
+            <div key={run.session} className="flex flex-col gap-2 p-4">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <RunIcon state={run.state} />
+                <AgentAvatar name={run.handle} size="xs" />
+                <span className="font-medium">@{run.handle}</span>
+                <span className="text-muted">{RUN_TEXT[run.state]}</span>
+                {run.pull !== null && (
+                  <AppLink href={`/${repo}/pulls/${run.pull}`} className="text-accent-text">
+                    on #{run.pull}
+                  </AppLink>
+                )}
+                {run.via === "ci" && <Badge variant="outline">CI</Badge>}
+                <span className="text-compact text-faint">
+                  for {run.person} · <Ago at={run.startedAt} now={now} />
+                </span>
+              </div>
+              {run.summary && run.state !== "working" && <p className="m-0 text-compact text-muted [overflow-wrap:anywhere]">{run.summary}</p>}
+              {run.steps ? (
+                <RunSteps steps={run.steps} working={run.state === "working"} />
+              ) : null}
+              {run.state !== "working" && (
+                <AppLink href={open === run.session ? "?" : `?run=${run.session}`} className="text-compact text-accent-text">
+                  {open === run.session ? "Hide thinking" : "Show thinking"}
+                </AppLink>
+              )}
+            </div>
+          ))}
+        </LayerCard>
+      )}
+    </section>
+  );
+}
+
+function RunSteps({ steps, working }: { steps: NonNullable<AgentRunView["steps"]>; working: boolean }) {
+  if (!steps.length) return <p className="m-0 text-compact text-muted">{working ? "Reading the pull request…" : "This run recorded no steps."}</p>;
+  return (
+    <ol className="m-0 flex list-none flex-col gap-2 rounded-control bg-sunken p-3">
+      {steps.map((step) => (
+        <li key={step.step} className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted">
+            Step {step.step}
+            {step.tools.length ? ` · ${step.tools.join(" · ")}` : " · writing the answer"}
+          </span>
+          {step.thinking && <p className="m-0 line-clamp-4 text-compact whitespace-pre-wrap text-faint [overflow-wrap:anywhere]">{step.thinking}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function RunIcon({ state }: { state: AgentRunView["state"] }) {
+  if (state === "answered") return <CheckCircleIcon size={14} className="text-success" />;
+  if (state === "failed") return <WarningCircleIcon size={14} className="text-danger" />;
+  return <CircleNotchIcon size={14} className="animate-spin motion-reduce:animate-none" />;
 }

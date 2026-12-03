@@ -444,3 +444,19 @@ export interface HostedAgent {
   /** A repository agent with the same handle replaces a namespace or built-in agent in that repository. */
   readonly replaced: boolean;
 }
+
+/** One run of a hosted agent, for the Agents tab. */
+export interface AgentRunView {
+  readonly session: Id;
+  readonly handle: string;
+  /** The person the run acts for: who mentioned the agent, or who started the CI run. */
+  readonly person: string;
+  readonly pull: number | null;
+  readonly via: "mention" | "ci";
+  readonly startedAt: Timestamp;
+  readonly endedAt: Timestamp | null;
+  readonly state: "working" | "answered" | "failed";
+  readonly summary: string | null;
+  /** Each model turn, for a run that still works or that the reader opened; null when not loaded. */
+  readonly steps: readonly { readonly step: number; readonly at: Timestamp; readonly thinking: string; readonly tools: readonly string[] }[] | null;
+}

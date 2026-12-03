@@ -6,6 +6,7 @@ export type InstanceSize = (typeof INSTANCE_SIZES)[number];
 
 export const DEFAULT_SIZE: InstanceSize = "standard-2";
 export const DEFAULT_TIMEOUT_MINUTES = 60;
+export const AGENT_TIMEOUT_MINUTES = 20;
 export const MAX_TIMEOUT_MINUTES = 360;
 
 /** A built-in image, optionally pinned to a dated release (`rust@2026-12`). Images deploy with the Worker, so a repo cannot bring its own. */
@@ -21,8 +22,16 @@ export interface CacheSpec {
   readonly paths: readonly string[];
 }
 
+/** A job that runs a hosted agent on the run's pull request instead of shell steps in a container. */
+export interface AgentTask {
+  readonly handle: string;
+  /** What the job asks the agent, added to the agent's own instructions. Empty asks for the instructions alone. */
+  readonly prompt: string;
+}
+
 export interface Job {
   readonly name: string;
+  readonly agent: AgentTask | null;
   readonly image: ImageRef;
   readonly size: InstanceSize;
   readonly needs: readonly string[];

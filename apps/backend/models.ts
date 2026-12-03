@@ -19,14 +19,14 @@ export interface ModelChoice {
 
 export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
 export type ChatMessage = { role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string };
-type Completion = { choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[] };
+type Completion = { choices?: { message?: { content?: string | null; tool_calls?: ToolCall[]; reasoning_content?: string | null; reasoning?: string | null } }[] };
 
 export class ModelError extends Error {}
 
 export const modelName = (choice: ModelChoice | null) => (choice ? `${choice.provider}/${choice.model}` : DEFAULT_MODEL);
 
-/** One chat completion. With no choice, it runs the default model on Workers AI, which refs pays for. */
-export async function chat(env: Env, choice: ModelChoice | null, messages: ChatMessage[], tools: unknown[]): Promise<ChatMessage> {
+/** One chat completion. With no choice, it runs the default model on Workers AI, which refs pays for. `thinking` is the model's reasoning, when it shares it. */
+export async function chat(env: Env, choice: ModelChoice | null, messages: ChatMessage[], tools: unknown[]): Promise<{ message: ChatMessage; thinking: string | null }> {
   const body = { messages, ...(tools.length ? { tools } : {}) };
   let out: Completion;
   if (!choice) {
@@ -43,7 +43,10 @@ export async function chat(env: Env, choice: ModelChoice | null, messages: ChatM
     out = await response.json();
   }
   const message = out.choices?.[0]?.message;
-  return { role: "assistant", content: message?.content ?? null, ...(message?.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) };
+  return {
+    message: { role: "assistant", content: message?.content ?? null, ...(message?.tool_calls?.length ? { tool_calls: message.tool_calls } : {}) },
+    thinking: message?.reasoning_content || message?.reasoning || null,
+  };
 }
 
 /** A provider error in words a person can act on. Providers echo the key in some errors, so the text never carries it. */

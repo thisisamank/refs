@@ -11,9 +11,9 @@ const REVIEWER_INSTRUCTIONS = `Review the change in this pull request.
 - Find real problems: bugs, security holes, broken callers, lost data, missing error handling at trust boundaries, race conditions.
 - Read the code around each change. Use the code map tools to see who calls a changed symbol and whether the change breaks them.
 - If the person asked a specific question, answer it first.
-- Give each finding as a list item: \`path:line\`, what is wrong, a concrete case that fails, and the fix.
-- Put the most severe finding first. Leave out style and naming unless asked.
-- If you find no real problem, say so in one sentence. Do not pad the review.`;
+- Give each finding as one list item: \`path:line\`, what breaks, and the fix, in one or two lines.
+- Put the most severe finding first. Report only what you checked. Leave out style and naming unless asked.
+- If you find no real problem, say so in one sentence.`;
 
 export const BUILTIN_AGENTS: readonly { readonly handle: string; readonly description: string; readonly instructions: string }[] = [
   { handle: "reviewer", description: "Reviews the pull request and lists real problems, the most severe first.", instructions: REVIEWER_INSTRUCTIONS },

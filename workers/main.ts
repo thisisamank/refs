@@ -1,9 +1,21 @@
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
-import { cliApi, consumePushes, consumeAgentRuns, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage, type AgentRunMessage } from "@refs/backend";
+import { agentProgressForCi, cliApi, consumePushes, consumeAgentRuns, startAgentForCi, createBackend, mcpApi, reconcilePushes, withHints, type PushMessage, type AgentRunMessage } from "@refs/backend";
 
 export { RepoHub, UserHub } from "@refs/backend";
-export { JobRunner, JobSlots, RunHub, RunPipeline } from "@refs/ci/runtime";
+export { JobRunner, JobSlots, RunHub } from "@refs/ci/runtime";
+import { RunPipeline as CiRunPipeline, type JobSpec } from "@refs/ci/runtime";
+
+/** The CI pipeline, with agent jobs wired to the hosted agents of the backend. */
+export class RunPipeline extends CiRunPipeline {
+  protected override startAgent(spec: JobSpec) {
+    return startAgentForCi(this.env as unknown as Env, spec);
+  }
+
+  protected override agentProgress(session: string) {
+    return agentProgressForCi(this.env as unknown as Env, session);
+  }
+}
 import { requestContext } from "../apps/frontend/context";
 
 const requestHandler = createRequestHandler(() => import("virtual:react-router/server-build"), import.meta.env.MODE);

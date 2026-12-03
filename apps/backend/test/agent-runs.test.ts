@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { buildGraph } from "../code-index/graph.ts";
 import type { ChangeSet } from "../contract/views.ts";
 import { mentionedHandles } from "../agents.ts";
-import { changedSymbols } from "../agent-runs.ts";
+import { changedSymbols, listAgentRuns } from "../agent-runs.ts";
+import { d1, migrated } from "./d1.ts";
 
 test("an agent mention counts only outside code and as a whole handle", () => {
   assert.deepEqual(mentionedHandles("@reviewer please look, and @security too"), ["reviewer", "security"]);
@@ -31,4 +32,23 @@ test("the changed declarations list each touched symbol with how often it is use
   const found = changedSymbols(changes, graph);
   assert.equal(found.length, 1);
   assert.match(found[0], /^lib\.ts#total \(function, exported\) lib\.ts:1-3 · used 1 times$/);
+});
+
+test("the run list shows who started each run, where it stands, and the steps of a working run", async () => {
+  const sqlite = migrated();
+  sqlite.exec(`INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'refs', 'refs', 'org', 0);
+    INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@x', 'Aman', '', 0);
+    INSERT INTO repos (id, namespace_id, name, artifacts_name, default_branch, visibility, description, created_at, creator_id) VALUES ('r1', 'ns', 'source', 'a', 'main', 'private', '', 0, 'u1');
+    INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, status, created_at, expires_at, last_seen_at) VALUES ('s1', 'h1', 'u1', 'r1', 'refs:reviewer', 'running', 10, 99999, 10), ('s2', 'h2', 'u1', 'r1', 'refs:security', 'finished', 5, 99999, 5), ('s3', 'h3', 'u1', 'r1', 'claude-code', 'running', 1, 99999, 1);
+    UPDATE agent_sessions SET ended_at = 8 WHERE id = 's2';
+    INSERT INTO events (stream, kind, data, actor_kind, actor_id, session_id, created_at) VALUES
+      ('repo:r1', 'agent.mentioned', '{"session":"s1","pull":2,"comment":7}', 'human', 'u1', NULL, 10),
+      ('repo:r1', 'agent.mentioned', '{"session":"s2","pull":3,"comment":null}', 'human', 'u1', NULL, 5),
+      ('repo:r1', 'agent.step', '{"session":"s1","step":1,"thinking":"Read the diff first.","tools":["read_file(a.ts)"]}', 'agent', 's1', 's1', 11),
+      ('repo:r1', 'agent.run_finished', '{"session":"s2","ok":true,"summary":"No real problem."}', 'agent', 's2', 's2', 8);`);
+  const runs = await listAgentRuns(d1(sqlite), "r1", null);
+  assert.deepEqual(runs.map((run) => [run.handle, run.state, run.pull, run.via, run.summary]), [["reviewer", "working", 2, "mention", null], ["security", "answered", 3, "ci", "No real problem."]]);
+  assert.deepEqual(runs[0].steps, [{ step: 1, at: 11, thinking: "Read the diff first.", tools: ["read_file(a.ts)"] }]);
+  assert.equal(runs[1].steps, null);
+  assert.deepEqual((await listAgentRuns(d1(sqlite), "r1", "s2"))[1].steps, []);
 });
