@@ -111,3 +111,21 @@ test("with no session token, the credential helper answers git with your own sig
   signIn("agents");
   assert.equal(helper(`${origin}/refs/demo.git`), "");
 });
+
+test("the credential helper gives a session token only to git that the agent runs, and your sign-in to everyone else", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "refs-cli-"));
+  const other = spawn("sleep", ["30"]);
+  t.after(() => (other.kill(), fs.rmSync(home, { recursive: true, force: true })));
+  const origin = "https://refs.example";
+  const remote = `${origin}/refs/demo.git`;
+  const helper = () => execFileSync(process.execPath, [CLI, "credential", "get"], { env: { ...process.env, REFS_HOME: home }, input: `protocol=https\nhost=refs.example\npath=refs/demo.git\n\n`, encoding: "utf8" });
+  const hold = (owners: Record<number, string>) => fs.writeFileSync(path.join(home, "git-tokens.json"), JSON.stringify({ [remote]: owners }));
+  fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify({ origin, scope: "agents git", accessToken: "u:g:secret", expiresAt: Date.now() / 1000 + 3600 }));
+
+  hold({ [other.pid!]: TOKEN });
+  assert.equal(helper(), "username=x-token\npassword=u:g:secret\n");
+  hold({ [other.pid!]: "refs_agent_other", [process.pid]: TOKEN });
+  assert.equal(helper(), `username=x-token\npassword=${TOKEN}\n`);
+  hold({ 999999: TOKEN });
+  assert.equal(helper(), "username=x-token\npassword=u:g:secret\n");
+});

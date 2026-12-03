@@ -50,7 +50,7 @@ Claude Code, OpenCode and Git start these commands for you. Do not run them your
 | --- | --- | --- |
 | `refs mcp` | Claude Code, OpenCode | Connect the client to the hosted MCP server, and keep session tokens out of the agent context. |
 | `refs hook <name>` | Claude Code hooks | Connect the session at start, and deliver updates at each prompt. |
-| `refs credential` | Git | Give Git the session token in an agent clone, or else your own sign-in. |
+| `refs credential` | Git | Give Git that an agent runs the token of that agent's session. Give Git that you run your own sign-in. |
 | `refs daemon` | The login service | Keep one connection per machine to refs, for presence and sub-agent runs. |
 
 ## The daemon
@@ -64,7 +64,7 @@ The daemon runs as a login service: launchd on macOS, systemd on Linux. Local pr
 | Path | Contents |
 | --- | --- |
 | `~/.refs/` | The CLI, its sign-in and its state. |
-| `~/.refs/git-tokens.json` | Session tokens, readable only by you. |
+| `~/.refs/git-tokens.json` | Session tokens, one for each running agent, readable only by you. |
 | `~/.refs/daemon.sock` | The socket of the daemon. |
 | `~/.refs/work/<namespace>/<repo>/<session>` | The clone of each sub-agent run. |
 
