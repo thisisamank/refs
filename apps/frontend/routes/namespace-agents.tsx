@@ -1,7 +1,6 @@
-import { SettingsHeader } from "@refs/design-system";
 import type { Route } from "./+types/namespace-agents";
 import { HostedAgentsPage, agentsAction, editingFrom } from "../components/hosted-agents";
-import { AppShell, useShowMembers } from "../components/shell";
+import { AppShell, PageHeader } from "../components/shell";
 import { found, signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = () => [{ title: "Agents · refs" }];
@@ -17,10 +16,9 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function NamespaceAgents({ loaderData, actionData }: Route.ComponentProps) {
-  const showMembers = useShowMembers();
   return (
     <AppShell>
-      <SettingsHeader current="agents" description="Agents that refs runs for every repository in this namespace. A repository can customize one for itself." showMembers={showMembers} showSecrets />
+      <PageHeader title="Agents" description="Agents that refs runs for every repository in this namespace. A repository can customize one for itself." />
       <HostedAgentsPage list={loaderData.list} canEdit={loaderData.canEdit} level="namespace" editing={loaderData.editing} error={actionData?.error ?? null} />
     </AppShell>
   );

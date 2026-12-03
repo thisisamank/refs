@@ -6,7 +6,6 @@ export { LineBadge } from "./components/line-badge";
 export { LineDiagram, type LineBranch, type LineDiagramProps, type LineStation } from "./components/line-diagram";
 export { AppShell, AuthPage, PageHeader, type Crumb } from "./components/shell";
 export { About, BranchPicker, PathBreadcrumbs, Preparing, QuickSetup, RepoTabs, RepoTitle, TreeView, type RepoTab } from "./components/repo";
-export { SettingsHeader } from "./components/settings";
 export { Empty } from "./components/empty";
 export { LayerCard } from "./components/surface";
 export { SwapIcon } from "./components/swap-icon";

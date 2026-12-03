@@ -35,10 +35,3 @@ export function AppShell({ crumbs, subnav, keeps, full, children }: { crumbs?: C
   );
 }
 
-export function useShowMembers(): boolean {
-  return useRouteLoaderData<typeof rootLoader>("root")?.can.manageMembers ?? false;
-}
-
-export function useShowSecrets(): boolean {
-  return useRouteLoaderData<typeof rootLoader>("root")?.can.manageCiSecrets ?? false;
-}

@@ -1,8 +1,8 @@
-import { Banner, SettingsHeader } from "@refs/design-system";
+import { Banner } from "@refs/design-system";
 import { data } from "react-router";
 import type { Route } from "./+types/namespace-secrets";
 import { SecretTable } from "../components/secret-table";
-import { AppShell, useShowMembers } from "../components/shell";
+import { AppShell, PageHeader } from "../components/shell";
 import { failed, formText, found, signedIn } from "../lib/session";
 
 export const meta: Route.MetaFunction = () => [{ title: "CI secrets · refs" }];
@@ -22,10 +22,9 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function NamespaceSecrets({ loaderData, actionData }: Route.ComponentProps) {
-  const showMembers = useShowMembers();
   return (
     <AppShell>
-      <SettingsHeader current="secrets" description={`Secrets every repository in ${loaderData.namespace} can use in CI. A repository secret of the same name wins.`} showMembers={showMembers} showSecrets />
+      <PageHeader title="CI secrets" description={`Secrets every repository in ${loaderData.namespace} can use in CI. A repository secret of the same name wins.`} />
       <div className="flex max-w-3xl flex-col gap-4">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         <SecretTable secrets={loaderData.secrets} empty="Add a token that many repositories share, such as a registry token." />

@@ -3,8 +3,7 @@ import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/members";
 import type { Role } from "@refs/backend/contract";
 import { Avatar } from "@refs/design-system";
-import { SettingsHeader } from "@refs/design-system";
-import { AppShell, useShowMembers, useShowSecrets } from "../components/shell";
+import { AppShell, PageHeader } from "../components/shell";
 import { formatDate } from "@refs/design-system";
 import { failed, formText, found, signedIn } from "../lib/session";
 
@@ -39,14 +38,12 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Members({ loaderData, actionData }: Route.ComponentProps) {
-  const showMembers = useShowMembers();
-  const showSecrets = useShowSecrets();
   const navigation = useNavigation();
   const inviting = navigation.state === "submitting" && navigation.formData?.get("intent") === "invite";
   const { roles, members, invitations, userId } = loaderData;
   return (
     <AppShell>
-      <SettingsHeader current="members" description="Invite people and see who belongs to this namespace." showMembers={showMembers} showSecrets={showSecrets} />
+      <PageHeader title="Members" description="Invite people and see who belongs to this namespace." />
       <div className="flex max-w-4xl flex-col gap-6">
         {actionData?.error && <Banner variant="error" description={actionData.error} />}
         {actionData?.invite && (
