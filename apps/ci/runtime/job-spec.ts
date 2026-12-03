@@ -8,8 +8,6 @@ import type { Outcome } from "../runs/run.ts";
 export interface JobSpec {
   readonly runId: string;
   readonly job: string;
-  /** The key of the namespace's job slots. */
-  readonly slots: string;
   readonly repo: string;
   readonly sha: string;
   readonly ref: string;

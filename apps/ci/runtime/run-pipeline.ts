@@ -3,6 +3,7 @@ import type { Advance } from "../runs/run.ts";
 import type { RunState } from "../runs/states.ts";
 import type { CiEnv } from "./ci-env.ts";
 import { failedJob, type JobResult, type JobSpec } from "./job-spec.ts";
+import { SLOTS } from "./job-slots.ts";
 import { approvalEvent, jobRunnerName } from "./run-id.ts";
 
 export interface RunParams {
@@ -50,12 +51,12 @@ export class RunPipeline extends WorkflowEntrypoint<CiEnv, RunParams> {
     });
   }
 
-  /** Waits out the environment's timer, then for a free slot in the namespace, then runs the job and frees the slot. */
+  /** Waits out the environment's timer, then for a free slot in refs, then runs the job and frees the slot. */
   async #runJob(step: WorkflowStep, runId: string, job: string, waitSeconds: number): Promise<string> {
     const hub = this.env.RUN_HUB.getByName(runId);
     if (waitSeconds > 0) await step.sleep(`wait ${job}`, waitSeconds * 1000);
     const spec = await step.do(`spec ${job}`, async (): Promise<JobSpec> => hub.spec(job));
-    const slots = this.env.JOB_SLOTS.getByName(spec.slots);
+    const slots = this.env.JOB_SLOTS.getByName(SLOTS);
     const key = jobRunnerName(runId, job);
     const leaseMs = (spec.timeoutMinutes + STEP_MARGIN_MINUTES) * 60_000;
     for (let attempt = 0; ; attempt++) {
@@ -67,7 +68,7 @@ export class RunPipeline extends WorkflowEntrypoint<CiEnv, RunParams> {
       if (slot === "taken") break;
       if (attempt + 1 >= MAX_SLOT_WAITS) {
         return step.do(`no slot ${job}`, async (): Promise<string> => {
-          await hub.record(job, failedJob("The namespace ran its limit of jobs for 2 hours, so this job never got a slot."));
+          await hub.record(job, failedJob("refs ran its limit of jobs for 2 hours, so this job never got a slot."));
           return "failed";
         });
       }

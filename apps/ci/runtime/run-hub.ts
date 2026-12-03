@@ -130,7 +130,7 @@ export class RunHub extends DurableObject<CiEnv> {
     const { meta, pipeline } = this.#load();
     const definition = pipeline.jobs.get(job);
     if (!definition) throw new Error(`No job named ${job}.`);
-    return { runId: meta.runId, job, slots: meta.namespaceId, repo: meta.repo, sha: meta.sha, ref: meta.ref, image: definition.image.name, size: definition.size, steps: definition.steps, timeoutMinutes: definition.timeoutMinutes };
+    return { runId: meta.runId, job, repo: meta.repo, sha: meta.sha, ref: meta.ref, image: definition.image.name, size: definition.size, steps: definition.steps, timeoutMinutes: definition.timeoutMinutes };
   }
 
   /** Opens the secrets the job names and starts masking them in its output. Only the job's runner calls it. */

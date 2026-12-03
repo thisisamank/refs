@@ -1,11 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import type { CiEnv } from "./ci-env.ts";
 
-/** ponytail: one limit for every namespace; store a limit per namespace when plans differ. */
-export const JOBS_PER_NAMESPACE = 4;
+/** The most job containers refs runs at once, across every namespace. It matches `max_instances` of the container app. */
+export const MAX_JOBS = 2;
+
+/** ponytail: one queue for all of refs; add a limit per namespace when one namespace can starve the others. */
+export const SLOTS = "all";
 
 /**
- * The running-job limit of one namespace. A job holds a lease while its container runs. A lease ends when the job
+ * The running-job limit of refs. A job holds a lease while its container runs. A lease ends when the job
  * releases it, or at its expiry, so a job whose release was lost cannot hold its slot for good.
  */
 export class JobSlots extends DurableObject<CiEnv> {
@@ -14,8 +17,8 @@ export class JobSlots extends DurableObject<CiEnv> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS leases (job TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)");
   }
 
-  /** Takes a slot for `job`, or returns false when the namespace already runs its limit. Taking it again renews it. */
-  acquire(job: string, leaseMs: number, limit = JOBS_PER_NAMESPACE): boolean {
+  /** Takes a slot for `job`, or returns false when refs already runs its limit. Taking it again renews it. */
+  acquire(job: string, leaseMs: number, limit = MAX_JOBS): boolean {
     const sql = this.ctx.storage.sql;
     const at = Date.now();
     sql.exec("DELETE FROM leases WHERE expires_at <= ?", at);
