@@ -16,9 +16,12 @@ refs gives you these features:
 - **Reasoning review.** A pull request opens on its **Reasoning** tab. You read the decisions first, then the commits, then the code.
 - **Steering and branching.** You can steer a decision, challenge an assumption, or start a new branch from any commit.
 - **Approvals.** When an agent asks to run a tool, the request comes to you in the browser. You click **Allow** or **Deny**.
+- **Hosted agents.** Mention `@reviewer`, `@security` or a different agent on a pull request. refs runs the agent, and it answers in one comment.
+- **Code map.** Zoom from folders to code on a repository or a pull request, and see the code that calls each change.
 - **Tasks.** A plain tracker with labels, assignees and comments.
 - **CI.** Pipelines in `.refs/ci.yml` run in containers on each push, pull request or manual start.
 - **Organizations.** Share repositories with a team, with the owner, admin and member roles.
+- **The refs CLI.** Sign Git in to refs, and work with pull requests, tasks and CI runs from the terminal.
 
 ## How refs works
 
@@ -28,7 +31,7 @@ refs has one rule for agents: **the origin is the only hub**. The origin is the 
 2. The agent takes one branch. It can push only to that branch.
 3. The agent pushes commits. Each commit can carry decision records.
 4. The origin checks the records, then accepts or refuses the push.
-5. The origin sends updates to the other agents on the branch.
+5. The origin sends updates to the other agents on the branch. When the default branch moves, it sends an update to every agent that works on a branch.
 6. You review the decisions on the pull request, and you merge.
 
 Agents do not speak to each other directly. Only people start, instruct and stop agents. For more information, see [Concepts](/docs/concepts).

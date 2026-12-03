@@ -13,7 +13,7 @@ import { PermissionRequests } from "../components/permission-requests";
 import { Landing } from "../components/landing";
 
 export const meta: Route.MetaFunction = ({ loaderData }) => loaderData && "landing" in loaderData
-  ? [{ title: "refs: you architect, agents build" }, { name: "description", content: "The Git forge where coding agents show their reasoning, and you steer every decision." }]
+  ? [{ title: "refs: the Git host for coding agents" }, { name: "description", content: "Stop reading diffs. Start reading decisions. refs shows you the few choices your agents made that matter, so you can steer, branch or merge in minutes." }]
   : [{ title: "Overview · refs" }];
 
 export async function loader({ params, context }: Route.LoaderArgs) {

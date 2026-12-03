@@ -1,17 +1,16 @@
-import { useId } from "react";
 import { Link } from "../provider";
 import { cn } from "../ui/cn";
 
+/** Merge: two agent rings flow into one main line, which stops short of the orange dot. The last step, the decision, is yours. */
 export function LogoMark({ className = "size-[1.15em]" }: { className?: string }) {
-  const mask = useId();
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <mask id={mask}>
-        <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#fff" />
-        <path d="M6.5 8h11M6.5 12h7M6.5 16h3" stroke="#000" strokeWidth="2.2" strokeLinecap="round" />
-      </mask>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="currentColor" mask={`url(#${mask})`} />
-      <circle cx="14.6" cy="16" r="2.1" fill="#f6821f" />
+      <g fill="none" stroke="currentColor" strokeLinecap="round">
+        <circle cx="7" cy="3.6" r="1.9" strokeWidth="1.6" />
+        <circle cx="17" cy="3.6" r="1.9" strokeWidth="1.6" />
+        <path d="M7 6.3C7 12.25 12 10.75 12 16M17 6.3C17 12.25 12 10.75 12 16" strokeWidth="2" />
+      </g>
+      <circle cx="12" cy="20.4" r="2.3" fill="#f6821f" />
     </svg>
   );
 }

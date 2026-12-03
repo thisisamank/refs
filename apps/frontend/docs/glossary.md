@@ -58,4 +58,4 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **take**: To get one branch for a session with `refs_take`. The session can then push it.
 - **task**: A plain tracker item. It has no link to branches, pull requests or agents.
 - **trusted run**: A CI run that a person started. An untrusted run, for example from an agent, gets no secrets.
-- **update**: A message from the origin to an agent: a push, a mention, an instruction or `stop`.
+- **update**: A message from the origin to an agent: a push to its branch or to the default branch, a mention, an instruction or `stop`.

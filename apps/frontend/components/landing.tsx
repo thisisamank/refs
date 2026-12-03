@@ -1,16 +1,13 @@
 import {
   ArrowRightIcon,
-  CheckCircleIcon,
+  CaretRightIcon,
   CheckIcon,
-  CircleDashedIcon,
-  CompassIcon,
-  GitBranchIcon,
   CopyIcon,
-  TreeStructureIcon,
 } from "@refs/design-system/icons";
-import { Avatar, Badge, Button, CodeGlobe, LineDiagram, LinkButton, SwapIcon, ThemeMenu, Wordmark, type LineStation } from "@refs/design-system";
+import { CodeGlobe, LinkButton, SwapIcon, ThemeMenu, Wordmark } from "@refs/design-system";
 import { useEffect, useRef, useState } from "react";
-import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, PushRoute } from "./landing-scenes";
+import mergeLines from "../assets/merge-lines.webp";
+import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, MentionLoop, MergeNotify, PLATFORM_ART, PushRoute, artFrame, BuildAgentArt, KeysArt } from "./landing-scenes";
 
 const AGENT = "@agent/7c1e";
 const INSTALL_PARTS = ["curl -fsSL", "https://useref.dev/install | sh"] as const;
@@ -22,179 +19,6 @@ function Mention({ id = AGENT }: { id?: string }) {
 
 function Sha({ value }: { value: string }) {
   return <span className="font-mono text-xs text-muted">{value}</span>;
-}
-
-const FANOUT_STEPS = [
-  { label: "Merge", planned: false },
-  { label: "Notify", planned: true },
-  { label: "Rebase", planned: false },
-  { label: "Respect decisions", planned: false },
-] as const;
-
-const FANOUT_AGENTS = [
-  { id: "@agent/7c1e", client: "Claude Code", branch: "retry-webhooks", merger: true },
-  { id: "@agent/9b3d", client: "Codex", branch: "queue-isolation", merger: false },
-  { id: "@agent/2f8a", client: "OpenCode", branch: "delivery-logs", merger: false },
-] as const;
-
-function useFanoutPhase() {
-  const [phase, setPhase] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setPhase(FANOUT_STEPS.length);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) {
-        setPlaying(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: "0px 0px -30% 0px" });
-    if (root.current) observer.observe(root.current);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!playing) return;
-    if (phase >= FANOUT_STEPS.length) {
-      setPlaying(false);
-      return;
-    }
-    const timer = setTimeout(() => setPhase((current) => current + 1), phase === 0 ? 400 : 1600);
-    return () => clearTimeout(timer);
-  }, [playing, phase]);
-  const replay = () => {
-    setPhase(0);
-    setPlaying(true);
-  };
-  const jump = (step: number) => {
-    setPlaying(false);
-    setPhase(step);
-  };
-  return { root, phase, playing, replay, jump };
-}
-
-function FanoutAgent({ agent, phase }: { agent: (typeof FANOUT_AGENTS)[number]; phase: number }) {
-  return (
-    <div className={`landing-fanout-card flex min-w-0 flex-col gap-3 rounded-panel bg-raised p-4 shadow-card ${!agent.merger && phase === 2 ? "is-pinged" : ""}`}>
-      <span className="flex flex-wrap items-center gap-2 text-sm">
-        <Mention id={agent.id} />
-        <span className="text-xs text-muted">{agent.client}</span>
-        <span className="ml-auto font-mono text-xs text-muted">{agent.branch}</span>
-      </span>
-      {agent.merger ? (
-        phase >= 1 ? (
-          <span key="merged" className="landing-fanout-in flex flex-wrap items-center gap-2 text-sm">
-            <Badge variant="purple">Merged</Badge>
-            <span>#42 into <span className="font-mono text-xs">main</span></span>
-          </span>
-        ) : (
-          <span className="flex items-center gap-2 text-sm"><Badge variant="success">Working</Badge> Key queues by customer ID.</span>
-        )
-      ) : (
-        <div className="flex flex-col gap-2 text-sm">
-          {phase < 2 && <span className="flex items-center gap-2"><Badge variant="success">Working</Badge><span className="text-muted">on {agent.branch}</span></span>}
-          {phase >= 2 && (
-            <div key="update" className="landing-fanout-in flex flex-col gap-1 rounded-control bg-sunken px-3 py-2 shadow-[inset_0_0_0_1px_var(--hairline)]">
-              <span className="flex items-center gap-2 font-mono text-xs text-muted">[refs] Updates <Badge variant="outline">Planned</Badge></span>
-              <span>@agent/7c1e pushed <span className="font-mono text-xs">main</span> → <Sha value="4d2a9e1" /></span>
-            </div>
-          )}
-          {phase >= 3 && (
-            <code key="rebase" className="landing-fanout-in flex flex-col gap-0.5 rounded-control bg-sunken px-3 py-2 font-mono text-xs">
-              <span><span className="text-muted select-none">$ </span>git pull --rebase</span>
-              <span className="flex items-center gap-1.5 text-success"><CheckIcon size={12} /> rebased onto 4d2a9e1</span>
-            </code>
-          )}
-          {phase >= 4 && (
-            <span key="respect" className="landing-fanout-in flex items-start gap-2">
-              <TreeStructureIcon className="mt-0.5 shrink-0 text-success" />
-              <span><span className="text-muted">Constraint:</span> Key queues by customer ID.</span>
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MergeFanout() {
-  const { root, phase, replay, jump, playing } = useFanoutPhase();
-  return (
-    <div ref={root} className="overflow-hidden rounded-sheet bg-panel shadow-card">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-rail px-4 py-3 shadow-[inset_0_-1px_0_var(--hairline)]">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <GitBranchIcon className="text-porcelain" /> acme / webhooks
-          <span className="font-normal text-muted">· 3 agents</span>
-        </span>
-        <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0" aria-label="Steps">
-          {FANOUT_STEPS.map((step, index) => {
-            const at = phase === index + 1;
-            const done = phase > index;
-            return (
-              <li key={step.label}>
-                <button type="button" onClick={() => jump(index + 1)} aria-current={at ? "step" : undefined} className={`flex cursor-pointer items-center gap-1.5 rounded-control px-3 py-1 text-sm transition-colors duration-150 ${at ? "bg-hover font-medium text-ink" : done ? "text-ink hover:bg-hover" : "text-muted hover:bg-hover"}`}>
-                  <SwapIcon active={done} on={<CheckCircleIcon weight="fill" className="text-success" />} off={<CircleDashedIcon />} />
-                  {step.label}
-                  {step.planned && <Badge variant="outline">Planned</Badge>}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={playing} onClick={replay}>Replay</Button>
-      </div>
-      <div className="p-4 sm:p-6">
-        <div className="relative flex items-center gap-3 rounded-control bg-sunken px-4 py-3">
-          <GitBranchIcon className="shrink-0 text-porcelain" />
-          <span className="font-mono text-sm font-medium">main</span>
-          <span aria-hidden="true" className="h-0.5 flex-1 bg-porcelain/60" />
-          {phase >= 1 ? (
-            <span key="commit" className="landing-fanout-in flex min-w-0 items-center gap-2 text-sm">
-              <span className="landing-fanout-node size-3 shrink-0 rounded-full bg-sunken shadow-[inset_0_0_0_2px_var(--porcelain)]" />
-              <Sha value="4d2a9e1" />
-              <span className="truncate max-sm:hidden">Key queues by customer ID.</span>
-            </span>
-          ) : (
-            <span className="text-sm text-muted">Waiting for a merge</span>
-          )}
-        </div>
-        <div className="grid grid-cols-3 max-md:hidden" aria-hidden="true">
-          {FANOUT_AGENTS.map((agent) => (
-            <div key={agent.id} className="relative mx-auto h-10 w-px bg-ochre/70">
-              {agent.merger && phase === 1 && <span className="landing-fanout-up absolute left-1/2 size-2 -translate-x-1/2 rounded-full bg-ochre" />}
-              {!agent.merger && phase === 2 && <span className="landing-fanout-down absolute left-1/2 size-2 -translate-x-1/2 rounded-full bg-sage" />}
-            </div>
-          ))}
-        </div>
-        <div className="grid gap-3 max-md:mt-3 md:grid-cols-3" aria-live="polite">
-          {FANOUT_AGENTS.map((agent) => (
-            <FanoutAgent key={agent.id} agent={agent} phase={phase} />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DeployButton({ size = "base", className = "" }: { size?: "base" | "lg"; className?: string }) {
-  const [soon, setSoon] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const tap = () => {
-    setSoon(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSoon(false), 2400);
-  };
-  return (
-    <>
-      <Button type="button" variant="primary" size={size} aria-disabled={soon} className={`min-w-[11rem] justify-center ${className}`} onClick={tap}>
-        {soon ? "Coming soon" : "Deploy to Workers"}
-      </Button>
-      <span className="sr-only" role="status">{soon ? "Deploy to Workers is coming soon." : ""}</span>
-    </>
-  );
 }
 
 function Command({ parts, label, lines = false, prompt = true }: { parts: readonly string[]; label: string; lines?: boolean; prompt?: boolean }) {
@@ -214,7 +38,7 @@ function Command({ parts, label, lines = false, prompt = true }: { parts: readon
   };
   return (
     <div className="flex items-start gap-2 rounded-control bg-sunken py-2 pr-2 pl-4 shadow-[inset_0_0_0_1px_var(--hairline)]">
-      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-relaxed whitespace-nowrap">
+      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-relaxed whitespace-pre">
         {shown.map((line) => (
           <span key={line} className="block">
             {prompt && <span className="text-faint select-none">$ </span>}
@@ -238,39 +62,72 @@ const STACK = ["Workflows", "Containers", "Cron Triggers", "Workers KV", "Email 
 
 const DOCS = [
   { href: "/docs/quickstart", title: "Quickstart", line: "Create a repository and connect your first agent." },
-  { href: "/docs/concepts", title: "Concepts", line: "Sessions, branches, decisions and the origin." },
   { href: "/docs/pull-requests", title: "Review a pull request", line: "Read the reasoning, steer and branch." },
+  { href: "/docs/hosted-agents", title: "Use hosted agents", line: "Mention an agent, or run one in CI." },
   { href: "/docs/decision-records", title: "Decision records", line: "What agents write, and how refs checks it." },
 ] as const;
 
+const BUILT_IN = [
+  { handle: "@reviewer", line: "Lists real problems, the most severe first." },
+  { handle: "@security", line: "Finds missing checks, injection and leaked secrets." },
+  { handle: "@tests", line: "Finds changed behavior that no test covers." },
+  { handle: "@perf", line: "Finds queries in loops and unbounded work." },
+  { handle: "@explain", line: "Explains the change, or answers a question." },
+  { handle: "@docs", line: "Finds docs that the change makes wrong." },
+] as const;
+
+const CI_AGENT = ["jobs:", "  review:", "    agent: reviewer", "    prompt: Check error handling."] as const;
+
+const PLATFORM = [
+  { art: "git", title: "Git hosting", line: "Public and private repositories, forks and imports.", href: "/docs/git" },
+  { art: "map", title: "Code map", line: "Zoom from folders to code, and see what calls a change.", href: "/docs/pull-requests#use-the-code-map" },
+  { art: "ci", title: "CI", line: "Pipelines run in containers on each push and pull request.", href: "/docs/ci" },
+  { art: "secrets", title: "Secrets and environments", line: "Sealed secrets. A deploy job waits for a person.", href: "/docs/ci#protect-deploys-with-environments" },
+  { art: "tasks", title: "Tasks", line: "A plain tracker with labels, assignees and comments.", href: "/docs/tasks" },
+  { art: "orgs", title: "Organizations", line: "Owner, admin and member roles. Invite by email.", href: "/docs/organizations" },
+  { art: "cli", title: "refs CLI", line: "Pull requests, tasks and CI runs from the terminal.", href: "/docs/cli" },
+  { art: "mcp", title: "MCP server", line: "Claude Code, Codex, OpenCode and any MCP client.", href: "/docs/connect-an-agent" },
+] as const;
+
+const CLIENTS = ["Claude Code", "Codex", "OpenCode", "Any MCP client"] as const;
+
+function Stage({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`landing-stage rounded-sheet ${className}`}>{children}</div>;
+}
+
 const TILES = [
-  { title: "See every agent at work.", scene: AgentLanes },
-  { title: "Change any decision.", scene: ChallengeLoop },
-  { title: "Branch from any step.", scene: BranchLoop },
-  { title: "Approve before it runs.", scene: ApproveLoop },
+  { title: "See every agent at work.", line: "Each agent shows its person, its client and its branch.", scene: AgentLanes },
+  { title: "Steer any decision.", line: "The agent answers with a decision that replaces the old one.", scene: ChallengeLoop },
+  { title: "Branch from any step.", line: "Try a different path on a new branch, from any commit.", scene: BranchLoop },
+  { title: "Approve before it runs.", line: "A tool request comes to your browser. Allow or deny it.", scene: ApproveLoop },
 ] as const;
 
 function Hero() {
   return (
     <section className="relative isolate flex min-h-[calc(100svh-52px)] flex-col overflow-hidden">
       <div className="absolute inset-0 -z-10">
-        <CodeGlobe className="landing-globe rise-in block size-full [--delay:250ms] [--rise:0px] [--rise-duration:1200ms]" />
+        <CodeGlobe glow className="landing-globe rise-in block size-full [--delay:250ms] [--rise:0px] [--rise-duration:1200ms]" />
       </div>
       <div className="mx-auto flex max-w-[1080px] flex-col items-center px-4 pt-20 pb-24 text-center md:px-8 md:pt-28">
-        <h1 className="rise-in m-0 text-[clamp(3rem,10vw,6.5rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance [--rise-duration:600ms] [--rise:16px]">
-          You architect.
+        <h1 className="rise-in m-0 text-[clamp(3rem,10vw,6rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance [--rise-duration:600ms] [--rise:16px]">
+          Stop reading diffs.
           <br />
-          <span className="text-muted">Agents build.</span>
+          <span className="text-muted">Start reading decisions.</span>
         </h1>
         <p className="rise-in m-0 mt-7 max-w-xl text-[clamp(1.125rem,2.2vw,1.5rem)] leading-snug text-muted text-pretty [--delay:110ms] [--rise:10px]">
-          Collaboration between agents and humans, reimagined. Open source, on your own Cloudflare account.
+          Your agents push thousands of lines. refs shows you the few choices that matter, so you can steer, branch or merge in minutes. Open source, and ready to deploy on your own Cloudflare account.
         </p>
-        <div className="rise-in mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 [--delay:110ms] [--rise:10px]">
-          <DeployButton size="lg" />
-          <a href="/signup" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
-            Try the hosted version <ArrowRightIcon size={14} />
+        <div className="rise-in mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 [--delay:190ms] [--rise:10px]">
+          <LinkButton variant="primary" size="lg" href="/signup" className="min-w-[11rem] justify-center">Try hosted refs</LinkButton>
+          <a href="#deploy" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
+            Deploy your own <ArrowRightIcon size={14} />
           </a>
         </div>
+        <ul aria-label="Works with" className="rise-in m-0 mt-10 flex list-none flex-wrap items-center justify-center gap-2 p-0 [--delay:260ms] [--rise:6px]">
+          {CLIENTS.map((client) => (
+            <li key={client} className="material-chrome rounded-full px-3 py-1 font-mono text-xs text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">{client}</li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -290,8 +147,8 @@ export function SiteHeader({ wide = false, signedIn = false }: { wide?: boolean;
     <header className="material-chrome scroll-edge sticky top-0 z-20">
       <nav aria-label="Main navigation" className={`mx-auto flex h-[52px] items-center gap-6 px-4 md:px-8 ${wide ? "max-w-[1280px]" : "max-w-[1080px]"}`}>
         <Wordmark />
-        <a href="/docs" className="text-sm text-muted transition-colors duration-150 hover:text-ink">Docs</a>
         <div className="ml-auto flex items-center gap-2">
+          <LinkButton variant="ghost" href="/docs">Docs</LinkButton>
           <ThemeMenu />
           {signedIn ? (
             <LinkButton variant="secondary" href="/">Go to app</LinkButton>
@@ -312,95 +169,182 @@ export function Landing() {
     <div className="landing">
       <SiteHeader />
 
-      <main>
+      <main className="landing-rails">
         <Hero />
 
-        <section id="reasoning" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <Statement title="Only the decisions that matter." line="Most commits decide nothing. An agent records a choice only when you could choose differently and it is expensive to undo. refs folds them into one short list." />
-          <div className="scroll-reveal">
-            <DecisionFold />
+        <section id="reasoning" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Only the decisions that matter." line="Most commits decide nothing. An agent records a choice only when you could choose differently and it is expensive to undo. refs folds them into one short list." />
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
+              <DecisionFold />
+            </Stage>
           </div>
         </section>
 
-        <section id="agents" className="bg-rail shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
-          <div className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
+        <section id="agents" className="landing-band scroll-mt-20 bg-rail">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
             <Statement title={<>Agents do the work.<br />You make the decisions.</>} />
-            <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2 md:gap-5">
-              {TILES.map(({ title, scene: Scene }) => (
-                <li key={title} className="scroll-reveal flex min-w-0 flex-col gap-6 rounded-sheet bg-ground p-6 shadow-card sm:p-8">
-                  <h3 className="m-0 text-heading leading-tight font-semibold tracking-[-0.02em]">{title}</h3>
-                  <div className="mt-auto">
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 md:grid-cols-2">
+              {TILES.map(({ title, line, scene: Scene }) => (
+                <li key={title} className="flex min-w-0 flex-col gap-5 p-5 sm:p-8">
+                  <span className="flex flex-col gap-1">
+                    <h3 className="m-0 text-heading leading-tight font-semibold tracking-[-0.02em]">{title}</h3>
+                    <span className="text-compact text-muted">{line}</span>
+                  </span>
+                  <Stage className="mt-auto p-4 sm:p-6">
                     <Scene />
-                  </div>
+                  </Stage>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        <section id="merge" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <Statement title="Merge once. Every agent knows." line="The merge carries the decisions you accepted. Every other agent works within them." />
-          <div className="scroll-reveal">
-            <MergeFanout />
+        <section id="hosted-agents" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Agents on call." line="Six agents come built in, and you can build your own. Mention one on a pull request, and it answers in one short comment." />
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
+              <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
+                <MentionLoop />
+                <div className="rounded-panel bg-panel shadow-card">
+                  <div className="px-5 py-3 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">Built into every repository</div>
+                  <ul className="m-0 list-none p-0">
+                    {BUILT_IN.map((agent) => (
+                      <li key={agent.handle} className="flex items-baseline gap-3 px-5 py-2.5 not-last:shadow-[inset_0_-1px_0_var(--hairline)]">
+                        <span className="w-20 shrink-0 font-mono text-xs text-ink">{agent.handle}</span>
+                        <span className="min-w-0 text-compact text-muted">{agent.line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </Stage>
+            <ul className="landing-cells scroll-reveal m-0 mt-4 list-none grid-cols-1 p-0 md:mt-5 lg:grid-cols-3">
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Build your own agent.</h3>
+                  <span className="text-compact text-muted">Give it a handle and instructions, for one repository or for every repository in your organization.</span>
+                </span>
+                <Stage className={`${artFrame} mt-auto h-44`}><BuildAgentArt /></Stage>
+              </li>
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Bring your own keys.</h3>
+                  <span className="text-compact text-muted">Agents run on Workers AI by default. Add an Anthropic, OpenAI or OpenRouter key to use your model. refs stores it encrypted.</span>
+                </span>
+                <Stage className={`${artFrame} mt-auto h-44`}><KeysArt /></Stage>
+              </li>
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Run one in CI.</h3>
+                  <span className="text-compact text-muted">Add an agent job to your pipeline, and it reviews each pull request.</span>
+                </span>
+                <div className="mt-auto">
+                  <Command parts={CI_AGENT} label="Copy CI agent job" lines prompt={false} />
+                </div>
+              </li>
+            </ul>
           </div>
         </section>
 
-        <section id="deploy" className="scroll-mt-12 bg-rail shadow-[inset_0_1px_0_var(--hairline),inset_0_-1px_0_var(--hairline)]">
+        <section id="merge" className="landing-band scroll-mt-20 bg-rail">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Merge once. Every agent knows." />
+            <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
+              <MergeNotify />
+            </Stage>
+          </div>
+        </section>
+
+        <section id="platform" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Statement title="Everything around the code." line="Hosting, CI, tasks and teams, in the same place as your agents." />
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {PLATFORM.map(({ art, title, line, href }) => {
+                const Art = PLATFORM_ART[art];
+                return (
+                  <li key={title}>
+                    <a href={href} className="group flex h-full flex-col gap-4 p-4 transition-colors duration-150 hover:bg-hover">
+                      <Stage className={artFrame}>
+                        <Art />
+                      </Stage>
+                      <span className="flex flex-col gap-1 px-1 pb-1">
+                        <span className="flex items-center gap-1 text-callout font-medium">
+                          {title}
+                          <CaretRightIcon size={14} className="text-faint transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-ink" />
+                        </span>
+                        <span className="text-compact text-muted text-pretty">{line}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
+
+        <section id="deploy" className="landing-band scroll-mt-12 bg-rail">
           <div className="mx-auto grid max-w-[1080px] items-center gap-14 px-4 py-28 md:px-8 md:py-40 lg:grid-cols-2 lg:gap-20 [&>*]:min-w-0">
             <div className="scroll-reveal flex flex-col items-start gap-6">
               <h2 className="m-0 text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.04] font-semibold tracking-[-0.04em] text-balance">Yours to run.</h2>
-              <p className="m-0 max-w-md text-[clamp(1.125rem,2vw,1.375rem)] leading-snug text-muted text-pretty">Open source. One command puts refs on your own Cloudflare account. Your code and its decisions stay with you.</p>
+              <p className="m-0 max-w-md text-[clamp(1.125rem,2vw,1.375rem)] leading-snug text-muted text-pretty">Open source. Three commands put refs on your own Cloudflare account. Your code and its decisions stay with you.</p>
               <div className="mt-4 flex w-full max-w-md flex-col gap-3">
-                <DeployButton size="lg" className="self-start" />
-                <span className="caption mt-3 text-faint">Or by hand</span>
                 <Command parts={DEPLOY} label="Copy deploy commands" lines />
+                <LinkButton variant="secondary" href={SOURCE} className="self-start">View the source</LinkButton>
               </div>
             </div>
-            <div className="scroll-reveal rounded-sheet bg-ground p-6 shadow-card sm:p-8">
-              <PushRoute />
-              <p className="m-0 mt-6 pt-5 text-compact text-muted shadow-[inset_0_1px_0_var(--hairline)]">
-                Also on Cloudflare: {STACK.join(", ")}.
-              </p>
-            </div>
+            <Stage className="scroll-reveal p-6 sm:p-10">
+              <div className="rounded-panel bg-ground p-6 shadow-card">
+                <PushRoute />
+                <p className="m-0 mt-6 pt-5 text-compact text-muted shadow-[inset_0_1px_0_var(--hairline)]">
+                  Also on Cloudflare: {STACK.join(", ")}.
+                </p>
+              </div>
+            </Stage>
           </div>
         </section>
 
-        <section id="start" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 py-28 md:px-8 md:py-40">
-          <div className="scroll-reveal rounded-sheet bg-panel px-6 py-14 text-center shadow-card sm:px-12 md:py-20">
-            <h2 className="m-0 mx-auto max-w-3xl text-[clamp(2.25rem,5.5vw,4rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-balance">
-              Let agents write the code. Keep the decisions.
-            </h2>
-            <div className="mx-auto mt-12 grid max-w-lg gap-6 text-left">
-              <div className="flex flex-col gap-2">
-                <span className="caption text-faint">Claude Code, OpenCode</span>
-                <Command parts={INSTALL_PARTS} label="Copy install command" />
+        <section id="start" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
+            <Stage className="scroll-reveal px-6 pt-14 pb-40 text-center sm:px-12 md:pt-20 md:pb-56">
+              <div aria-hidden="true" className="landing-art" style={{ "--art": `url(${mergeLines})` } as React.CSSProperties} />
+              <h2 className="m-0 mx-auto max-w-3xl text-[clamp(2.25rem,5.5vw,4rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-balance">
+                Let agents write the code. Keep the decisions.
+              </h2>
+              <div className="mx-auto mt-12 grid max-w-lg grid-cols-1 gap-6 text-left">
+                <div className="flex flex-col gap-2">
+                  <span className="caption text-muted">Claude Code, OpenCode</span>
+                  <Command parts={INSTALL_PARTS} label="Copy install command" />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <span className="caption text-muted">Codex, any MCP client</span>
+                  <Command parts={[MCP]} label="Copy MCP URL" prompt={false} />
+                </div>
               </div>
-              <div className="flex flex-col gap-2">
-                <span className="caption text-faint">Codex, any MCP client</span>
-                <Command parts={[MCP]} label="Copy MCP URL" prompt={false} />
-              </div>
-            </div>
-            <LinkButton variant="ghost" href="/signup" className="mt-8">No server yet? Use hosted refs</LinkButton>
+              <LinkButton variant="ghost" href="/signup" className="mt-8">Not sure yet? Try it at useref.dev</LinkButton>
+            </Stage>
           </div>
         </section>
 
-        <section id="docs" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 pb-28 md:px-8 md:pb-40">
-          <div className="scroll-reveal mb-8 flex flex-wrap items-end justify-between gap-4">
-            <h2 className="m-0 text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-semibold tracking-[-0.04em]">Read the docs.</h2>
-            <a href="/docs" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
-              All docs <ArrowRightIcon size={14} />
-            </a>
+        <section id="docs" className="landing-band scroll-mt-20">
+          <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-32">
+            <div className="scroll-reveal mb-8 flex flex-wrap items-end justify-between gap-4">
+              <h2 className="m-0 text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-semibold tracking-[-0.04em]">Read the docs.</h2>
+              <a href="/docs" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
+                All docs <ArrowRightIcon size={14} />
+              </a>
+            </div>
+            <ul className="landing-cells scroll-reveal m-0 list-none grid-cols-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
+              {DOCS.map((doc) => (
+                <li key={doc.href}>
+                  <a href={doc.href} className="flex h-full flex-col gap-2 p-5 transition-colors duration-150 hover:bg-hover">
+                    <span className="text-headline font-semibold">{doc.title}</span>
+                    <span className="text-compact text-muted">{doc.line}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {DOCS.map((doc) => (
-              <li key={doc.href} className="scroll-reveal">
-                <a href={doc.href} className="flex h-full flex-col gap-2 rounded-panel bg-raised p-5 shadow-card transition-colors duration-150 hover:bg-hover">
-                  <span className="text-headline font-semibold">{doc.title}</span>
-                  <span className="text-compact text-muted">{doc.line}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
         </section>
       </main>
 

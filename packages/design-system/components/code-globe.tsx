@@ -55,8 +55,9 @@ const arcPoint = (a: Vec, b: Vec, t: number): Vec => {
 /**
  * A globe of code that turns slowly, with agents, people, a waiting approval and a merge on its surface.
  * `horizon` is where the top of the globe sits, as a share of the height; `scale` grows the globe.
+ * `glow` lights the arcs and the markers in dark mode. The code, the grid and the labels stay sharp.
  */
-export function CodeGlobe({ className, horizon = 0.5, scale = 1 }: { className?: string; horizon?: number; scale?: number }) {
+export function CodeGlobe({ className, horizon = 0.5, scale = 1, glow = false }: { className?: string; horizon?: number; scale?: number; glow?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -177,6 +178,11 @@ export function CodeGlobe({ className, horizon = 0.5, scale = 1 }: { className?:
         trace((t) => fromLatLon(lat, t * 360), 120, lat === 0 ? 0.14 : 0.08);
       }
 
+      const lit = glow && document.documentElement.dataset.mode !== "light";
+      if (lit) {
+        ctx.shadowColor = colors.porcelain;
+        ctx.shadowBlur = 8;
+      }
       ctx.lineWidth = 1.5;
       for (const [from, to] of ARCS) {
         const a = markers.get(from)!.at;
@@ -231,7 +237,9 @@ export function CodeGlobe({ className, horizon = 0.5, scale = 1 }: { className?:
             ctx.stroke();
           }
         }
+        if (lit) ctx.shadowBlur = 8;
         if (width < 640 || z < 0.3 || sy < height * 0.52) continue;
+        ctx.shadowBlur = 0;
         ctx.globalAlpha = Math.min(1, (z - 0.3) * 3);
         ctx.textAlign = "left";
         const label = ctx.measureText(marker.label).width;
@@ -250,6 +258,7 @@ export function CodeGlobe({ className, horizon = 0.5, scale = 1 }: { className?:
         ctx.fillStyle = marker.kind === "needs" ? colors.needs : colors.ink;
         ctx.fillText(marker.label, left + 8, sy + 0.5);
       }
+      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     };
 
@@ -289,7 +298,7 @@ export function CodeGlobe({ className, horizon = 0.5, scale = 1 }: { className?:
       theme.disconnect();
       view.disconnect();
     };
-  }, [horizon, scale]);
+  }, [horizon, scale, glow]);
 
   return <canvas ref={canvas} aria-hidden="true" className={className} />;
 }
