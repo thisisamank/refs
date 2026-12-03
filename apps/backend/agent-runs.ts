@@ -7,6 +7,7 @@ import { MAX_BODY_LENGTH } from "./contract/limits.ts";
 import type { AgentRunView, ChangeSet, CodeGraph, CodeSymbol } from "./contract/views.ts";
 import { branchChanges, diffRows } from "./diff.ts";
 import { recordEvent, repoStream } from "./events.ts";
+import { readTreeAt } from "./browse.ts";
 import { readRefs } from "./git.ts";
 import { onPull, type MentionSubject } from "./mentions.ts";
 import { commentOnPull, findPull, findThread } from "./pulls.ts";
@@ -251,10 +252,22 @@ function tools(handle: ArtifactsRepo, head: string, graph: CodeGraph | null): Re
       return lines.slice(from - 1, to).map((line, index) => `${from + index} ${line}`).join("\n") + (to < lines.length ? `\n… ${lines.length - to} more lines` : "");
     },
   };
-  if (!graph) return { read_file: read };
+  const list: Tool = {
+    description: "Lists the files and folders in one folder at the pull request's head commit. Use an empty path for the root.",
+    parameters: { type: "object", properties: { path: { type: "string" } } },
+    async run({ path }) {
+      const segments = typeof path === "string" ? path.split("/").filter(Boolean) : [];
+      const [commit] = await handle.log({ ref: head, limit: 1 });
+      const entries = commit && (await readTreeAt(handle, commit.treeHash, segments).catch(() => null));
+      if (!entries) return `${segments.join("/") || "The root"} is not a folder at this commit.`;
+      return entries.slice(0, MAX_LISTED * 4).map((entry) => (entry.type === "tree" ? `${entry.name}/` : entry.name)).join("\n");
+    },
+  };
+  if (!graph) return { read_file: read, list_files: list };
   const byId = new Map(graph.symbols.map((symbol) => [symbol.id, symbol]));
   return {
     read_file: read,
+    list_files: list,
     find_symbol: {
       description: "Finds declarations by name in the code map: functions, classes, methods, types and constants.",
       parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
@@ -296,7 +309,7 @@ async function converse(env: Env, choice: ModelChoice | null, system: string, re
   const schema = Object.entries(available).map(([name, tool]) => ({ type: "function", function: { name, description: tool.description, parameters: tool.parameters } }));
   for (let step = 0; step < MAX_STEPS; step++) {
     const last = step === MAX_STEPS - 1;
-    if (last) messages.push({ role: "user", content: "You have no tool calls left. Write the review now." });
+    if (last) messages.push({ role: "user", content: "You have no tool calls left. Write the answer now." });
     const { message: reply, thinking } = await chat(env, choice, messages, last ? [] : schema);
     messages.push(reply);
     await record(step + 1, thinking, (reply.tool_calls ?? []).map((call) => `${call.function.name}(${describeArguments(call.function.arguments)})`)).catch(() => undefined);

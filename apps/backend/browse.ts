@@ -51,7 +51,7 @@ function summarize(commit: ArtifactsCommitMetadata): CommitSummary {
   return { hash: commit.hash, title: commit.message.split("\n")[0], author: commit.author.name, committedAt: commit.committedAt };
 }
 
-async function readTreeAt(handle: ArtifactsRepo, treeHash: string, path: string[]): Promise<ArtifactsTreeEntry[] | null> {
+export async function readTreeAt(handle: ArtifactsRepo, treeHash: string, path: string[]): Promise<ArtifactsTreeEntry[] | null> {
   let hash = treeHash;
   for (const segment of path) {
     const entries = await handle.readTree(hash);

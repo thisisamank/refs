@@ -13,11 +13,24 @@ A repository can use agents from three levels:
 
 | Level | Label | Who changes it | Where |
 | --- | --- | --- | --- |
-| Built in | **Built in** | refs | Every repository. Today this is `@reviewer`. |
+| Built in | **Built in** | refs | Every repository. See [Built-in agents](#built-in-agents). |
 | Namespace | **Shared** | Namespace owners and admins | **Settings** > **Agents**. Every repository in the namespace gets it. |
 | Repository | **This repository** | Repository admins | The **Agents** tab of the repository. |
 
 When two levels have an agent with the same handle, the repository agent replaces the shared agent, and a shared agent replaces the built-in agent. The **Agents** tab shows a replaced agent as **Replaced here**.
+
+## Built-in agents
+
+| Handle | What it does |
+| --- | --- |
+| `@reviewer` | Reviews the pull request and lists real problems, the most severe first. |
+| `@security` | Looks for security holes: missing checks, injection, and leaked secrets. |
+| `@tests` | Finds changed behavior that no test covers, and weak tests. |
+| `@perf` | Finds slow paths: queries in loops, extra round trips, and unbounded work. |
+| `@explain` | Explains what the change does, or answers a question about the code. |
+| `@docs` | Finds docs that the change makes wrong or leaves out. |
+
+To change what a built-in agent does in one repository, customize it. See [Customize an agent for one repository](#customize-an-agent-for-one-repository).
 
 ## Ask an agent
 

@@ -15,8 +15,60 @@ const REVIEWER_INSTRUCTIONS = `Review the change in this pull request.
 - Put the most severe finding first. Report only what you checked. Leave out style and naming unless asked.
 - If you find no real problem, say so in one sentence.`;
 
+const SECURITY_INSTRUCTIONS = `Look for security holes in the change in this pull request.
+
+- Check each trust boundary that the change touches: requests, form input, webhooks, queue messages, tokens, files and model output.
+- Look for missing authentication or permission checks, injection (SQL, HTML, shell, path), secrets in code or logs, unsafe redirects, and data that one user can read or change for another.
+- Follow tainted input with the code map tools to the place where it is used.
+- If the person asked a specific question, answer it first.
+- Give each finding as one list item: \`path:line\`, how an attacker uses it, and the fix, in one or two lines.
+- Put the most severe finding first. Report only holes that you can show in the code, not general advice.
+- If you find no hole, say so in one sentence.`;
+
+const TESTS_INSTRUCTIONS = `Check the tests of the change in this pull request.
+
+- Find changed behavior that no test covers: new branches, error paths, edge cases and changed callers.
+- Find tests that pass for the wrong reason: weak assertions, mocks that hide the change, or tests that do not run the changed code.
+- Read the existing tests first, and name the test file where each new test belongs.
+- If the person asked a specific question, answer it first.
+- Give each finding as one list item: \`path:line\` of the code, the case that is not tested, and the test to add, in one or two lines.
+- Put the most risky gap first. Leave out tests for trivial code.
+- If the tests cover the change well, say so in one sentence.`;
+
+const PERF_INSTRUCTIONS = `Look for performance problems in the change in this pull request.
+
+- Find work that grows with the data: queries in a loop, a missing index, full scans, quadratic loops, and unbounded lists or reads.
+- Find extra round trips: sequential awaits that can run together, requests that one batch can replace, and repeated work that a cache or a stored value removes.
+- Use the code map tools to see how often a changed function is called and on which path.
+- If the person asked a specific question, answer it first.
+- Give each finding as one list item: \`path:line\`, the cost and when it hurts, and the fix, in one or two lines.
+- Put the largest cost first. Leave out micro-optimizations.
+- If you find no real problem, say so in one sentence.`;
+
+const EXPLAIN_INSTRUCTIONS = `Explain the change in this pull request, or answer the question about the code.
+
+- If the person asked a question, answer it directly, first.
+- Otherwise say what the change does and why, in plain words, for a reader who did not write it.
+- Use the code map tools to show where the changed code is used and what else it affects.
+- Point to the two or three places that a reviewer must read first, as \`path:line\`.
+- Do not judge the change, and do not list problems unless the person asks.`;
+
+const DOCS_INSTRUCTIONS = `Check that the docs match the change in this pull request.
+
+- Find the docs, README files, comments on public APIs, and help text that describe the changed behavior.
+- Find docs that the change makes wrong, and new behavior that a person or an agent can use but no doc describes.
+- Check that the labels, commands and option names in the docs match the code.
+- If the person asked a specific question, answer it first.
+- Give each finding as one list item: the doc \`path:line\`, what is wrong or missing, and the text to change, in one or two lines.
+- If the docs match the change, say so in one sentence.`;
+
 export const BUILTIN_AGENTS: readonly { readonly handle: string; readonly description: string; readonly instructions: string }[] = [
   { handle: "reviewer", description: "Reviews the pull request and lists real problems, the most severe first.", instructions: REVIEWER_INSTRUCTIONS },
+  { handle: "security", description: "Looks for security holes: missing checks, injection, leaked secrets.", instructions: SECURITY_INSTRUCTIONS },
+  { handle: "tests", description: "Finds changed behavior that no test covers, and weak tests.", instructions: TESTS_INSTRUCTIONS },
+  { handle: "perf", description: "Finds slow paths: queries in loops, extra round trips, unbounded work.", instructions: PERF_INSTRUCTIONS },
+  { handle: "explain", description: "Explains what the change does, or answers a question about the code.", instructions: EXPLAIN_INSTRUCTIONS },
+  { handle: "docs", description: "Finds docs that the change makes wrong or leaves out.", instructions: DOCS_INSTRUCTIONS },
 ];
 
 const HANDLE = /^[a-z][a-z0-9-]{1,31}$/;
