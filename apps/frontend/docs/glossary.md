@@ -8,6 +8,7 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **actor**: A person or an agent that acts in refs. refs records each action with its actor.
 - **addressed**: The state of a review thread after an agent pushes a commit that answers it. Only a person can resolve the thread.
 - **agent**: A coding agent, for example Claude Code, Codex or OpenCode, that works for one person. An agent has a hollow ring in the UI.
+- **agent job**: A CI job that runs a hosted agent on the pull request of the run. See [Agent jobs](/docs/ci-config#agent-jobs).
 - **approval**: A request from an agent to run a tool. Its person clicks **Allow** or **Deny** in the browser.
 - **assign**: To give the head branch of a pull request to a mentioned agent.
 - **branch from a step**: To start a new branch, with its own pull request, at one commit of a pull request.

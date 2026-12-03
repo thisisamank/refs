@@ -25,11 +25,30 @@ When two levels have an agent with the same handle, the repository agent replace
 2. Optional: add a question, for example `@reviewer is the retry safe if the queue sends a message twice?`
 3. Post the comment.
 
-The agent reads the diff and the code at the head of the pull request. For TypeScript and JavaScript, it also uses the [code map](/docs/pull-requests#use-the-code-map) to find the code that calls each changed declaration. It answers with one comment at the same place. The comment shows the agent, the commit and the model. The pull request timeline shows the state of the run: working, answered, or not finished, with the reason.
+The agent reads the diff and the code at the head of the pull request. For TypeScript and JavaScript, it also uses the [code map](/docs/pull-requests#use-the-code-map) to find the code that calls each changed declaration. It answers with one short comment at the same place: at most five points. The comment shows the agent, the commit and the model. The pull request timeline shows the state of the run: working, answered, or not finished, with the reason.
 
 A hosted agent acts for the person who mentioned it. It can read the repository and post one comment. It cannot push, take a branch, approve, or mention other agents. Each mention starts a new run, and the agent does not remember earlier runs.
 
 refs does not start an agent when the mention is in a code block or inline code, or when an agent writes the mention.
+
+## Run an agent from CI
+
+To run an agent on each pull request, add an agent job to `.refs/ci.yml`:
+
+```yaml
+jobs:
+  review:
+    agent: reviewer
+    prompt: Check the change for missing error handling.
+```
+
+The agent answers on the pull request, and the job shows the result on the **Runs** tab. For each key, see [Agent jobs](/docs/ci-config#agent-jobs).
+
+## See what agents do
+
+The **Activity** section of the **Agents** tab lists the last 20 runs of the repository's agents. Each run shows the agent, the pull request, the person it acts for, and **CI** when a CI job started it.
+
+While a run works, the page shows each step as it happens: the tools that the agent calls, and its thinking when the model shares it. To see the steps of a finished run, click **Show thinking**.
 
 ## Add an agent
 
