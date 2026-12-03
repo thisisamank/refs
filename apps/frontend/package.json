@@ -6,6 +6,7 @@
     "@pierre/diffs": "^1.5.1",
     "@refs/backend": "*",
     "@refs/design-system": "*",
+    "@refs/protocol": "*",
     "isbot": "^5.2.2",
     "marked": "^18.0.14",
     "react": "^19.3.0",

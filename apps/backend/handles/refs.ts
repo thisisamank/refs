@@ -48,7 +48,7 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
   /** Gives a new, empty repository its first commit: the files that set agents up for refs. A failure leaves it empty, as if not asked. */
   async function setUpRepo(name: string, person: { readonly name: string; readonly email: string }): Promise<void> {
     const record = (await findRepoRecord(db, name))!;
-    const files = starterFiles({ repo: record.full_name, name: record.name, description: record.description, origin: deps.origin });
+    const files = starterFiles({ repo: record.full_name, name: record.name, description: record.description, origin: deps.origin, branch: record.default_branch });
     const at = now();
     const written = await writeFirstCommit(await env.ARTIFACTS.get(record.artifacts_name), record.default_branch, files, person, at, `Set up ${record.full_name} for agents on refs\n\nDecision: none`).catch((error: unknown) => ({ ok: false as const, reason: String(error) }));
     if (!written.ok) return console.error(`set-up commit not written for ${record.full_name}: ${written.reason}`);

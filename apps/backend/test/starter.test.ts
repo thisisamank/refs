@@ -9,13 +9,15 @@ import { starterFiles, writeFirstCommit } from "../starter.ts";
 const line = (text: string) => `${(text.length + 4).toString(16).padStart(4, "0")}${text}`;
 
 test("a new repository's first commit holds the agent set-up files, readable by git", async (t) => {
-  const files = starterFiles({ repo: "acme/shop", name: "shop", description: "The shop.", origin: "https://useref.dev" });
+  const files = starterFiles({ repo: "acme/shop", name: "shop", description: "The shop.", origin: "https://useref.dev", branch: "trunk" });
   assert.deepEqual(files.map((file) => file.path), ["AGENTS.md", "CLAUDE.md", "README.md"]);
   assert.match(files[0].text, /call `refs_connect` with `acme\/shop`/);
   assert.match(files[0].text, /https:\/\/useref\.dev\/llms\.txt/);
+  assert.match(files[0].text, /never `trunk`/);
+  for (const tool of ["refs_take", "refs_events", "refs_open_pull", "refs_view_pull", "refs_reply", "refs_release", "refs_end"]) assert.match(files[0].text, new RegExp(`\`${tool}\``));
   assert.equal(files[1].text, "@AGENTS.md\n");
   assert.equal(files[2].text, "# shop\n\nThe shop.\n");
-  assert.equal(starterFiles({ repo: "acme/shop", name: "shop", description: "", origin: "https://useref.dev" })[2].text, "# shop\n");
+  assert.equal(starterFiles({ repo: "acme/shop", name: "shop", description: "", origin: "https://useref.dev", branch: "main" })[2].text, "# shop\n");
 
   let sent: Uint8Array | null = null;
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {

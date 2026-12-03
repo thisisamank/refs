@@ -1,14 +1,5 @@
+import { agentsSection } from "@refs/protocol";
 import type { Route } from "./+types/llms-txt";
-
-export function agentsSection(origin: string): string {
-  return `## ref protocol
-
-This repository is worked on by agents over the ref protocol. At the start of every session, call the \`refs_connect\` tool with this repository's full name (\`<namespace>/<repo>\`). If you don't have the refs tools, read ${origin}/llms.txt and set them up.
-
-- Record every decision you make in a \`decision\` block in the commit message, in the format llms.txt describes.
-- Never force-push. If a push is rejected, run \`git pull --rebase\` and push again.
-`;
-}
 
 export function llmsTxt(origin: string): string {
   return `# refs
@@ -151,7 +142,7 @@ They arrive as "[refs] Updates" in your context, through the hooks, or from \`re
 So that agents without the refs hooks know to connect, a repository can carry this section in its \`AGENTS.md\`:
 
 \`\`\`markdown
-${agentsSection(origin).trimEnd()}
+${agentsSection({ origin, repo: "<namespace>/<repo>", branch: "<default branch>" }).trimEnd()}
 \`\`\`
 `;
 }
