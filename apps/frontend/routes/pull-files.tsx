@@ -1,6 +1,5 @@
-import { Banner, Button, Empty, InputArea } from "@refs/design-system";
-import { LayerCard } from "@refs/design-system";
-import { CheckCircleIcon, GitDiffIcon, XCircleIcon } from "@refs/design-system/icons";
+import { Banner, Empty } from "@refs/design-system";
+import { GitDiffIcon } from "@refs/design-system/icons";
 import { isReviewVerdict, pullLink, refsErrorCode } from "@refs/backend/contract";
 import { redirect, useRouteLoaderData } from "react-router";
 import type { Route } from "./+types/pull-files";
@@ -28,7 +27,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     }),
   ]);
   const comments = timeline.filter((event): event is ThreadComment => event.kind === "pull.commented" && event.data.thread !== undefined);
-  return { human: refs.viewer.agent === null, canResolve: refs.viewer.agent === null && repo.summary.can.write, agents, people: choices.people, threads, comments, mentions, changes, now: nowSeconds() };
+  return { canResolve: refs.viewer.agent === null && repo.summary.can.write, agents, people: choices.people, threads, comments, mentions, changes, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -60,7 +59,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 }
 
 export default function PullFiles({ loaderData, actionData }: Route.ComponentProps) {
-  const { human, canResolve, agents, people, threads, comments, mentions, changes, now } = loaderData;
+  const { canResolve, agents, people, threads, comments, mentions, changes, now } = loaderData;
   const { pull } = useRouteLoaderData<typeof pullLoader>("routes/pull-layout")!;
   if (!changes) return <Empty icon={<GitDiffIcon size={40} />} title="Changes unavailable" description={`The ${pull.head} or ${pull.base} branch no longer exists.`} />;
   return (
@@ -85,23 +84,6 @@ export default function PullFiles({ loaderData, actionData }: Route.ComponentPro
           ),
         }}
       />
-      {human && (
-        <LayerCard id="review" className="scroll-mt-32">
-          <LayerCard.Secondary className="text-ink">Submit review</LayerCard.Secondary>
-          <LayerCard.Primary>
-            <form method="post" className="flex flex-col gap-4">
-              <input type="hidden" name="intent" value="review" />
-              <input type="hidden" name="revision" value={changes.head} />
-              <InputArea label="Summary" name="body" rows={4} description="Summarize the revision and your decision. Markdown is supported." />
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button type="submit" name="verdict" value="comment" variant="secondary">Comment</Button>
-                <Button type="submit" name="verdict" value="request-changes" variant="secondary" icon={<XCircleIcon />}>Request changes</Button>
-                <Button type="submit" name="verdict" value="approve" variant="primary" icon={<CheckCircleIcon />}>Approve</Button>
-              </div>
-            </form>
-          </LayerCard.Primary>
-        </LayerCard>
-      )}
     </div>
   );
 }

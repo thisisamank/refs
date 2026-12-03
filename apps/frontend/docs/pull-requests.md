@@ -81,7 +81,12 @@ The thread shows next to its lines and in the conversation. When a later push ch
 
 ## Give a verdict
 
-To give a verdict on the current revision, select **Comment**, **Approve** or **Request changes**, and submit the review.
+1. At the top of the pull request, click **Review**.
+2. Optional: write a summary. Markdown works.
+3. Select **Comment**, **Approve** or **Request changes**.
+4. Click **Submit review**, or press `⌘ Enter` (`Ctrl Enter` on Windows and Linux).
+
+The verdict applies to the current revision. If someone pushes while you review, refs refuses the review. Review the new revision.
 
 ## Merge a pull request
 
