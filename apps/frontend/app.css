@@ -76,29 +76,8 @@
   to { opacity: 1; transform: none; filter: blur(0); }
 }
 
-@keyframes fanout-up {
-  from { top: 100%; opacity: 0; }
-  20% { opacity: 1; }
-  to { top: -4px; opacity: 1; }
-}
-
-@keyframes fanout-down {
-  from { top: -4px; opacity: 0; }
-  20% { opacity: 1; }
-  to { top: 100%; opacity: 1; }
-}
-
-@keyframes fanout-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--sage) 45%, transparent); }
-  100% { box-shadow: 0 0 0 10px transparent; }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .landing .landing-fanout-in { animation: fanout-in 500ms var(--ease-out) both; }
-  .landing .landing-fanout-up { animation: fanout-up 900ms var(--ease-out) both; }
-  .landing .landing-fanout-down { animation: fanout-down 900ms var(--ease-out) both; }
-  .landing .landing-fanout-card.is-pinged { animation: fanout-ping 900ms var(--ease-out) 600ms both; }
-  .landing .landing-fanout-card { transition: box-shadow 200ms var(--ease-out); }
 }
 
 /*
