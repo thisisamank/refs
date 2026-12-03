@@ -61,13 +61,13 @@ For the format, see [Decision records](/docs/decision-records).
 
 ## Reasoning, steering and branching
 
-The *reasoning* of a pull request is its list of decisions and its steps. A *step* is one commit. The **Reasoning** tab shows the decisions that still hold first, then the steps.
+The *reasoning* of a pull request is its list of decisions and its commits. The **Reasoning** tab shows the decisions that still hold first, then the commits.
 
 You act on the reasoning in three ways:
 
 - **Steer** a decision: tell the agent to change it. The agent answers with a new decision that *supersedes* the old one.
 - **Challenge** an assumption: ask the agent to prove or change it.
-- **Branch** from a step: start a new branch at that commit, with its own pull request. The first pull request stays as it is.
+- **Branch** from a commit: start a new branch at that commit, with its own pull request. The first pull request stays as it is.
 
 A merge accepts the decisions in the branch.
 

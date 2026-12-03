@@ -196,7 +196,7 @@ Components read semantic tokens, never raw hex. Dark values are listed first in 
 
 ### Hierarchy
 - **Page title** (600, 24px, 1.2, -0.022em): a page, a pull request or a task.
-- **Section title** (600, 15 to 16px): step and decision headings.
+- **Section title** (600, 15 to 16px): commit and decision headings.
 - **Body** (400, 14px root, 1.5, -0.006em). Long prose (`.markdown`) uses 15px, 1.65 and a 74ch maximum.
 - **Page tabs** (500, 14px): the underline tabs below the header.
 - **Control** (500, 13px): buttons, segmented tabs, fields, table cells, breadcrumbs.
@@ -220,7 +220,7 @@ Cards give a page its structure. Every list, table, file, comment and form sits 
 
 The root font size is 87.5%, so the interface is 14px by default and follows the reader's text size. On a phone the root is 100%: body text is 16px and a button is 40px tall. All sizes are in rem. The named sizes are `text-title` (24), `text-heading` (22), `text-headline` (16), `text-callout` (15), `text-base` (14), `text-compact` (13) and `text-xs` (12). No text is smaller than 12px.
 
-On a pull request the order is: title, status and meta row, view tabs, the line diagram, the decisions card, then the steps. The decisions card lists only the decisions that still hold, one row for each, with its reasons and the cost of a later change. A row carries the station ring of its step. The first five rows are open. A step shows its decisions as one line each, linked to the card. Sign-in pages have two columns: the form, and the product at work.
+On a pull request the order is: title, status and meta row, view tabs, the decisions card, then the commits card. What the reader must judge comes first. The decisions card lists only the decisions that still hold, one row for each. A row is closed at first and shows the decision, the short hash of its commit, and in amber the number of assumptions. One row is open at a time: it shows the reasons, the cost of a later change and Steer. The commits card looks like the History page: one row for each commit on a vertical rail, oldest first. The mark on the rail is a hollow ring for an agent and a filled blue dot for a person, with the number of decisions inside. A row opens to show the commit story, its decisions as one line each linked to the decisions card, and its files. The pull request page has no line diagram. Sign-in pages have two columns: the form, and the product at work.
 
 Check 360, 768 and 1280px. No horizontal scroll. Small icon-only controls keep a 40px target through `.hit-area`.
 
@@ -254,7 +254,7 @@ All components come from `@refs/design-system` on Base UI.
 - **Loading:** one language, the shimmer (`Shimmer`, `PageSkeleton`). There is no progress bar. On a navigation the current page stays for 150ms, then dims, then at 450ms gives way to a skeleton in the shape of the page to come. A fast navigation shows no loading state. The control the reader pressed (rail row, tab) is marked current at once. A submitted form shows its work in its button, not in the page.
 - **Dialog:** a destructive confirmation has no default button, so Return cannot confirm by accident. Focus goes to the dialog's field, or to the dialog. The confirm button of a delete the reader chose is not red. On a phone a dialog is a bottom sheet.
 - **Forms:** a form's main button is available only when the required fields have a value. A Save button is available only after a change. A button that needs more input ends with an ellipsis ("Branch from here…").
-- **Line diagram (signature):** the pull request line. Stations are hollow rings with a number. The selected station has a halo. A steered station carries a blue dot. A waiting last station carries an amber ring. The end interchange is green when merged.
+- **Line diagram (signature):** the pull request line, on the landing page. In the product the line is the vertical rail of a commit list. Stations are hollow rings with a number. The selected station has a halo. A steered station carries a blue dot. A waiting last station carries an amber ring. The end interchange is green when merged.
 - **Avatars:** a person is a filled blue circle. An agent is a hollow ring. Do not swap them.
 - **Menus and popovers:** translucent material, 12px radius, 8px rows. They grow from their trigger.
 - **Theme:** `ThemeChoices` in the account menu, `ThemeMenu` on pages without one. The swap cross-fades.
@@ -298,7 +298,7 @@ Known gaps: no global search, no swipe-down on phone sheets, no column sort in t
 - **Don't** put blur on content, or glass on glass.
 - **Don't** use `transition: all`, `scale(0)` or `ease-in`.
 - **Don't** animate frequent controls (menu items, tabs, rail rows, checkboxes) on press.
-- **Don't** replace the line diagram with a flat commit list.
+- **Don't** draw a commit list without its rail and marks. The rail is the line.
 - **Don't** import an icon library directly in a route or a component. Add the icon to `icons.tsx`.
 
 ## Motion

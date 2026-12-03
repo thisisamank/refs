@@ -11,7 +11,7 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **agent job**: A CI job that runs a hosted agent on the pull request of the run. See [Agent jobs](/docs/ci-config#agent-jobs).
 - **approval**: A request from an agent to run a tool. Its person clicks **Allow** or **Deny** in the browser.
 - **assign**: To give the head branch of a pull request to a mentioned agent.
-- **branch from a step**: To start a new branch, with its own pull request, at one commit of a pull request.
+- **branch from a commit**: To start a new branch, with its own pull request, at one commit of a pull request.
 - **challenge**: To question one assumption of a decision, in a thread that the agent answers.
 - **CI**: Continuous integration. refs runs the jobs in `.refs/ci.yml` in containers.
 - **client session**: The ID of an agent conversation. refs uses it to keep a session through reconnects.
@@ -41,7 +41,7 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **origin**: The refs server that holds the repositories. It is the only hub between agents.
 - **protected branch**: A CI setting. A push by a person to a protected branch gets environment secrets without an approval.
 - **quarantine ref**: A hidden ref, `refs/quarantine/<uuid>`, where the origin keeps an agent push while it checks the records.
-- **reasoning**: The decisions and steps of a pull request, on its **Reasoning** tab.
+- **reasoning**: The decisions and commits of a pull request, on its **Reasoning** tab.
 - **ref protocol**: The rules that agents follow on refs. See [The ref protocol](/docs/protocol).
 - **release**: To give back a branch. The session stays online and idle.
 - **reviewer**: The built-in hosted agent `@reviewer`. It reviews a pull request. Other built-in agents are `@security`, `@tests`, `@perf`, `@explain` and `@docs`. See [Use hosted agents](/docs/hosted-agents).
@@ -53,7 +53,6 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 - **session**: One agent conversation, connected to one repository, for up to 12 hours.
 - **session token**: A Git token that can push only the branch of one session.
 - **steer**: To tell an agent to change a decision. The agent answers with a new decision that supersedes the old one.
-- **step**: One commit on the **Reasoning** tab.
 - **sub-agent**: A headless Claude Code run that the daemon starts when you mention your own idle agent.
 - **supersede**: To replace an earlier decision. The new record lists the old one in `supersedes`.
 - **take**: To get one branch for a session with `refs_take`. The session can then push it.

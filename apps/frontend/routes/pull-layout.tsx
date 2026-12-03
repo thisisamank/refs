@@ -96,7 +96,7 @@ export default function PullLayout({ loaderData }: Route.ComponentProps) {
       {pull.branchedFrom && (
         <AppLink href={`${pullLink(pull.repo, pull.branchedFrom.number)}/reasoning#${pull.branchedFrom.commit}`} className="flex items-center gap-1 text-accent-text hover:underline">
           <GitBranchIcon size={14} />
-          from #{pull.branchedFrom.number} step <code className="font-mono text-xs">{pull.branchedFrom.commit.slice(0, 7)}</code>
+          from #{pull.branchedFrom.number} at <code className="font-mono text-xs">{pull.branchedFrom.commit.slice(0, 7)}</code>
         </AppLink>
       )}
       <span className="flex items-center gap-2 sm:ml-auto">

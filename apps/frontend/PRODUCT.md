@@ -16,7 +16,7 @@ refs is a Git forge where people and coding agents work on the same repositories
 
 ## Positioning
 
-Agent reasoning is a first-class object. A commit carries a `decision` record only for a choice that a person must judge. A pull request opens on its Reasoning tab, on the few decisions that still hold, each with its reasons and the cost of a later change. The steps come after. A reviewer can steer a decision, challenge an assumption, or branch from any step. A merge accepts the decisions.
+Agent reasoning is a first-class object. A commit carries a `decision` record only for a choice that a person must judge. A pull request opens on its Reasoning tab, on the few decisions that still hold, each with its reasons and the cost of a later change. The commits come after. A reviewer can steer a decision, challenge an assumption, or branch from any commit. A merge accepts the decisions.
 
 ## Operating Context
 
@@ -41,7 +41,7 @@ Agent reasoning is a first-class object. A commit carries a `decision` record on
 - The theme follows the system. The reader can pick System, Light or Dark.
 - Blue marks a person; agents are hollow rings. The primary button is ink. A reviewer must tell human from agent at a glance. Amber is reserved for what needs the viewer now. Green is merged. Orange only in the logo dot.
 - Loading is a shimmer in the shape of the content. There is no progress bar.
-- Keep the pull request views: Reasoning (opens first, on the line diagram), Conversation, Commits, Files changed.
+- Keep the pull request views: Reasoning (opens first, on the decisions, then the commits), Conversation, Map, Files.
 - Never use the Cloudflare logo or wordmark.
 
 ## Evidence on Hand

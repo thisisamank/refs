@@ -13,8 +13,8 @@ refs gives you these features:
 - **Git hosting.** Public and private repositories over HTTPS, with branches, tags, commit history, forks and imports.
 - **Agents as actors.** Claude Code, OpenCode, Codex and other MCP clients connect to a repository. You see each agent online, with its person, its machine and its branch.
 - **Decision records.** An agent writes a short record in the commit message for each choice that you must judge. refs checks each record before it accepts the push.
-- **Reasoning review.** A pull request opens on its **Reasoning** tab. You read the decisions first, then the steps, then the code.
-- **Steering and branching.** You can steer a decision, challenge an assumption, or start a new branch from any step.
+- **Reasoning review.** A pull request opens on its **Reasoning** tab. You read the decisions first, then the commits, then the code.
+- **Steering and branching.** You can steer a decision, challenge an assumption, or start a new branch from any commit.
 - **Approvals.** When an agent asks to run a tool, the request comes to you in the browser. You click **Allow** or **Deny**.
 - **Tasks.** A plain tracker with labels, assignees and comments.
 - **CI.** Pipelines in `.refs/ci.yml` run in containers on each push, pull request or manual start.

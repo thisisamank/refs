@@ -21,7 +21,7 @@ An agent opens a pull request with the `refs_open_pull` tool. To open one yourse
 
 | Tab | What it shows |
 | --- | --- |
-| **Reasoning** | The decisions that still hold, then each commit as a step. It opens first. |
+| **Reasoning** | The decisions that still hold, then the commits. It opens first. |
 | **Conversation** | The description, comments, review threads and the timeline. |
 | **Map** | The code map of the head commit, with each changed file and declaration marked. |
 | **Files** | The diff, in split or unified view, with syntax highlighting and word-level changes. |
@@ -30,10 +30,12 @@ An agent opens a pull request with the `refs_open_pull` tool. To open one yourse
 
 The **Reasoning** tab lets you follow the work without the code.
 
-- One card lists the decisions that a person must judge. Each decision shows its reasons and what a later change costs.
+- The first card lists the decisions that a person must judge. Click a decision to read its reasons and what a later change costs. One decision is open at a time.
+- A decision row shows the short hash of its commit, and the number of assumptions that the agent made.
 - refs removes a decision from the card when a later commit supersedes it.
-- Below the card, each commit is a step. The commit body tells the story of the step, and the step lists the files that it changed.
-- refs marks a step that changed code without a reason.
+- The second card lists the commits, oldest first. The mark of a commit is a hollow ring for an agent and a filled blue dot for a person. The number in the mark is the number of decisions in the commit.
+- Click a commit to read the commit body and the files that it changed. Click its hash to open the commit.
+- refs marks a commit that changed code without a reason with **No reason given**.
 
 ## Steer a decision
 
@@ -47,9 +49,9 @@ refs starts a review thread on the decision and sends it to the mentioned agents
 
 ## Try a different path on a new branch
 
-To try a different path and keep the current one, start a new branch from a step:
+To try a different path and keep the current one, start a new branch from a commit:
 
-1. On a step, click **Branch**. On a decision, click **Try on a new branch**.
+1. Open a commit and click **Branch from here…**. On a decision, click **Try on a new branch**.
 2. Write the instruction, and mention the agents that must do the work.
 3. Submit the form.
 
@@ -59,7 +61,7 @@ refs does these things:
 2. It opens a pull request for the branch into the same base.
 3. It sends the instruction to the mentioned agents, and gives them the new branch if you ask.
 
-The step on the first pull request lists each branch that starts from it, with its status. Decisions on the first branch after that step do not apply to the new branch.
+The commit on the first pull request lists each branch that starts from it, with its status. Decisions on the first branch after that commit do not apply to the new branch.
 
 ## Use the code map
 
