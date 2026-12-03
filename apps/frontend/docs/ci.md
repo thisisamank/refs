@@ -89,11 +89,12 @@ To share a secret with all repositories of a namespace, go to **CI secrets** in 
 An environment holds the rules for a deploy, for example `production`. A job joins an environment with the `environment` key.
 
 1. Open the repository and click **Settings**.
-2. In the environment form, enter a name in **Name**.
-3. Optional: In **Branches that may deploy**, enter branch patterns, for example `main, release/**`. Leave it empty to allow each branch.
-4. Optional: In **Wait before a deploy (minutes)**, enter a delay.
-5. Keep **A person approves each deploy** selected to make each deploy wait for a person.
-6. Click **Create environment**.
+2. Click **Environments**.
+3. In the environment form, enter a name in **Name**.
+4. Optional: In **Branches that may deploy**, enter branch patterns, for example `main, release/**`. Leave it empty to allow each branch.
+5. Optional: In **Wait before a deploy (minutes)**, enter a delay.
+6. Keep **A person approves each deploy** selected to make each deploy wait for a person.
+7. Click **Create environment**.
 
 When a job with an environment is ready, refs checks these rules in order:
 

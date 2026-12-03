@@ -1,5 +1,5 @@
 import { MAX_DESCRIPTION_LENGTH, type CiEnvironment } from "@refs/backend/contract";
-import { Banner, Button, Checkbox, Dialog, Empty, Input, InputArea, LayerCard } from "@refs/design-system";
+import { Banner, Button, Checkbox, Dialog, Empty, Input, InputArea, LayerCard, Tabs } from "@refs/design-system";
 import { ShieldCheckIcon, TrashIcon } from "@refs/design-system/icons";
 import { useState } from "react";
 import { Form, data, redirect, useNavigation } from "react-router";
@@ -67,7 +67,9 @@ function EnvironmentForm({ environment }: { environment: CiEnvironment | null })
       {environment ? <input type="hidden" name="name" value={environment.name} /> : <Input label="Name" name="name" placeholder="production" value={name} onChange={(event) => setName(event.target.value)} required />}
       <div className="flex flex-wrap items-start gap-4">
         <Input label="Wait before a deploy (minutes)" name="wait" type="number" min={0} max={43200} defaultValue={environment ? Math.round(environment.waitSeconds / 60) : 0} className="w-40" />
-        <Input label="Branches that may deploy" name="branches" placeholder="main, release/**" defaultValue={environment?.branches.join(", ") ?? ""} description="Leave empty to allow every branch." className="min-w-60 flex-1" />
+        <div className="min-w-60 flex-1">
+          <Input label="Branches that may deploy" name="branches" placeholder="main, release/**" defaultValue={environment?.branches.join(", ") ?? ""} description="Leave empty to allow every branch." />
+        </div>
       </div>
       <Checkbox name="approval" defaultChecked={environment?.requiresApproval ?? true} label="A person approves each deploy" />
       <div className="flex gap-2">
@@ -126,6 +128,7 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
   const [description, setDescription] = useState(loaderData.description);
   const [visibility, setVisibility] = useState(loaderData.visibility);
   const [patterns, setPatterns] = useState(protectedBranches.join("\n"));
+  const [ciTab, setCiTab] = useState<"secrets" | "environments">("secrets");
   const changed = description !== loaderData.description || visibility !== loaderData.visibility;
   return (
     <div className="flex max-w-3xl flex-col gap-8">
@@ -147,44 +150,6 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
         </LayerCard>
       </section>
 
-      {ciError && <Banner variant="error" description={ciError} />}
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-base font-semibold">Secrets</h2>
-          <p className="m-0 text-compact text-muted">
-            A job gets a secret only when it names it under <code className="font-mono">secrets</code> in <code className="font-mono">.refs/ci.yml</code>. An environment secret wins over a repository secret, and a repository secret wins over an organization secret.
-          </p>
-        </div>
-        <SecretTable secrets={secrets} environments={environments.map((environment) => environment.name)} empty="Add a token or key above. Runs that agents start never get secrets." />
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-base font-semibold">Environments</h2>
-          <p className="m-0 text-compact text-muted">A job that names an environment runs only when its rules allow it. Its environment secrets need a person's approval or a push by a person to a protected branch.</p>
-        </div>
-        {environments.map((environment) => (
-          <LayerCard key={environment.name}>
-            <LayerCard.Secondary className="justify-between">
-              <span className="font-mono">{environment.name}</span>
-              <Form method="post">
-                <input type="hidden" name="intent" value="environment-delete" />
-                <input type="hidden" name="name" value={environment.name} />
-                <Button type="submit" variant="ghost" size="sm" icon={<TrashIcon />}>
-                  Delete
-                </Button>
-              </Form>
-            </LayerCard.Secondary>
-            <EnvironmentForm environment={environment} />
-          </LayerCard>
-        ))}
-        <LayerCard>
-          <LayerCard.Secondary>New environment</LayerCard.Secondary>
-          {environments.length === 0 && <Empty size="sm" title="No environments" description="Create one, such as production, to hold deploys for approval." />}
-          <EnvironmentForm environment={null} />
-        </LayerCard>
-      </section>
-
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <h2 className="m-0 text-base font-semibold">Protected branches</h2>
@@ -202,6 +167,44 @@ export default function RepoSettings({ loaderData, actionData }: Route.Component
           </Form>
         </LayerCard>
       </section>
+
+      <section className="flex flex-col gap-3">
+        <Tabs variant="segmented" className="self-start" value={ciTab} onValueChange={(value) => setCiTab(value as typeof ciTab)} tabs={[{ value: "secrets", label: "Secrets" }, { value: "environments", label: "Environments" }]} />
+        {ciError && <Banner variant="error" description={ciError} />}
+        {ciTab === "secrets" ? (
+          <>
+            <p className="m-0 text-compact text-muted">
+              A job gets a secret only when it names it under <code className="font-mono">secrets</code> in <code className="font-mono">.refs/ci.yml</code>. An environment secret wins over a repository secret, and a repository secret wins over an organization secret.
+            </p>
+            <SecretTable secrets={secrets} environments={environments.map((environment) => environment.name)} empty="Add a token or key above. Runs that agents start never get secrets." />
+          </>
+        ) : (
+          <>
+            <p className="m-0 text-compact text-muted">A job that names an environment runs only when its rules allow it. Its environment secrets need a person's approval or a push by a person to a protected branch.</p>
+            {environments.map((environment) => (
+              <LayerCard key={environment.name}>
+                <LayerCard.Secondary className="justify-between">
+                  <span className="font-mono">{environment.name}</span>
+                  <Form method="post">
+                    <input type="hidden" name="intent" value="environment-delete" />
+                    <input type="hidden" name="name" value={environment.name} />
+                    <Button type="submit" variant="ghost" size="sm" icon={<TrashIcon />}>
+                      Delete
+                    </Button>
+                  </Form>
+                </LayerCard.Secondary>
+                <EnvironmentForm environment={environment} />
+              </LayerCard>
+            ))}
+            <LayerCard>
+              <LayerCard.Secondary>New environment</LayerCard.Secondary>
+              {environments.length === 0 && <Empty size="sm" title="No environments" description="Create one, such as production, to hold deploys for approval." />}
+              <EnvironmentForm environment={null} />
+            </LayerCard>
+          </>
+        )}
+      </section>
+
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-base font-semibold text-danger">Danger zone</h2>
         <LayerCard className="flex-row flex-wrap items-center justify-between gap-4 p-5 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_40%,transparent)]">
