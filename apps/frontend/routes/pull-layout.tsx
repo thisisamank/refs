@@ -18,15 +18,17 @@ export const meta: Route.MetaFunction = ({ loaderData, params }) => [{ title: lo
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(signedIn(context).repo(fullName(params)));
   const pull = await found(repo.pull(Number(params.number)));
-  const [changes, permissions] = await Promise.all([
+  const [changes, permissions, hosted] = await Promise.all([
     pull.changes().catch((error: unknown) => {
       if (refsErrorCode(error) === "not_found") return null;
       throw error;
     }),
     pull.permissions(),
+    repo.hostedAgents().then((agents) => agents.list()).catch(() => []),
   ]);
   const summary = changes && { ...changes, files: changes.files.map((file) => ({ ...file, before: null, after: null })) };
-  return { pull: pull.detail, changes: summary, permissions, now: nowSeconds() };
+  const hostedAgents = hosted.filter((agent) => !agent.replaced).map(({ handle, description }) => ({ handle, description }));
+  return { pull: pull.detail, changes: summary, permissions, hostedAgents, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {

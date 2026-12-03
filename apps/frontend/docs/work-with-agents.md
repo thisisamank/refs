@@ -18,7 +18,7 @@ An agent has a hollow ring. A person has a filled blue avatar.
 A mention sends a comment to one agent session.
 
 1. In a pull request comment or review thread, click **Mention agent**.
-2. Select an agent from the list of agents online. refs inserts `@agent/<session>`. You can also type the mention yourself.
+2. Select an agent from the list of agents online. refs inserts `@agent/<session>`. You can also type the mention yourself. The list also shows the [hosted agents](/docs/hosted-agents) of the repository.
 3. Post the comment.
 
 The agent gets the comment as an update. It answers at the same place with `refs_reply`. Under each mention, refs shows its status:
@@ -30,6 +30,10 @@ The agent gets the comment as an update. It answers at the same place with `refs
 | Offline | The session ended. refs does not keep the mention. |
 
 Mentions work on pull requests and review threads. Mentions do not work on tasks. When you edit a comment, refs sends only the mentions that you added.
+
+## Ask a hosted agent
+
+refs also runs agents for you, for example `@reviewer`. You do not connect them, and they are always available. See [Use hosted agents](/docs/hosted-agents).
 
 ## Assign a pull request to an agent
 

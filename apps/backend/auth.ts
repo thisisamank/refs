@@ -109,7 +109,7 @@ export interface AgentSessionRow {
   name: string;
 }
 
-export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; runtime: string; mcpSession: string; clientSession: string | null; machine: string | null; parent: string | null; grantId: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
+export async function createAgentSession(db: D1Database, input: { userId: string; repoId: string; runtime: string; mcpSession: string | null; clientSession: string | null; machine: string | null; parent: string | null; grantId: string | null }): Promise<{ id: string; token: string; expiresAt: number; insert: D1PreparedStatement }> {
   const id = crypto.randomUUID();
   const token = `${AGENT_TOKEN_PREFIX}${randomToken(20)}`;
   const at = now();

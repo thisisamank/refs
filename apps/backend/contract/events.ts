@@ -41,6 +41,8 @@ interface Payloads {
   "agent.permission_requested": { readonly session: string; readonly request_id: string; readonly tool: string; readonly description: string; readonly preview: string };
   "agent.permission_decided": { readonly session: string; readonly request_id: string; readonly behavior: "allow" | "deny" | "withdrawn" };
   "agent.mentioned": { readonly session: string; readonly title: string; readonly comment: number | null; readonly body: string; readonly assigned: boolean; readonly run: boolean; readonly wake?: boolean; readonly pull: number; readonly thread?: number };
+  /** One model turn of a hosted agent's run: what it thought, when the model shares it, and the tools it called. */
+  "agent.step": { readonly session: string; readonly step: number; readonly thinking: string; readonly tools: readonly string[] };
   "agent.run_finished": { readonly session: string; readonly run: string; readonly mention: string | null; readonly ok: boolean; readonly summary: string };
   "session.problem": { readonly commit: string; readonly message: string };
   "session.instructed": { readonly session: string; readonly body: string };

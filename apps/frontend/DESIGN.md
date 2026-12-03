@@ -198,7 +198,8 @@ Components read semantic tokens, never raw hex. Dark values are listed first in 
 - **Page title** (600, 24px, 1.2, -0.022em): a page, a pull request or a task.
 - **Section title** (600, 15 to 16px): step and decision headings.
 - **Body** (400, 14px root, 1.5, -0.006em). Long prose (`.markdown`) uses 15px, 1.65 and a 74ch maximum.
-- **Control** (500, 13px): buttons, tabs, fields, table cells, breadcrumbs.
+- **Page tabs** (500, 14px): the underline tabs below the header.
+- **Control** (500, 13px): buttons, segmented tabs, fields, table cells, breadcrumbs.
 - **Caption** (500, 12px, sentence case): the label of a row, a field or a group.
 - **Code** (Geist Mono, 12px, 1.65): diffs, paths, branch names, commit hashes.
 
@@ -213,7 +214,7 @@ Components read semantic tokens, never raw hex. Dark values are listed first in 
 
 ## Layout
 
-A 240px rail holds the wordmark, the workspace switcher and the navigation. It collapses into a drawer below `md`. On wide screens the reader can hide it with the sidebar button in the header; the choice is remembered. The header, the tabs and the content share one column: 1080px maximum, so a page reads as one calm column. Pull request pages use 1360px, because they show code side by side.
+A 240px rail holds the wordmark, the workspace switcher and the navigation. It collapses into a drawer below `md`. On wide screens the reader can hide it with the sidebar button in the header; the choice is remembered. The header, the tabs and the content share one column at the full width of the page, with the same side padding on every page. So the tabs and the content do not move when the reader changes pages. The page always keeps space for the scroll bar.
 
 Cards give a page its structure. Every list, table, file, comment and form sits in a `LayerCard`: a header row that names the content, then rows divided by hairlines. Do not strip the frame from a list to make a page look simpler.
 

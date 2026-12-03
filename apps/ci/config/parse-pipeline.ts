@@ -1,6 +1,7 @@
 import { parseDocument } from "yaml";
 import { JobGraph } from "./job-graph.ts";
 import {
+  AGENT_TIMEOUT_MINUTES,
   BUILT_IN_IMAGES,
   DEFAULT_SIZE,
   DEFAULT_TIMEOUT_MINUTES,
@@ -31,7 +32,10 @@ export const SECRET_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 const ROOT_KEYS = new Set(["on", "jobs"]);
 const TRIGGER_KEYS = new Set(["push", "pull_request", "manual"]);
 const FILTER_KEYS = new Set(["branches"]);
-const JOB_KEYS = new Set(["image", "size", "needs", "steps", "environment", "timeout_minutes", "cache", "artifacts", "secrets"]);
+const JOB_KEYS = new Set(["image", "size", "needs", "steps", "environment", "timeout_minutes", "cache", "artifacts", "secrets", "agent", "prompt"]);
+const AGENT_JOB_KEYS = new Set(["agent", "prompt", "needs", "timeout_minutes"]);
+const AGENT_HANDLE = /^[a-z][a-z0-9-]{1,31}$/;
+const MAX_PROMPT = 4000;
 const STEP_KEYS = new Set(["name", "run"]);
 const CACHE_KEYS = new Set(["key", "paths"]);
 
@@ -137,6 +141,8 @@ class Reader {
   job(name: string, value: unknown, path: string): Job | null {
     if (!isRecord(value)) return this.fail(path, "Must be a mapping with steps.");
     const before = this.problems.length;
+    if (value.agent !== undefined) return this.agentJob(name, value, path);
+    if (value.prompt !== undefined) this.fail(`${path}.prompt`, "Only an agent job takes a prompt. Add agent, or remove prompt.");
     this.keys(value, path, JOB_KEYS);
     const image = value.image === undefined ? { kind: "built-in" as const, name: "base" as const, version: null } : this.image(value.image, `${path}.image`);
     const size = value.size === undefined ? DEFAULT_SIZE : isSize(value.size) ? value.size : this.fail(`${path}.size`, `Must be one of ${INSTANCE_SIZES.join(", ")}.`);
@@ -148,7 +154,22 @@ class Reader {
     const artifacts = value.artifacts === undefined ? [] : this.strings(value.artifacts, `${path}.artifacts`);
     const secrets = value.secrets === undefined ? [] : this.secretNames(value.secrets, `${path}.secrets`);
     if (this.problems.length > before || !image || !size || !needs || !steps || timeoutMinutes === null || !artifacts || !secrets) return null;
-    return { name, image, size, needs, steps, environment, timeoutMinutes, cache, artifacts, secrets };
+    return { name, agent: null, image, size, needs, steps, environment, timeoutMinutes, cache, artifacts, secrets };
+  }
+
+  /** A job that runs a hosted agent. It has no container, so it takes no image, size, steps, environment or secrets. */
+  agentJob(name: string, value: Record<string, unknown>, path: string): Job | null {
+    const before = this.problems.length;
+    for (const key of Object.keys(value)) if (!AGENT_JOB_KEYS.has(key)) this.fail(`${path}.${key}`, "An agent job takes only agent, prompt, needs and timeout_minutes.");
+    const handle = typeof value.agent === "string" ? value.agent.replace(/^@/, "") : "";
+    if (!AGENT_HANDLE.test(handle)) this.fail(`${path}.agent`, "Must be the handle of a hosted agent, such as reviewer.");
+    const prompt = value.prompt === undefined ? "" : this.string(value.prompt, `${path}.prompt`);
+    if (prompt && prompt.length > MAX_PROMPT) this.fail(`${path}.prompt`, `A prompt is at most ${MAX_PROMPT} characters.`);
+    const needs = value.needs === undefined ? [] : this.strings(value.needs, `${path}.needs`);
+    const timeoutMinutes = value.timeout_minutes === undefined ? AGENT_TIMEOUT_MINUTES : this.timeout(value.timeout_minutes, `${path}.timeout_minutes`);
+    if (this.problems.length > before || prompt === null || !needs || timeoutMinutes === null) return null;
+    const step = { name: `@${handle}`, run: prompt || `@${handle} follows its own instructions.` };
+    return { name, agent: { handle, prompt }, image: { kind: "built-in", name: "base", version: null }, size: DEFAULT_SIZE, needs, steps: [step], environment: null, timeoutMinutes, cache: null, artifacts: [], secrets: [] };
   }
 
   image(value: unknown, path: string): ImageRef | null {

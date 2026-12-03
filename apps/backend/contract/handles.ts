@@ -6,6 +6,7 @@ import type {
   AccessToken,
   AgentConsentView,
   AgentGrant,
+  BranchSummary,
   Choice,
   ChangeSet,
   CodeMapState,
@@ -44,6 +45,8 @@ import type {
   Visibility,
   WaitlistEntry,
   NamespaceRef,
+  HostedAgent,
+  AgentRunView,
 } from "./views.ts";
 
 /**
@@ -185,6 +188,7 @@ export interface Refs {
   waitlist(): Promise<Waitlist>;
   /** Throws `not_found` unless the actor is an owner or admin of the namespace. */
   namespaceSecrets(): Promise<NamespaceSecrets>;
+  namespaceAgents(): Promise<HostedAgents>;
   /** A narrower handle for the same actor. Grants only ever intersect, so this can never widen access. */
   attenuate(grant: Grant): Refs;
 }
@@ -203,6 +207,10 @@ export interface Repo {
   readonly summary: RepoSummary;
   home(): Promise<RepoHome>;
   refs(): Promise<RefList>;
+  /** Every branch, the default branch first, then the newest commit first. */
+  branches(): Promise<BranchSummary[]>;
+  /** Deletes a branch. Refused for the default branch, and while an open pull request or an agent uses the branch. */
+  deleteBranch(name: string): Promise<Outcome>;
   /** Each throws `not_found` when the ref or path does not exist. */
   tree(at: readonly string[]): Promise<Tree>;
   file(at: readonly string[]): Promise<File>;
@@ -232,6 +240,9 @@ export interface Repo {
   /** Throws `not_found` unless the actor may administer this repository. */
   settings(): Promise<RepoSettings>;
   ci(): RepoCi;
+  hostedAgents(): Promise<HostedAgents>;
+  /** The recent runs of hosted agents here. `open` also loads the steps of that finished run. */
+  agentRuns(open: Id | null): Promise<AgentRunView[]>;
 }
 
 export interface RepoSettings {
@@ -379,6 +390,18 @@ export interface Me {
   /** Agent clients this person has authorized over OAuth. */
   agentGrants(): Promise<AgentGrant[]>;
   revokeAgentGrant(grant: Id): Promise<Outcome>;
+}
+
+/** The hosted agents of a namespace or a repository. Everyone who can see them can mention them; admins change them. */
+export interface HostedAgents {
+  readonly canEdit: boolean;
+  list(): Promise<HostedAgent[]>;
+  /**
+   * Adds or changes an agent at this level. With a provider, the key is tested with one small request first, and a key
+   * that fails is not stored. An empty key keeps the saved key of the same provider.
+   */
+  save(input: { readonly handle: string; readonly description: string; readonly instructions: string; readonly provider: string; readonly model: string; readonly key: string }): Promise<Outcome>;
+  remove(handle: string): Promise<Outcome>;
 }
 
 export interface Waitlist {

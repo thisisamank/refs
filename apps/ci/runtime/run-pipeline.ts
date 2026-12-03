@@ -2,7 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import type { Advance } from "../runs/run.ts";
 import type { RunState } from "../runs/states.ts";
 import type { CiEnv } from "./ci-env.ts";
-import { failedJob, type JobResult, type JobSpec } from "./job-spec.ts";
+import { failedJob, type AgentProgress, type AgentStart, type JobResult, type JobSpec } from "./job-spec.ts";
 import { SLOTS } from "./job-slots.ts";
 import { approvalEvent, jobRunnerName } from "./run-id.ts";
 
@@ -14,6 +14,7 @@ const MAX_WAVES = 200;
 const APPROVAL_TIMEOUT = "7 days";
 const STEP_MARGIN_MINUTES = 10;
 const SLOT_WAIT = "30 seconds";
+const AGENT_POLL_SECONDS = 15;
 const MAX_SLOT_WAITS = 240;
 
 const TERMINAL: readonly RunState[] = ["succeeded", "failed", "cancelled", "timed_out"];
@@ -56,6 +57,7 @@ export class RunPipeline extends WorkflowEntrypoint<CiEnv, RunParams> {
     const hub = this.env.RUN_HUB.getByName(runId);
     if (waitSeconds > 0) await step.sleep(`wait ${job}`, waitSeconds * 1000);
     const spec = await step.do(`spec ${job}`, async (): Promise<JobSpec> => hub.spec(job));
+    if (spec.agent) return this.#runAgentJob(step, spec);
     const slots = this.env.JOB_SLOTS.getByName(SLOTS);
     const key = jobRunnerName(runId, job);
     const leaseMs = (spec.timeoutMinutes + STEP_MARGIN_MINUTES) * 60_000;
@@ -86,5 +88,48 @@ export class RunPipeline extends WorkflowEntrypoint<CiEnv, RunParams> {
     });
     await step.do(`release ${job}`, async () => slots.release(key));
     return outcome;
+  }
+
+  /** Starts the hosted agent, then checks on its run until it ends or the job times out. An agent job needs no container slot. */
+  async #runAgentJob(step: WorkflowStep, spec: JobSpec): Promise<string> {
+    const hub = this.env.RUN_HUB.getByName(spec.runId);
+    const { job } = spec;
+    const start = await step.do(`agent ${job}`, async (): Promise<AgentStart | null> => {
+      if (!(await hub.started(job))) return null;
+      await hub.stepStarted(job, 0);
+      try {
+        return await this.startAgent(spec);
+      } catch (error) {
+        return { kind: "ended", result: failedJob(`The agent could not start: ${error instanceof Error ? error.message : String(error)}`) };
+      }
+    });
+    if (!start) return "cancelled";
+    if (start.kind === "ended") return this.#finishAgentJob(step, spec, start.result, start.result.reason ?? "");
+    const polls = Math.ceil((spec.timeoutMinutes * 60) / AGENT_POLL_SECONDS);
+    for (let poll = 0; poll < polls; poll++) {
+      await step.sleep(`agent wait ${job} ${poll}`, AGENT_POLL_SECONDS * 1000);
+      const progress = await step.do(`agent check ${job} ${poll}`, async (): Promise<AgentProgress> => this.agentProgress(start.session));
+      if (progress.done) return this.#finishAgentJob(step, spec, progress.result, progress.log);
+    }
+    return this.#finishAgentJob(step, spec, { outcome: "timed_out", exitCode: null, failedStep: 0, reason: `The agent did not answer within ${spec.timeoutMinutes} minutes.` }, "");
+  }
+
+  async #finishAgentJob(step: WorkflowStep, spec: JobSpec, result: JobResult, log: string): Promise<string> {
+    const hub = this.env.RUN_HUB.getByName(spec.runId);
+    return step.do(`agent end ${spec.job}`, async (): Promise<string> => {
+      if (log) await hub.append(spec.job, 0, `${log}\n`);
+      await hub.record(spec.job, result);
+      return result.outcome;
+    });
+  }
+
+  /** Starts a hosted agent for an agent job. The Worker that hosts the agents replaces this. */
+  protected async startAgent(_spec: JobSpec): Promise<AgentStart> {
+    return { kind: "ended", result: failedJob("This server does not run hosted agents.") };
+  }
+
+  /** Where a started agent job stands. The Worker that hosts the agents replaces this. */
+  protected async agentProgress(_session: string): Promise<AgentProgress> {
+    return { done: true, result: failedJob("This server does not run hosted agents."), log: "" };
   }
 }

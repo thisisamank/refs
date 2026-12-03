@@ -1,4 +1,4 @@
-import type { InstanceSize, Step } from "../config/pipeline.ts";
+import type { AgentTask, InstanceSize, Step } from "../config/pipeline.ts";
 import type { Outcome } from "../runs/run.ts";
 
 /**
@@ -15,6 +15,8 @@ export interface JobSpec {
   readonly size: InstanceSize;
   readonly steps: readonly Step[];
   readonly timeoutMinutes: number;
+  /** Set for a job that runs a hosted agent on the server instead of steps in a container. */
+  readonly agent: AgentTask | null;
 }
 
 export type JobResult =
@@ -24,3 +26,9 @@ export type JobResult =
 export function failedJob(reason: string): JobResult {
   return { outcome: "failed", exitCode: null, failedStep: null, reason };
 }
+
+/** How an agent job started: a session to wait for, or an end with the reason. */
+export type AgentStart = { readonly kind: "started"; readonly session: string } | { readonly kind: "ended"; readonly result: JobResult };
+
+/** Where a started agent job stands. `done` carries the job result once the agent's run ended. */
+export type AgentProgress = { readonly done: false } | { readonly done: true; readonly result: JobResult; readonly log: string };

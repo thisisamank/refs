@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, LockIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
+import { RobotIcon, BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, LockIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "../provider";
@@ -32,11 +32,8 @@ export interface ShellState {
 }
 
 
-/**
- * The shared page column: the header, the tabs and the content all align to it. It is narrow, so a page reads
- * as one calm column; `wide` is for pages that show code side by side.
- */
-const column = (wide: boolean, full = false) => cn("mx-auto w-full", full ? "px-4 sm:px-5" : "px-4 sm:px-8", full ? "" : wide ? "max-w-[1360px]" : "max-w-[1080px]");
+/** The shared page column: the header, the tabs and the content all align to it, at the full width of every page. */
+const column = "w-full px-4 sm:px-6";
 
 function RailLink({ href, icon: Glyph, active, children }: { href: string; icon: Icon; active: boolean; children: ReactNode }) {
   return (
@@ -123,6 +120,11 @@ function Rail({ state }: { state: ShellState }) {
         {state.showSecrets && (
           <RailLink href="/settings/secrets" icon={LockIcon} active={pathname === "/settings/secrets"}>
             CI secrets
+          </RailLink>
+        )}
+        {state.showSecrets && (
+          <RailLink href="/settings/agents" icon={RobotIcon} active={pathname === "/settings/agents"}>
+            Agents
           </RailLink>
         )}
         {state.showLabels && (
@@ -262,27 +264,27 @@ function Crumbs({ trail }: { trail: Crumb[] }) {
  * The header floats over the page as a translucent material. Its hairline is a scroll edge when the header
  * stands alone, and a fixed divider when it carries tabs.
  */
-function Header({ subnav, wide, full, children }: { subnav?: ReactNode; wide: boolean; full: boolean; children: ReactNode }) {
+function Header({ subnav, children }: { subnav?: ReactNode; children: ReactNode }) {
   return (
     <header className={cn("material-chrome sticky top-0 z-20", subnav ? "shadow-[inset_0_-1px_0_var(--hairline)]" : "scroll-edge")}>
-      <div className={cn(column(wide, full), "flex h-13 items-center gap-3")}>{children}</div>
-      {subnav && <div className={column(wide, full)}>{subnav}</div>}
+      <div className={cn(column, "flex h-13 items-center gap-3")}>{children}</div>
+      {subnav && <div className={column}>{subnav}</div>}
     </header>
   );
 }
 
 /**
  * The signed-in frame: a quiet rail on the left, the floating header with location and actions, then the page.
- * `full` gives the page the whole width, for a canvas such as the code map.
+ * `full` removes the bottom space, for a canvas such as the code map.
  */
-export function AppShell({ state, crumbs = [], subnav, wide = false, full = false, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; wide?: boolean; full?: boolean; children: ReactNode }) {
+export function AppShell({ state, crumbs = [], subnav, full = false, children }: { state: ShellState; crumbs?: Crumb[]; subnav?: ReactNode; full?: boolean; children: ReactNode }) {
   const { user } = state;
   const trail: Crumb[] = [...(state.org ? [{ label: state.org, href: state.namespace ? `/${state.namespace}` : "/" }] : []), ...crumbs];
   if (!user) {
     return (
       <>
         <SkipLink />
-        <Header subnav={subnav} wide={wide} full={full}>
+        <Header subnav={subnav}>
           <Wordmark />
           {trail.length > 0 && <span aria-hidden className="h-4 w-px bg-line" />}
           <Crumbs trail={trail} />
@@ -296,7 +298,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, full = fals
             </LinkButton>
           </div>
         </Header>
-        <main id="content" tabIndex={-1} className={cn(column(wide, full), "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "py-8")}>
+        <main id="content" tabIndex={-1} className={cn(column, "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "py-8")}>
           {children}
         </main>
       </>
@@ -309,7 +311,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, full = fals
         <Rail state={state} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header subnav={subnav} wide={wide} full={full}>
+        <Header subnav={subnav}>
           <MobileRail state={state} />
           <RailToggle />
           <span className="md:hidden">
@@ -327,7 +329,7 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, full = fals
             <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
           </div>
         </Header>
-        <main id="content" tabIndex={-1} className={cn(column(wide, full), "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "pt-8 pb-16")}>
+        <main id="content" tabIndex={-1} className={cn(column, "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "pt-8 pb-16")}>
           {children}
         </main>
       </div>

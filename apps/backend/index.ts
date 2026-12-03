@@ -2,6 +2,7 @@ export { cliApi } from "./cli.ts";
 export { RepoHub, UserHub, withHints } from "./hub.ts";
 export { mcpApi } from "./mcp.ts";
 export { consumePushes, processPush, reconcilePushes, type PushMessage } from "./pushes.ts";
+export { agentProgressForCi, consumeAgentRuns, consumeDeadAgentRuns, startAgentForCi, type AgentRunMessage } from "./agent-runs.ts";
 export { agentRepo } from "./handles/refs.ts";
 import type { Backend } from "./contract/handles.ts";
 import { readCookie, resolveActor } from "./identity.ts";

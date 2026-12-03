@@ -1,5 +1,7 @@
+import { listAgentRuns } from "../agent-runs.ts";
+import { openHostedAgents } from "../agents.ts";
 import { now } from "../auth.ts";
-import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt } from "../browse.ts";
+import { defaultRef, imageType, isBinary, lastChanges, listRefs, loadCommits, loadFile, loadTree, locate, readFileAt, tipCommit } from "../browse.ts";
 import { codeMapAt, codeMapSummaryAt } from "../code-maps.ts";
 import { isCommitHash } from "../contract/links.ts";
 import { commitDetail, rememberReads } from "../diff.ts";
@@ -7,7 +9,8 @@ import type { Outcome } from "../contract/common.ts";
 import type { Pull, Repo, RepoSettings } from "../contract/handles.ts";
 import type { RepoSummary } from "../contract/views.ts";
 import { ANONYMOUS, recordEvent, repoStream, taskStream, withPushers } from "../events.ts";
-import { readRefs, type Refs as GitRefs } from "../git.ts";
+import { readRefs, receivePack, ZERO_OID, type Refs as GitRefs } from "../git.ts";
+import { pusher, type PushMessage } from "../pushes.ts";
 import { conflict, firstInvalid, invalid, ok, raise } from "../outcomes.ts";
 import { Policy } from "../policy.ts";
 import { descriptionError, repoFacts, toSummary as repoSummary, type ProvisionInput, type RepoRecord } from "../repos.ts";
@@ -40,6 +43,21 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     const found = await locate(gitRefs(), [...segments], (ref, path) => load(opened, ref, path));
     return found ?? raise("not_found", `Nothing at ${segments.join("/")} in ${record.full_name}.`);
   }
+
+  const usesOf = async (): Promise<{ pulls: Map<string, number>; agents: Map<string, string> }> => {
+    const at = now();
+    const [pullRows, agentRows] = await Promise.all([
+      db.prepare("SELECT number, base_ref, head_ref FROM pulls WHERE repo_id = ? AND status = 'open' ORDER BY number DESC").bind(record.id).all<{ number: number; base_ref: string; head_ref: string }>(),
+      db
+        .prepare("SELECT branch, runtime FROM agent_sessions WHERE repo_id = ? AND branch IS NOT NULL AND ended_at IS NULL AND status = 'running' AND expires_at > ? AND last_seen_at > ?")
+        .bind(record.id, at, at - AGENT_IDLE_SECONDS)
+        .all<{ branch: string; runtime: string }>(),
+    ]);
+    return {
+      pulls: new Map(pullRows.results.flatMap((row) => [[row.base_ref, row.number], [row.head_ref, row.number]] as const)),
+      agents: new Map(agentRows.results.map((row) => [row.branch, row.runtime] as const)),
+    };
+  };
 
   return {
     summary: repoSummary(record, policy, deps.origin),
@@ -108,6 +126,40 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     async refs() {
       await handle().catch(() => raise("not_found", "The repository is not ready yet."));
       return listRefs(await gitRefs());
+    },
+
+    async branches() {
+      const [opened, refs] = await Promise.all([handle().catch(() => raise("not_found", "The repository is not ready yet.")), gitRefs()]);
+      const base = defaultRef(refs);
+      const uses = policy.member ? await usesOf() : { pulls: new Map<string, number>(), agents: new Map<string, string>() };
+      // ponytail: one log call for each branch. Page the list when a repository has hundreds of branches.
+      const list = await Promise.all(
+        [...refs.branches.keys()].map(async (name) => ({
+          name,
+          isDefault: name === base,
+          commit: await tipCommit(opened, name).catch(() => null),
+          pull: uses.pulls.get(name) ?? null,
+          agent: uses.agents.get(name) ?? null,
+        })),
+      );
+      return list.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || (b.commit?.committedAt ?? 0) - (a.commit?.committedAt ?? 0));
+    },
+
+    async deleteBranch(name) {
+      if (policy.actor.kind !== "human" || !policy.canWriteRepo(facts)) return invalid("Only a person with write access can delete a branch.");
+      const [opened, refs] = await Promise.all([handle(), gitRefs()]);
+      const tip = refs.branches.get(name);
+      if (!tip) return invalid(`No branch named "${name}".`);
+      if (name === defaultRef(refs)) return invalid(`${name} is the default branch. It cannot be deleted.`);
+      const uses = await usesOf();
+      const pull = uses.pulls.get(name);
+      if (pull) return invalid(`Pull request #${pull} uses ${name}. Merge or close it first.`);
+      if (uses.agents.has(name)) return invalid(`An agent works on ${name} now. Wait until the agent releases the branch.`);
+      const ref = `refs/heads/${name}`;
+      const deleted = await receivePack(opened, [`${tip} ${ZERO_OID} ${ref}`], [], new Uint8Array()).catch(() => null);
+      if (deleted?.refs.get(ref) !== null) return invalid(`Couldn't delete ${name}. If the branch just moved, reload and try again.`);
+      await env.PUSHES.send({ repoId: record.id, actor: pusher(policy.actor), updates: [{ ref, from: tip, to: null }], at: now() } satisfies PushMessage).catch((error) => console.error(`branch deletion not queued for repo ${record.id}`, error));
+      return ok();
     },
 
     async tree(segments) {
@@ -218,6 +270,16 @@ export function openRepo(deps: Deps, policy: Policy, record: RepoRecord, provisi
     },
 
     ci: () => openRepoCi(env, policy, record),
+
+    async hostedAgents() {
+      if (!policy.member) raise("not_found", "Only members see a repository's agents.");
+      return openHostedAgents(env, policy, record.namespace_id, record.id, policy.canAdminRepo(facts));
+    },
+
+    async agentRuns(open) {
+      if (!policy.member) raise("not_found", "Only members see a repository's agents.");
+      return listAgentRuns(db, record.id, open);
+    },
   };
 }
 

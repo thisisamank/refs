@@ -37,7 +37,7 @@ A mapping from a job name to a job. A pipeline has from 1 to 64 jobs. A job name
 
 | Key | Required | Default | Value |
 | --- | --- | --- | --- |
-| `steps` | Yes | None | A list of 1 to 100 steps. |
+| `steps` | Yes | None | A list of 1 to 100 steps. An [agent job](#agent-jobs) has no steps. |
 | `image` | No | `base` | A built-in image. See [Images](#images). |
 | `size` | No | `standard-2` | An instance size. See [Sizes](#sizes). |
 | `needs` | No | None | A job name or a list of job names that must succeed first. |
@@ -48,6 +48,35 @@ A mapping from a job name to a job. A pipeline has from 1 to 64 jobs. A job name
 | `artifacts` | No | None | A path or a list of paths. refs reads this key but does not use it yet. |
 
 `needs` must not make a cycle, and each name must be a job in the file.
+
+## Agent jobs
+
+An agent job runs a [hosted agent](/docs/hosted-agents) on the pull request of the run, in place of shell steps. It needs no container, so it does not wait for a free one.
+
+| Key | Required | Default | Value |
+| --- | --- | --- | --- |
+| `agent` | Yes | None | The handle of a hosted agent of the repository, for example `reviewer`. |
+| `prompt` | No | None | What the job asks the agent, up to 4,000 characters. The agent also follows its own instructions. |
+| `needs` | No | None | A job name or a list of job names that must succeed first. |
+| `timeout_minutes` | No | `20` | A whole number from 1 to 360. |
+
+An agent job takes no other key. refs reports `image`, `steps` or `secrets` on an agent job as a problem.
+
+- The agent answers with one comment on the pull request. The job succeeds when the comment is posted, and fails when the agent does not finish.
+- A run with no pull request, such as a push run, has nothing to comment on. Its agent jobs succeed and do nothing.
+- The agent acts for the person who started the run. It uses the model and the API key of the agent, not CI secrets, so an agent job runs in untrusted runs too.
+
+```yaml
+jobs:
+  test:
+    image: node
+    steps: [npm ci, npm test]
+
+  review:
+    needs: test
+    agent: reviewer
+    prompt: Check the change for missing error handling.
+```
 
 ## Steps
 

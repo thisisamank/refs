@@ -18,6 +18,7 @@ export default [
   route("tasks/new", "routes/task-new.tsx"),
   route("tasks/labels", "routes/labels.tsx"),
   route("settings/tokens", "routes/tokens.tsx"),
+  route("settings/agents", "routes/namespace-agents.tsx"),
   route("settings/members", "routes/members.tsx"),
   route("settings/secrets", "routes/namespace-secrets.tsx"),
   route("admin/waitlist", "routes/admin-waitlist.tsx"),
@@ -37,6 +38,7 @@ export default [
     route("commit/:hash", "routes/repo-commit.tsx"),
     route("tasks", "routes/repo-tasks.tsx"),
     route("pulls", "routes/repo-pulls.tsx"),
+    route("branches", "routes/repo-branches.tsx"),
     route("compare", "routes/repo-compare.tsx"),
     route("pulls/:number", "routes/pull-layout.tsx", [
       index("routes/pull.tsx"),
@@ -46,10 +48,10 @@ export default [
       route("files", "routes/pull-files.tsx"),
     ]),
     route("tasks/:number", "routes/task.tsx"),
+    route("agents", "routes/repo-agents.tsx"),
     route("runs", "routes/repo-runs.tsx"),
     route("runs/:id", "routes/repo-run.tsx"),
     route("settings", "routes/repo-settings.tsx"),
-    route("settings/ci", "routes/repo-settings-ci.tsx"),
     route("fork", "routes/repo-fork.tsx"),
   ]),
 ] satisfies RouteConfig;

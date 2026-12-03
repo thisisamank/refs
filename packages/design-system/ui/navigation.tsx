@@ -29,10 +29,10 @@ export function Tabs({ tabs, value, onValueChange, variant = "underline", classN
             render={tab.render}
             nativeButton={tab.nativeButton}
             className={cn(
-              "group/tab inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-compact whitespace-nowrap text-muted outline-none transition-colors duration-150 hover:text-ink focus-visible:text-ink data-[active]:text-ink",
+              "group/tab inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-muted outline-none transition-colors duration-150 hover:text-ink focus-visible:text-ink data-[active]:text-ink",
               underline
-                ? "relative pt-1.5 pb-2.5 font-medium after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-transparent data-[active]:after:bg-ink"
-                : "h-7 justify-center rounded-chip px-3 font-medium data-[active]:bg-control data-[active]:shadow-control pointer-coarse:h-9",
+                ? "relative pt-1.5 pb-2.5 text-base font-medium after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-transparent data-[active]:after:bg-ink"
+                : "h-7 justify-center rounded-chip px-3 text-compact font-medium data-[active]:bg-control data-[active]:shadow-control pointer-coarse:h-9",
             )}
           >
             {tab.label}

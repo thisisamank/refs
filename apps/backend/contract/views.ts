@@ -46,6 +46,16 @@ export interface RefList {
   readonly tags: readonly string[];
 }
 
+export interface BranchSummary {
+  readonly name: string;
+  readonly isDefault: boolean;
+  readonly commit: CommitSummary | null;
+  /** The open pull request that uses this branch as its head or its base. */
+  readonly pull: number | null;
+  /** The runtime of an agent that holds this branch now. */
+  readonly agent: string | null;
+}
+
 /** Where a path inside a repository resolved to. `ref` may be a branch, tag or full commit hash. */
 export interface Location {
   readonly ref: string;
@@ -418,4 +428,35 @@ export interface PullCodeMap {
   readonly map: CodeMapSummary;
   readonly head: string;
   readonly changes: readonly CodeChange[];
+}
+
+export type ModelProvider = "anthropic" | "openai" | "openrouter";
+
+/** An agent that refs runs: built in, set up for a whole namespace, or set up for one repository. */
+export interface HostedAgent {
+  readonly handle: string;
+  readonly scope: "builtin" | "namespace" | "repo";
+  readonly description: string;
+  readonly instructions: string;
+  /** The provider model and the last four characters of its key, or null for the default model on Workers AI. */
+  readonly model: { readonly provider: ModelProvider; readonly model: string; readonly keyHint: string } | null;
+  readonly updatedAt: Timestamp | null;
+  /** A repository agent with the same handle replaces a namespace or built-in agent in that repository. */
+  readonly replaced: boolean;
+}
+
+/** One run of a hosted agent, for the Agents tab. */
+export interface AgentRunView {
+  readonly session: Id;
+  readonly handle: string;
+  /** The person the run acts for: who mentioned the agent, or who started the CI run. */
+  readonly person: string;
+  readonly pull: number | null;
+  readonly via: "mention" | "ci";
+  readonly startedAt: Timestamp;
+  readonly endedAt: Timestamp | null;
+  readonly state: "working" | "answered" | "failed";
+  readonly summary: string | null;
+  /** Each model turn, for a run that still works or that the reader opened; null when not loaded. */
+  readonly steps: readonly { readonly step: number; readonly at: Timestamp; readonly thinking: string; readonly tools: readonly string[] }[] | null;
 }
