@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { branchProblem, claimableBranch, describeDeliveries, describeDelivery, hookOutput, refProblem } from "../wire.ts";
 
-const push = { type: "event", id: "40", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a".repeat(40), to: "b".repeat(40), by: { session: "s2", actor: "codex" } } as const;
+const push = { type: "event", id: "40", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a".repeat(40), to: "b".repeat(40), by: { session: "s2", actor: "codex" }, base: false } as const;
 
 test("sessions may only update their own branch", () => {
   assert.equal(refProblem("tasks/52", { ref: "refs/heads/tasks/52", from: "a", to: "b" }), null);
@@ -26,6 +26,7 @@ test("a session without a branch claims a new one by pushing it, but never the d
 test("describes each delivery as an instruction the agent can act on", () => {
   assert.match(describeDelivery(push), /^Agent codex \(session s2\) pushed tasks\/52 aaaaaaa → bbbbbbb\. .*git pull --rebase.*git log a{40}\.\.b{40}/);
   assert.match(describeDelivery({ ...push, by: { session: null, actor: "Aman" } }), /^Aman \(human\) pushed/);
+  assert.match(describeDelivery({ ...push, ref: "refs/heads/main", base: true }), /moved main aaaaaaa → bbbbbbb, the branch your work merges into\. .*git fetch origin.*git merge origin\/main/);
   assert.match(describeDelivery({ ...push, from: null }), /pushed tasks\/52 nothing → bbbbbbb\. .*git log origin\/HEAD\.\.b{40}/);
   assert.match(describeDelivery({ type: "problem", id: "41", commit: "c".repeat(40), message: "reason is required." }), /commit ccccccc .*reason is required\. Fix it/);
   assert.equal(describeDelivery({ type: "instruction", id: "42", body: "Use KV", by: { person: "Aman" } }), "Instruction from Aman: Use KV");

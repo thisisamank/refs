@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { framesFor, type DeliverableRow } from "../deliveries.ts";
 
-const me = { session: "s1", branchRef: "refs/heads/tasks/52" };
-const idle = { session: "s1", branchRef: null };
+const me = { session: "s1", branchRef: "refs/heads/tasks/52", baseRef: "refs/heads/main" };
+const idle = { session: "s1", branchRef: null, baseRef: "refs/heads/main" };
 const push = (session: string | null, ref = "refs/heads/tasks/52"): DeliverableRow => ({
   id: 10,
   kind: "repo.pushed",
@@ -13,11 +13,18 @@ const push = (session: string | null, ref = "refs/heads/tasks/52"): DeliverableR
 });
 
 test("delivers pushes to the current task branch by others, never the session's own", () => {
-  assert.deepEqual(framesFor(push("s2"), me), [{ type: "event", id: "10", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a", to: "b", by: { session: "s2", actor: "codex" } }]);
+  assert.deepEqual(framesFor(push("s2"), me), [{ type: "event", id: "10", event: "repo.pushed", ref: "refs/heads/tasks/52", from: "a", to: "b", by: { session: "s2", actor: "codex" }, base: false }]);
   const human = framesFor(push(null), me)[0];
   assert.deepEqual(human.type === "event" && human.by, { session: null, actor: "Aman" });
   assert.deepEqual(framesFor(push("s1"), me), []);
-  assert.deepEqual(framesFor(push("s2", "refs/heads/main"), me), []);
+  assert.deepEqual(framesFor(push("s2", "refs/heads/other"), me), []);
+});
+
+test("tells a working session when the default branch moves, so it rebases onto merged work", () => {
+  assert.deepEqual(framesFor(push("s2", "refs/heads/main"), me), [{ type: "event", id: "10", event: "repo.pushed", ref: "refs/heads/main", from: "a", to: "b", by: { session: "s2", actor: "codex" }, base: true }]);
+  assert.equal(framesFor(push(null, "refs/heads/main"), me).length, 1);
+  assert.deepEqual(framesFor(push("s1", "refs/heads/main"), me), []);
+  assert.deepEqual(framesFor(push("s2", "refs/heads/main"), idle), []);
 });
 
 test("an idle session receives no pushes", () => {

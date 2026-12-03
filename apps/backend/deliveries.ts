@@ -13,13 +13,15 @@ export interface Recipient {
   session: string;
   /** The session's current branch, or null while it idles. */
   branchRef: string | null;
+  /** The repository's default branch, which every session's work merges into. */
+  baseRef: string;
 }
 
 export const DELIVERABLE_KINDS = ["repo.pushed", "session.problem", "session.instructed", "agent.mentioned", "agent.run_finished", "session.ended"] as const;
 
 /**
- * The frames one session receives for one event on its repository's stream: pushes to its current
- * branch by anyone else, problems with its own commits, and the instructions, mentions and stop addressed to it.
+ * The frames one session receives for one event on its repository's stream: pushes by anyone else to its current
+ * branch or to the default branch while it works, problems with its own commits, and the instructions, mentions and stop addressed to it.
  */
 export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
   const id = String(row.id);
@@ -27,7 +29,9 @@ export function framesFor(row: DeliverableRow, to: Recipient): Delivery[] {
     if (to.branchRef === null || row.session_id === to.session) return [];
     const { updates } = JSON.parse(row.data) as { updates: RefUpdate[] };
     const by = { session: row.session_id, actor: row.actor ?? "unknown" };
-    return updates.filter((update) => update.ref === to.branchRef).map((update) => ({ type: "event", id, event: "repo.pushed", ref: update.ref, from: update.from, to: update.to, by }));
+    return updates
+      .filter((update) => update.ref === to.branchRef || (update.ref === to.baseRef && update.to !== null))
+      .map((update) => ({ type: "event", id, event: "repo.pushed", ref: update.ref, from: update.from, to: update.to, by, base: update.ref === to.baseRef }));
   }
   if (row.kind === "session.problem") {
     const { commit, message } = JSON.parse(row.data) as { commit: string; message: string };

@@ -31,9 +31,10 @@ interface SessionRow extends AgentSessionRow {
   ended_at: number | null;
   delivered_through: number | null;
   started: number | null;
+  default_branch: string;
 }
 
-const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.branch, r.id AS repo_id, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
+const SELECT_SESSION = `SELECT s.id, s.runtime, s.parent_session, s.mcp_session, s.expires_at, s.ended_at, s.delivered_through, s.branch, r.id AS repo_id, r.default_branch, (SELECT slug FROM namespaces WHERE id = r.namespace_id) || '/' || r.name AS repo_name,
   u.id AS user_id, u.email, u.name, s.started_event AS started
   FROM agent_sessions s JOIN users u ON u.id = s.user_id JOIN repos r ON r.id = s.repo_id`;
 
@@ -56,7 +57,7 @@ async function drainDeliveries(db: D1Database, row: SessionRow): Promise<Deliver
     .bind(results[results.length - 1].id, row.id, cursor)
     .run();
   if (!meta.changes) return [];
-  const recipient = { session: row.id, branchRef: row.branch === null ? null : `refs/heads/${row.branch}` };
+  const recipient = { session: row.id, branchRef: row.branch === null ? null : `refs/heads/${row.branch}`, baseRef: `refs/heads/${row.default_branch}` };
   return results.flatMap((event) => framesFor(event, recipient));
 }
 

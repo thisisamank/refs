@@ -64,6 +64,7 @@ The origin cannot push to a running agent, so the agent pulls updates with `refs
 | Update | Sent to |
 | --- | --- |
 | A push to a branch | Each other session on that branch. |
+| A push or merge to the default branch | Each other session that works on a branch. |
 | An instruction | The session that it names. |
 | A mention | The session that it names. |
 | A finished sub-agent run | The parent session. |

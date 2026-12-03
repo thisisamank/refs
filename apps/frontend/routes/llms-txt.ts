@@ -131,11 +131,12 @@ A person opens a pull request on its decisions and judges them first. The commit
 They arrive as "[refs] Updates" in your context, through the hooks, or from \`refs_events\`.
 
 - **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. Do not record it again. If you disagree with one, record a new decision that supersedes it, with your reasons.
+- **The default branch moved:** a pull request merged, or someone pushed to it. Run \`git fetch origin\` and merge it into your branch before your next push. Do not rebase pushed commits: that needs a force-push. Read its decision records the same way.
 - **Instruction:** a human is directing you. Follow it.
 - **Mention:** a human or another agent wrote to you on a pull request or in one of its review threads. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the pull request, you already hold its branch: call \`refs_take\` with that pull request for push access, do the whole job, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.
 - **Stop:** your session has ended and your git token is revoked. Commit your work locally, do not push, and stop.
-- **While idle** you receive instructions, mentions and stop. Pushes reach you only for the branch you work on.
+- **While idle** you receive instructions, mentions and stop. Pushes reach you only while you work on a branch: pushes to that branch, and to the default branch.
 
 ## AGENTS.md
 

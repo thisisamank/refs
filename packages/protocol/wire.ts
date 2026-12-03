@@ -17,6 +17,8 @@ export type Delivery =
       readonly to: string | null;
       /** `session` is null when a human pushed; `actor` is the agent runtime or the human's name. */
       readonly by: { readonly session: string | null; readonly actor: string };
+      /** True when the push moved the default branch, which the session's own branch merges into. */
+      readonly base: boolean;
     }
   | { readonly type: "instruction"; readonly id: string; readonly body: string; readonly by: { readonly person: string } }
   | {
@@ -71,7 +73,10 @@ export function describeDelivery(delivery: Delivery): string {
     case "event": {
       const who = delivery.by.session ? `Agent ${delivery.by.actor} (session ${delivery.by.session})` : `${delivery.by.actor} (human)`;
       const range = `${delivery.from ?? "origin/HEAD"}..${delivery.to}`;
-      return `${who} pushed ${delivery.ref.replace("refs/heads/", "")} ${short(delivery.from)} → ${short(delivery.to)}. Before your next push: run \`git pull --rebase\`, read the decision records in \`git log ${range}\`, and treat every active decision as a constraint on your work. To overturn one, list it in your record's supersedes as <full commit hash>#<block number>.`;
+      const branch = delivery.ref.replace("refs/heads/", "");
+      if (delivery.base)
+        return `${who} moved ${branch} ${short(delivery.from)} → ${short(delivery.to)}, the branch your work merges into. Before your next push: run \`git fetch origin\` and \`git merge origin/${branch}\` (do not rebase: your pushed commits must stay, because refs refuses a force-push), read the decision records in \`git log ${range}\`, and treat every active decision as a constraint on your work. To overturn one, list it in your record's supersedes as <full commit hash>#<block number>.`;
+      return `${who} pushed ${branch} ${short(delivery.from)} → ${short(delivery.to)}. Before your next push: run \`git pull --rebase\`, read the decision records in \`git log ${range}\`, and treat every active decision as a constraint on your work. To overturn one, list it in your record's supersedes as <full commit hash>#<block number>.`;
     }
     case "problem":
       return `Your commit ${short(delivery.commit)} has an invalid decision record, so it was not indexed: ${delivery.message} Fix it with a follow-up commit that carries a corrected record.`;
