@@ -198,7 +198,8 @@ Components read semantic tokens, never raw hex. Dark values are listed first in 
 - **Page title** (600, 24px, 1.2, -0.022em): a page, a pull request or a task.
 - **Section title** (600, 15 to 16px): step and decision headings.
 - **Body** (400, 14px root, 1.5, -0.006em). Long prose (`.markdown`) uses 15px, 1.65 and a 74ch maximum.
-- **Control** (500, 13px): buttons, tabs, fields, table cells, breadcrumbs.
+- **Page tabs** (500, 14px): the underline tabs below the header.
+- **Control** (500, 13px): buttons, segmented tabs, fields, table cells, breadcrumbs.
 - **Caption** (500, 12px, sentence case): the label of a row, a field or a group.
 - **Code** (Geist Mono, 12px, 1.65): diffs, paths, branch names, commit hashes.
 
