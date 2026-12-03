@@ -213,7 +213,7 @@ Components read semantic tokens, never raw hex. Dark values are listed first in 
 
 ## Layout
 
-A 240px rail holds the wordmark, the workspace switcher and the navigation. It collapses into a drawer below `md`. On wide screens the reader can hide it with the sidebar button in the header; the choice is remembered. The header, the tabs and the content share one column: 1080px maximum, so a page reads as one calm column. Pull request pages use 1360px, because they show code side by side.
+A 240px rail holds the wordmark, the workspace switcher and the navigation. It collapses into a drawer below `md`. On wide screens the reader can hide it with the sidebar button in the header; the choice is remembered. The header, the tabs and the content share one column at the full width of the page, with the same side padding on every page. So the tabs and the content do not move when the reader changes pages. The page always keeps space for the scroll bar.
 
 Cards give a page its structure. Every list, table, file, comment and form sits in a `LayerCard`: a header row that names the content, then rows divided by hairlines. Do not strip the frame from a list to make a page look simpler.
 

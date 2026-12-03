@@ -19,7 +19,7 @@ export default function RepoLayout({ loaderData }: Route.ComponentProps) {
   const crumbs = [{ label: repo.name.slice(repo.name.indexOf("/") + 1), href: `/${repo.name}` }];
   const pull = pathname.match(/\/pulls\/(\d+)/)?.[1];
   return (
-    <AppShell crumbs={pull ? [...crumbs, { label: "Pull requests", href: `/${repo.name}/pulls` }, { label: `#${pull}`, href: `/${repo.name}/pulls/${pull}` }] : crumbs} subnav={pull ? undefined : <RepoTabs repo={repo} current={current} signedIn={signedIn} />} keeps={`/${repo.name}`} wide={pull !== undefined} full={pathname === `/${repo.name}/map` || /\/pulls\/\d+\/map$/.test(pathname)}>
+    <AppShell crumbs={pull ? [...crumbs, { label: "Pull requests", href: `/${repo.name}/pulls` }, { label: `#${pull}`, href: `/${repo.name}/pulls/${pull}` }] : crumbs} subnav={pull ? undefined : <RepoTabs repo={repo} current={current} signedIn={signedIn} />} keeps={`/${repo.name}`} full={pathname === `/${repo.name}/map` || /\/pulls\/\d+\/map$/.test(pathname)}>
       <PendingView covers={(to) => under(to, `/${repo.name}`) && !(pull !== undefined && under(to, `/${repo.name}/pulls/${pull}`))}>
         <Outlet />
       </PendingView>
