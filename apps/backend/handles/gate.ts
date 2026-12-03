@@ -3,7 +3,6 @@ import { MIN_PASSWORD_LENGTH } from "../contract/limits.ts";
 import type { Person, Role } from "../contract/actor.ts";
 import type { Gate, PendingInvitation, Session } from "../contract/handles.ts";
 import * as mail from "../mail.ts";
-import { captureAccountEvent } from "../analytics.ts";
 import { recordEvent } from "../events.ts";
 import { conflict, invalid, ok, problem, raise } from "../outcomes.ts";
 import { activateUser, slugError } from "../repos.ts";
@@ -59,11 +58,8 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
         return problem("conflict", "That email or handle was just taken. Try again.");
       }
       const admin = adminEmails(env).has(email);
-      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: admin ? "admin" : "open" });
-      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: admin ? "admin" : "open" });
       if (!admin) for (const to of adminEmails(env)) mail.send(env, ctx, mail.newSignup(env.PUBLIC_ORIGIN, to, { name: input.name, email, handle }));
       const token = await createSession(db, id);
-      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: id });
       return ok(session(token));
     },
 
@@ -75,7 +71,6 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
       if (!user || !valid) return invalid("Incorrect email or password.");
       if (user.status !== "active" && !(await activate(db, user.id))) return problem("conflict", "Someone took your username before your account opened. Sign up again with another email.");
       const token = await createSession(db, user.id);
-      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: user.id });
       return ok(session(token));
     },
 
@@ -110,7 +105,6 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
       ]);
       if (!(await activate(db, userId))) return problem("conflict", "Your password changed, but someone took your username before your account opened. Sign up again with another email.");
       const token = await createSession(db, userId);
-      captureAccountEvent(env, ctx, { name: "account.signed_in", userId });
       return ok(session(token));
     },
 
@@ -160,11 +154,7 @@ function openInvitation(env: Env, ctx: ExecutionContext, token: string, org: str
 
       const person: Person = { id, name, email: invite.email };
       ctx.waitUntil(recordEvent(db, { kind: "human", person, via: "session" }, "org", "member.joined", { person: { id, name }, role: invite.role }, at).run());
-      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "invitation" });
-      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "invitation" });
-      captureAccountEvent(env, ctx, { name: "member.joined", userId: id, namespaceId: invite.namespace_id, role: invite.role, joinPath: "new_account" });
       const sessionToken = await createSession(db, id);
-      captureAccountEvent(env, ctx, { name: "account.signed_in", userId: id });
       return ok(session(sessionToken));
     },
   };
