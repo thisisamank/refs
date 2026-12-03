@@ -2,6 +2,8 @@ export interface DecisionRecord {
   readonly decisionId: string;
   readonly decision: string;
   readonly reason: readonly string[];
+  /** What a later change of this decision costs, and who pays. Empty in records written before the field existed. */
+  readonly toReverse: string;
   readonly alternativesConsidered: readonly string[];
   readonly rejected: Readonly<Record<string, string>>;
   readonly assumptions: readonly string[];
@@ -41,7 +43,7 @@ const LISTS = {
 /** Fields refs still accepts in old commits but no longer reads. Records once named a task with `task: <n>`. */
 const IGNORED = new Set(["task"]);
 
-const FIELDS = new Set(["decision_id", "decision", "rejected", ...IGNORED, ...Object.keys(LISTS)]);
+const FIELDS = new Set(["decision_id", "decision", "to_reverse", "rejected", ...IGNORED, ...Object.keys(LISTS)]);
 
 const BLOCK = /^```decision[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
 const OPENING = /^```decision[ \t]*$/gm;
@@ -82,12 +84,6 @@ export function parseDecisions(message: string, commit: string): { decisions: De
   return { decisions, problems };
 }
 
-/** Whether the message declares, with a `Decision: none` trailer, that its commit decides nothing. */
-export function decidesNothing(message: string): boolean {
-  return NONE.test(message);
-}
-
-/** The commit message's body: everything after the subject line, without its `decision` blocks or `Decision: none`. */
 /** A git trailer line, such as `Co-Authored-By: …` or `Signed-off-by: …`. */
 const TRAILER = /^[A-Za-z][A-Za-z0-9-]*: \S.*$/;
 
@@ -207,6 +203,7 @@ function toRecord(fields: Map<string, Value>, block: number, commit: string): { 
   const decisionId = optional("decision_id") ?? decisionIdFor(commit, block);
   if (decisionId && !DECISION_ID.test(decisionId)) fail("decision_id", "decision_id must be DEC- followed by 26 Crockford base32 characters.");
   const decision = text("decision");
+  const toReverse = optional("to_reverse") ?? "";
   const rejected = fields.get("rejected") ?? {};
   if (typeof rejected === "string" || Array.isArray(rejected)) fail("rejected", 'rejected must be "name: reason" lines.');
   const lists = Object.fromEntries(Object.entries(LISTS).map(([key, name]) => [name, list(key, key === "reason")])) as Record<(typeof LISTS)[keyof typeof LISTS], string[]>;
@@ -218,7 +215,7 @@ function toRecord(fields: Map<string, Value>, block: number, commit: string): { 
   });
 
   if (problems.length) return { problems };
-  return { record: { decisionId, decision, rejected: rejected as Record<string, string>, ...lists } };
+  return { record: { decisionId, decision, toReverse, rejected: rejected as Record<string, string>, ...lists } };
 }
 
 export interface ReviewedCommit {
@@ -232,18 +229,18 @@ export interface CommitReview {
   readonly problems: readonly { readonly commit: string; readonly message: string }[];
 }
 
-export const MISSING_RECORD = 'has no decision record. Add a decision block, or the trailer "Decision: none" if it decides nothing.';
+export const MISSING_COST = "to_reverse is required. Say what a later change of this decision costs, and who pays. If the answer is a small edit, delete the block.";
 
 /**
- * Reads the decision records in an agent's newly pushed commits, oldest first. Valid records are
- * returned for indexing; anything else is a
- * problem that rejects the push. Every commit except a merge must carry a record or `Decision: none`.
+ * Reads the decision records in newly pushed commits, oldest first. Valid records are returned for
+ * indexing; anything else is a problem. A commit needs no record. With `strict`, as for an agent's
+ * push, each record must also say what it costs to reverse.
  */
-export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly known: ReadonlySet<string> }): CommitReview {
+export function reviewCommits(commits: readonly ReviewedCommit[], context: { readonly known: ReadonlySet<string>; readonly strict?: boolean }): CommitReview {
   const parsed = commits.map((commit) => ({ commit, ...parseDecisions(commit.message, commit.hash) }));
   const problems = parsed.flatMap(({ commit, decisions, problems }) => [
     ...problems.map((problem) => ({ commit: commit.hash, message: describe(problem) })),
-    ...(!decisions.length && !problems.length && (commit.parents?.length ?? 1) < 2 && !decidesNothing(commit.message) ? [{ commit: commit.hash, message: MISSING_RECORD }] : []),
+    ...(context.strict ? decisions.filter((record) => !record.toReverse.trim()).map((record) => ({ commit: commit.hash, message: `"${record.decision}": ${MISSING_COST}` })) : []),
   ]);
   const candidates = parsed.flatMap(({ commit, decisions }) => decisions.map((record) => ({ commit: commit.hash, record })));
   const pushProblems = checkDecisions(
@@ -255,6 +252,16 @@ export function reviewCommits(commits: readonly ReviewedCommit[], context: { rea
     records: candidates.filter((_, index) => !rejected.has(index)),
     problems: [...problems, ...pushProblems.map((problem) => ({ commit: candidates[problem.index].commit, message: problem.message }))],
   };
+}
+
+/**
+ * The decisions that still hold at the end of a list in commit order: none that a later one
+ * supersedes, and no repeat of an earlier sentence.
+ */
+export function netDecisions<T extends { readonly record: DecisionRecord }>(entries: readonly T[]): T[] {
+  const superseded = new Set(entries.flatMap(({ record }) => record.supersedes));
+  const seen = new Set<string>();
+  return entries.filter(({ record }) => !superseded.has(record.decisionId) && !seen.has(record.decision) && seen.add(record.decision));
 }
 
 function describe(problem: DecisionProblem): string {

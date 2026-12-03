@@ -16,7 +16,7 @@ const agent: Actor = {
   sessionId: "s1",
   grant: { repos: "all" } as never,
 };
-const record = (id: string, supersedes: string[]): DecisionRecord => ({ decisionId: id, decision: "x", reason: ["y"], alternativesConsidered: [], rejected: {}, assumptions: [], affectedComponents: [], evidence: [], supersedes });
+const record = (id: string, supersedes: string[]): DecisionRecord => ({ decisionId: id, decision: "x", reason: ["y"], toReverse: "", alternativesConsidered: [], rejected: {}, assumptions: [], affectedComponents: [], evidence: [], supersedes });
 
 test("a thread anchors to lines or to a decision, never both or neither", () => {
   const sqlite = migrated();

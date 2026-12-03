@@ -60,30 +60,34 @@ export async function indexPush(env: Env, actor: Recorder, repo: RepoRecord, upd
   return indexed;
 }
 
-const TEMPLATE = ["```decision", "decision: <one sentence in plain words: what you chose>", "reason:", "  - <why, in Simplified Technical English for a reader who does not code>", "```"];
+const TEMPLATE = ["```decision", "decision: <what you chose, in one or two full sentences that a person who does not code understands>", "reason:", "  - <why, in one full sentence: say who does what, and give the real case>", "to_reverse: <what people must do if this decision changes later>", "```"];
+
+/** More decisions than this in one push make refs remind the agent what a decision is. */
+const MANY_DECISIONS = 3;
 
 /** The `remote:` lines that tell an agent why its push was refused and how to fix it. */
 export function explainProblems(commits: readonly ReviewedCommit[], problems: CommitReview["problems"]): string[] {
   const subject = new Map(commits.map((commit) => [commit.hash, commit.message.split("\n", 1)[0]]));
   const order = [...new Set(problems.map((problem) => problem.commit))];
   return [
-    "refs did not accept this push: every commit you push must record its decisions.",
+    "refs did not accept this push: a decision record in it is not valid.",
     "",
     ...order.flatMap((commit) => [`${commit.slice(0, 7)} ${subject.get(commit) ?? ""}`, ...problems.filter((problem) => problem.commit === commit).map((problem) => `  ${problem.message}`)]),
     "",
-    "End the commit message with a block like this, one block per decision:",
+    "A decision record is a block like this at the end of the commit message:",
     "",
     ...TEMPLATE,
     "",
     "Optional lists: alternatives_considered, assumptions, affected_components, evidence, supersedes.",
-    'rejected takes "name: reason" lines. If the commit decides nothing, end it with the trailer: Decision: none',
+    'rejected takes "name: reason" lines. A commit that decides nothing needs no block.',
+    "Record a decision only when the owner of the work would want to make the choice themselves.",
     "Fix the last commit with git commit --amend, then push again.",
     "Push after every commit, so that only the last commit can need a fix.",
   ];
 }
 
 /**
- * Lands an agent's push on its branch only if every new commit records its decisions. The pack goes
+ * Lands an agent's push on its branch only if every decision record in its new commits is valid. The pack goes
  * to a quarantine ref first, so the commits can be read; then the branch moves to them atomically, or
  * the push is refused with `remote:` lines that explain the fix. Human pushes never come here.
  */
@@ -100,7 +104,7 @@ export async function admitAgentPush(env: Env, repo: RepoRecord, commands: Recei
   let released = false;
   try {
     const commits = await addedCommits(artifacts, update, repo.default_branch);
-    const review = reviewCommits(commits, { known: await knownDecisions(env.DB, commits) });
+    const review = reviewCommits(commits, { known: await knownDecisions(env.DB, commits), strict: true });
     if (review.problems.length) return refuse(`${review.problems[0].commit.slice(0, 7)} ${review.problems[0].message}`, explainProblems(commits, review.problems));
 
     const moved = await receivePack(artifacts, [`${update.from ?? ZERO_OID} ${update.to} ${update.ref}`, `${update.to} ${ZERO_OID} ${quarantine}`], [], EMPTY_PACK);
@@ -108,7 +112,8 @@ export async function admitAgentPush(env: Env, repo: RepoRecord, commands: Recei
     const reason = moved.refs.has(update.ref) ? moved.refs.get(update.ref)! : `refs could not update the branch: ${moved.unpack}`;
     if (reason !== null) return refuse(reason === "stale ref" ? "fetch first: the branch moved while refs checked this push" : reason);
     const recorded = review.records.map(({ commit, record }) => `${record.decisionId} ${commit.slice(0, 7)} ${record.decision}`);
-    return { response: reportPush(commands, new Map([[update.ref, null]]), recorded.length ? ["refs recorded these decisions:", ...recorded] : []), landed: true };
+    const reminder = recorded.length > MANY_DECISIONS ? ["", `This push records ${recorded.length} decisions for a person to read. Most pull requests need 0 to ${MANY_DECISIONS}.`, "Record only a choice that the owner of the work would want to make themselves."] : [];
+    return { response: reportPush(commands, new Map([[update.ref, null]]), recorded.length ? ["refs recorded these decisions:", ...recorded, ...reminder] : []), landed: true };
   } finally {
     if (!released) await receivePack(artifacts, [`${update.to} ${ZERO_OID} ${quarantine}`], [], new Uint8Array()).catch((error) => console.error(`quarantine ${quarantine} not released`, error));
   }

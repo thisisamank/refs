@@ -46,20 +46,20 @@ function setup(message: string, refuseBranch: string | null = null, history = ne
 
 const commandsOf = (request: string) => [...request.matchAll(/([0-9a-f]{40}) ([0-9a-f]{40}) (refs\/[^\s\0]+)/g)].map((match) => `${match[1].slice(0, 1)} ${match[2].slice(0, 1)} ${match[3].replace(/[0-9a-f-]{36}$/, "<id>")}`);
 
-test("a commit without a record is refused, and the task branch never moves", async () => {
-  const { requests, admit } = setup("Fix typo\n");
+test("a record that does not say what it costs to reverse is refused, and the task branch never moves", async () => {
+  const { requests, admit } = setup("Queue pushes\n\n```decision\ndecision: Queue pushes.\nreason:\n  - waitUntil drops work\n```\n");
   const { response, landed } = await admit();
   const text = await response.text();
   assert.equal(landed, false);
-  assert.match(text, /ng refs\/heads\/tasks\/7 1111111 has no decision record/);
+  assert.match(text, /ng refs\/heads\/tasks\/7 1111111 "Queue pushes\.": to_reverse is required/);
   assert.match(text, /\x02Fix the last commit with git commit --amend, then push again\.\n/);
   assert.deepEqual(requests.map(commandsOf), [["0 1 refs/quarantine/<id>"], ["1 0 refs/quarantine/<id>"]]);
   assert.ok(requests[0].endsWith("PACKDATA"));
   assert.doesNotMatch(requests[0], /side-band/);
 });
 
-test("a commit with a record, or Decision: none, lands and its ids are reported", async () => {
-  const { requests, admit } = setup("Queue pushes\n\n```decision\ndecision: Queue pushes.\nreason:\n  - waitUntil drops work\n```\n");
+test("a commit with a record, or with none, lands and its ids are reported", async () => {
+  const { requests, admit } = setup("Queue pushes\n\n```decision\ndecision: Queue pushes.\nreason:\n  - waitUntil drops work\nto_reverse: Push handling moves to a new service.\n```\n");
   const { response, landed } = await admit();
   const text = await response.text();
   assert.equal(landed, true);
@@ -67,7 +67,7 @@ test("a commit with a record, or Decision: none, lands and its ids are reported"
   assert.ok(text.includes(`${decisionIdFor(head, 0)} 1111111 Queue pushes.`));
   assert.deepEqual(requests.map(commandsOf), [["0 1 refs/quarantine/<id>"], ["b 1 refs/heads/tasks/7", "1 0 refs/quarantine/<id>"]]);
 
-  const none = setup("Fix typo\n\nDecision: none\n");
+  const none = setup("Fix typo\n");
   assert.equal((await none.admit()).landed, true);
 });
 

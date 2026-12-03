@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkDecisions, decisionIdFor, DECISION_ID, MISSING_RECORD, narrative, parseDecisions, reviewCommits } from "../decision.ts";
+import { checkDecisions, decisionIdFor, DECISION_ID, MISSING_COST, narrative, netDecisions, parseDecisions, reviewCommits } from "../decision.ts";
 
 const A = "DEC-01JB7Q3M8Z4K2N6V9XWRT5HYCE";
 const B = "DEC-01JB6ZK2P0R8D4T1M7QWN3VXSA";
@@ -37,6 +37,7 @@ test("parses a full decision record", () => {
     {
       decisionId: A,
       decision: "Store sessions in Durable Objects rather than D1.",
+      toReverse: "",
       reason: ["Need serialization for concurrent session mutation", "Avoid stale replica reads during authentication"],
       alternativesConsidered: ["D1", "KV"],
       rejected: { D1: "Read replication complicates authoritative session state.", KV: "Eventual consistency isn't suitable." },
@@ -103,10 +104,25 @@ test("reviews pushed commits into records to index and problems that reject the 
     ],
   );
   assert.deepEqual(problems, [
-    { commit: sha(1), message: MISSING_RECORD },
     { commit: sha(4), message: "decision block 1: reason is required." },
     { commit: sha(5), message: `${A} already exists.` },
   ]);
+});
+
+test("a strict review refuses a record that does not say what it costs to reverse", () => {
+  const without = "Pick a queue\n\n```decision\ndecision: Queue pushes.\nreason:\n  - x\n```\n";
+  const withCost = without.replace("```\n", "to_reverse: Teams build on the queue.\n```\n");
+  const review = (text: string) => reviewCommits([{ hash: "3".repeat(40), message: text }], { known: new Set(), strict: true });
+  assert.deepEqual(review(without).problems, [{ commit: "3".repeat(40), message: `"Queue pushes.": ${MISSING_COST}` }]);
+  assert.deepEqual(review(withCost).problems, []);
+  assert.equal(review(withCost).records[0].record.toReverse, "Teams build on the queue.");
+  assert.deepEqual(review("Fix typo").problems, []);
+});
+
+test("net decisions leave out a superseded decision and a repeated sentence", () => {
+  const entry = (decisionId: string, decision: string, supersedes: string[] = []) => ({ record: { ...parseDecisions(message, SHA).decisions[0], decisionId, decision, supersedes } });
+  const net = netDecisions([entry("a", "Use a separate Worker."), entry("b", "Limit jobs."), entry("c", "Limit jobs."), entry("d", "Use the main Worker.", ["a"])]);
+  assert.deepEqual(net.map(({ record }) => record.decisionId), ["b", "d"]);
 });
 
 test("derives a stable, valid id from the commit and the block's position", () => {
