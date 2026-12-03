@@ -1,7 +1,7 @@
 import { Button, LinkButton } from "../ui/button";
 import { Badge, ClipboardText } from "../ui/feedback";
 import { Breadcrumbs, TabCount, Tabs } from "../ui/navigation";
-import { DropdownMenu, Popover } from "../ui/overlay";
+import { DropdownMenu, Popover, Tooltip } from "../ui/overlay";
 import { Empty } from "./empty";
 import { LayerCard } from "./surface";
 import {
@@ -18,7 +18,7 @@ import {
   HourglassIcon,
   TagIcon,
 } from "../icons";
-import { isCommitHash, repoLink, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
+import { isCommitHash, repoLink, type CommitCheck, type CommitSummary, type LastChanges, type OnlineAgent, type RefList, type RepoSummary, type Tree, type TreeEntry } from "@refs/backend/contract";
 import { formatDate } from "../format";
 import { Link } from "../provider";
 import { AgentAvatar, Avatar } from "./brand";
@@ -225,7 +225,17 @@ export function CloneMenu({ url }: { url: string }) {
   );
 }
 
-export function CommitBar({ repo, current, commit, now }: { repo: string; current: string; commit: CommitSummary; now: number }) {
+const CHECK_DOT: Record<CommitCheck["state"], string> = { succeeded: "bg-success", running: "bg-needs", failed: "bg-danger" };
+
+function CheckDot({ check }: { check: CommitCheck }) {
+  return (
+    <Tooltip content={check.label} render={<Link href={check.href} aria-label={check.label} />} className="hit-area relative inline-flex size-2 shrink-0 rounded-full">
+      <span className={`size-2 rounded-full ${CHECK_DOT[check.state]}`} />
+    </Tooltip>
+  );
+}
+
+export function CommitBar({ repo, current, commit, now, check }: { repo: string; current: string; commit: CommitSummary; now: number; check?: CommitCheck | null }) {
   const agent = commit.pushedBy?.actor.kind === "agent";
   return (
     <div className="flex w-full min-w-0 items-center justify-between gap-4 font-normal">
@@ -237,6 +247,7 @@ export function CommitBar({ repo, current, commit, now }: { repo: string; curren
         </Link>
       </div>
       <div className="flex shrink-0 items-center gap-4 text-compact text-muted">
+        {check && <CheckDot check={check} />}
         <span className="hidden sm:inline">
           <Link href={repoLink(repo, "tree", commit.hash)} className="font-mono text-xs hover:text-accent-text">
             {commit.hash.slice(0, 7)}
@@ -260,11 +271,11 @@ function EntryIcon({ type }: { type: TreeEntry["type"] }) {
 
 const ROW = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-2 text-compact shadow-[inset_0_-1px_0_var(--hairline)] last:shadow-none sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_7rem] hover:bg-hover transition-colors duration-150";
 
-export function FileList({ repo, current, path, tree, now, last }: { repo: string; current: string; path: readonly string[]; tree: Tree; now: number; last?: LastChanges }) {
+export function FileList({ repo, current, path, tree, now, last, check }: { repo: string; current: string; path: readonly string[]; tree: Tree; now: number; last?: LastChanges; check?: CommitCheck | null }) {
   return (
     <LayerCard>
       <LayerCard.Secondary className="py-2">
-        <CommitBar repo={repo} current={current} commit={tree.commit} now={now} />
+        <CommitBar repo={repo} current={current} commit={tree.commit} now={now} check={check} />
       </LayerCard.Secondary>
       <ul className="m-0 list-none p-0">
         {path.length > 0 && (
@@ -327,6 +338,7 @@ export function TreeView({
   tree,
   now,
   last,
+  check,
 }: {
   repo: string;
   cloneUrl: string;
@@ -336,6 +348,7 @@ export function TreeView({
   tree: Tree;
   now: number;
   last?: LastChanges;
+  check?: CommitCheck | null;
 }) {
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   return (
@@ -358,7 +371,7 @@ export function TreeView({
         </div>
         <CloneMenu url={cloneUrl} />
       </div>
-      <FileList repo={repo} current={current} path={path} tree={tree} now={now} last={last} />
+      <FileList repo={repo} current={current} path={path} tree={tree} now={now} last={last} check={check} />
       {tree.readme && <Readme readme={tree.readme} />}
     </div>
   );

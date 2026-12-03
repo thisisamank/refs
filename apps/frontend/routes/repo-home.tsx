@@ -5,6 +5,7 @@ import { About, Preparing, QuickSetup, RepoTitle, TreeView } from "@refs/design-
 import type { loader as repoLoader } from "./repo";
 import { useLive } from "../components/live";
 import { PermissionRequests } from "../components/permission-requests";
+import { commitCheck } from "../components/ci-status";
 import { found, refs, signedIn, fullName, nowSeconds } from "../lib/session";
 import { decidePermission } from "../lib/permissions";
 
@@ -13,7 +14,8 @@ export const meta: Route.MetaFunction = ({ params }) => [{ title: `${fullName(pa
 export async function loader({ params, context }: Route.LoaderArgs) {
   const repo = await found(refs(context).repo(fullName(params)));
   const [home, agents, permissions] = await Promise.all([repo.home(), repo.agents(), repo.permissions()]);
-  return { ...home, agents, permissions, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: nowSeconds() };
+  const check = home.kind === "tree" ? commitCheck(repo.summary.name, await repo.ci().runs({ sha: home.tree.commit.hash, limit: 10 })) : null;
+  return { ...home, agents, permissions, check, repo: repo.summary.name, cloneUrl: repo.summary.cloneUrl, now: nowSeconds() };
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -34,7 +36,7 @@ export default function RepoHome({ loaderData }: Route.ComponentProps) {
     ) : loaderData.kind === "empty" ? (
       <QuickSetup repo={loaderData.repo} cloneUrl={loaderData.cloneUrl} />
     ) : (
-      <TreeView repo={loaderData.repo} cloneUrl={loaderData.cloneUrl} refs={loaderData.refs} current={loaderData.tree.location.ref} path={[]} tree={loaderData.tree} now={loaderData.now} last={last} />
+      <TreeView repo={loaderData.repo} cloneUrl={loaderData.cloneUrl} refs={loaderData.refs} current={loaderData.tree.location.ref} path={[]} tree={loaderData.tree} now={loaderData.now} last={last} check={loaderData.check} />
     );
   return (
     <>

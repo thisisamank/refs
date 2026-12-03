@@ -1,4 +1,4 @@
-import type { CiJobState, CiRunState, CiRunSummary } from "@refs/backend/contract";
+import type { CiJobState, CiRunState, CiRunSummary, CommitCheck } from "@refs/backend/contract";
 import { CheckCircleIcon, CircleDashedIcon, CircleNotchIcon, ClockIcon, HourglassIcon, MinusCircleIcon, StopCircleIcon, WarningCircleIcon, XCircleIcon } from "@refs/design-system/icons";
 
 type State = CiRunState | CiJobState;
@@ -54,4 +54,15 @@ export function duration(start: number | null, end: number | null, now: number):
   const total = Math.max(0, (end ?? now) - start);
   const minutes = Math.floor(total / 60);
   return minutes ? `${minutes}m ${total % 60}s` : `${total}s`;
+}
+
+/** Sums up the runs of one commit. Cancelled and replaced runs do not count. */
+export function commitCheck(repo: string, runs: readonly CiRunSummary[]): CommitCheck | null {
+  const counted = runs.filter((run) => run.state !== "cancelled");
+  if (!counted.length) return null;
+  const failed = counted.find((run) => run.state === "failed" || run.state === "timed_out");
+  if (failed) return { state: "failed", label: "A CI run failed", href: `/${repo}/runs/${failed.id}` };
+  const running = counted.find((run) => !CI_ENDED.has(run.state));
+  if (running) return { state: "running", label: running.state === "waiting_approval" ? "A CI run waits for approval" : "CI is running", href: `/${repo}/runs/${running.id}` };
+  return { state: "succeeded", label: "CI passed", href: `/${repo}/runs/${counted[0].id}` };
 }

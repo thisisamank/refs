@@ -81,7 +81,9 @@ export function openRepoCi(env: Env, policy: Policy, record: RepoRecord): RepoCi
 
     async runs(query = {}) {
       const limit = Math.min(Math.max(query.limit ?? RUN_LIMIT, 1), RUN_LIMIT);
-      const statement = query.pull === undefined ? db.prepare(`${SELECT_RUN} WHERE r.repo_id = ? ORDER BY r.created_at DESC LIMIT ?`).bind(record.id, limit) : db.prepare(`${SELECT_RUN} WHERE r.repo_id = ? AND r.pull_number = ? ORDER BY r.created_at DESC LIMIT ?`).bind(record.id, query.pull, limit);
+      const statement = db
+        .prepare(`${SELECT_RUN} WHERE r.repo_id = ?1 AND (?2 IS NULL OR r.pull_number = ?2) AND (?3 IS NULL OR r.sha = ?3) ORDER BY r.created_at DESC LIMIT ?4`)
+        .bind(record.id, query.pull ?? null, query.sha ?? null, limit);
       return (await statement.all<RunRow>()).results.map(toSummary);
     },
 
