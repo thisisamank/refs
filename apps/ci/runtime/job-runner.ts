@@ -45,6 +45,7 @@ export class JobRunner extends DurableObject<CiEnv> {
       container.start({ image, enableInternet: true, instance: spec.size, env });
       await waitUntilReady(container);
       if (!(await hub.started(spec.job))) return { outcome: "cancelled", exitCode: null, failedStep: null, reason: "The run was cancelled." };
+      await hub.stepStarted(spec.job, CHECKOUT_STEP);
       const secrets = await hub.secrets(spec.job);
       for (const note of secrets.notes) log.write(CHECKOUT_STEP, `${note}\n`);
       const checkout = await this.#checkout(container, spec, env, log);
@@ -52,7 +53,7 @@ export class JobRunner extends DurableObject<CiEnv> {
       const stepEnv = { ...secrets.values, ...env };
       for (const [index, step] of spec.steps.entries()) {
         const number = index + 1;
-        log.write(number, `\n▶ ${step.name}\n`);
+        await hub.stepStarted(spec.job, number);
         const code = await this.#exec(container, ["bash", "-eo", "pipefail", "-c", step.run], stepEnv, number, log);
         if (code !== 0) return this.#result(code, number, `Step ${number} (${step.name}) exited with ${code}.`);
       }
@@ -85,7 +86,6 @@ export class JobRunner extends DurableObject<CiEnv> {
   async #checkout(container: Container, spec: JobSpec, env: Record<string, string>, log: LogBatcher): Promise<number> {
     using repo = await this.env.ARTIFACTS.get(spec.repo);
     const [info, token] = await Promise.all([repo.info(), repo.createToken("read", TOKEN_TTL_SECONDS)]);
-    log.write(CHECKOUT_STEP, "▶ Check out\n");
     try {
       return await this.#exec(container, ["bash", "-c", CHECKOUT], { ...env, REFS_REMOTE: info.remote, REFS_CLONE_TOKEN: token.plaintext }, CHECKOUT_STEP, log);
     } finally {

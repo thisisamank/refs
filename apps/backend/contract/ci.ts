@@ -21,6 +21,9 @@ export interface CiRunSummary {
   readonly endedAt: Timestamp | null;
 }
 
+/** The result of every run of one commit, for the dot beside it: red when one failed, amber while one runs, green when all succeeded. */
+export type CommitCheck = { readonly state: "failed" | "running" | "succeeded"; readonly label: string; readonly href: string };
+
 export interface CiJob {
   readonly name: string;
   readonly state: CiJobState;
@@ -36,6 +39,14 @@ export interface CiJob {
 
 export interface CiRunDetail extends CiRunSummary {
   readonly jobs: readonly CiJob[];
+}
+
+/** The output of one step. Step 0 sets the job up; step n is the job's step n. Times are in milliseconds. */
+export interface CiStepLog {
+  readonly step: number;
+  readonly text: string;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
 }
 
 export interface CiSecret {
@@ -66,11 +77,11 @@ export interface RepoCi {
   readonly canRun: boolean;
   /** True when the actor may approve a job. Only a person with write access may; an agent never may. */
   readonly canApprove: boolean;
-  runs(query?: { readonly pull?: number; readonly limit?: number }): Promise<CiRunSummary[]>;
+  runs(query?: { readonly pull?: number; readonly sha?: string; readonly limit?: number }): Promise<CiRunSummary[]>;
   /** Throws `not_found` when the run is not this repository's. */
   run(id: string): Promise<CiRunDetail>;
-  /** The masked output of one job, and the sequence number of the run's last log line. */
-  logs(id: string, job: string): Promise<{ readonly text: string; readonly seq: number }>;
+  /** The masked output of one job, split by step, and the sequence number of the run's last log line. */
+  logs(id: string, job: string): Promise<{ readonly steps: readonly CiStepLog[]; readonly seq: number }>;
   /** A server-sent event stream of `status` and `log` events for one run. */
   events(id: string): Promise<Response>;
   /** Starts a run on the tip of a branch. A person's run is trusted; an agent's run is not. */

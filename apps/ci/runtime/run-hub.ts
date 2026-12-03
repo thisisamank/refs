@@ -55,6 +55,14 @@ export type LogLine = {
   readonly text: string;
 };
 
+/** One step's output. Step 0 sets the job up: secrets and the checkout. Times are in milliseconds. */
+export interface StepLog {
+  readonly step: number;
+  readonly text: string;
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
+}
+
 export class RunNotFound extends Error {
   constructor() {
     super("This run does not exist.");
@@ -89,6 +97,7 @@ export class RunHub extends DurableObject<CiEnv> {
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, state TEXT NOT NULL, reason TEXT, exit_code INTEGER, failed_step INTEGER, started_at INTEGER, ended_at INTEGER);
         CREATE TABLE IF NOT EXISTS logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT NOT NULL, step INTEGER NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS steps (job TEXT NOT NULL, step INTEGER NOT NULL, started_at INTEGER NOT NULL, PRIMARY KEY (job, step));
       `);
     });
   }
@@ -210,11 +219,31 @@ export class RunHub extends DurableObject<CiEnv> {
     this.#store(job, step, masker.push(text));
   }
 
-  /** The stored output of one job, and the sequence number of the last line in the whole run, so a reader of the event stream can skip what it has. */
-  logs(job: string): { readonly text: string; readonly seq: number } {
+  /** Records the time a step of a job starts, so a step that prints nothing still has a start and an end. */
+  stepStarted(job: string, step: number): void {
+    const at = Date.now();
+    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO steps (job, step, started_at) VALUES (?, ?, ?)", job, step, at);
+    this.#broadcast(sse("step", { job, step, at }));
+  }
+
+  /**
+   * The stored output of one job, split by step, and the sequence number of the last line in the whole run, so a
+   * reader of the event stream can skip what it has. A step ends when the next one starts, or when the job ends.
+   */
+  logs(job: string): { readonly steps: readonly StepLog[]; readonly seq: number } {
     const sql = this.ctx.storage.sql;
-    const text = sql.exec<{ text: string }>("SELECT text FROM logs WHERE job = ? ORDER BY seq", job).toArray().map((row) => row.text).join("");
-    return { text, seq: sql.exec<{ seq: number | null }>("SELECT max(seq) AS seq FROM logs").one().seq ?? 0 };
+    const steps = new Map<number, { step: number; text: string; startedAt: number | null; endedAt: number | null }>();
+    const entry = (step: number) => steps.get(step) ?? steps.set(step, { step, text: "", startedAt: null, endedAt: null }).get(step)!;
+    for (const row of sql.exec<{ step: number; started_at: number }>("SELECT step, started_at FROM steps WHERE job = ? ORDER BY step", job)) entry(row.step).startedAt = row.started_at;
+    let last = 0;
+    for (const row of sql.exec<{ step: number; text: string }>("SELECT step, text FROM logs WHERE job = ? ORDER BY seq", job)) {
+      last = row.step < 0 ? last : row.step;
+      entry(last).text += row.text;
+    }
+    const ordered = [...steps.values()].sort((a, b) => a.step - b.step);
+    const jobEnd = sql.exec<{ ended_at: number | null }>("SELECT ended_at FROM jobs WHERE name = ?", job).toArray()[0]?.ended_at ?? null;
+    ordered.forEach((step, index) => (step.endedAt = ordered[index + 1]?.startedAt ?? jobEnd));
+    return { steps: ordered, seq: sql.exec<{ seq: number | null }>("SELECT max(seq) AS seq FROM logs").one().seq ?? 0 };
   }
 
   async fetch(request: Request): Promise<Response> {
