@@ -429,3 +429,18 @@ export interface PullCodeMap {
   readonly head: string;
   readonly changes: readonly CodeChange[];
 }
+
+export type ModelProvider = "anthropic" | "openai" | "openrouter";
+
+/** An agent that refs runs: built in, set up for a whole namespace, or set up for one repository. */
+export interface HostedAgent {
+  readonly handle: string;
+  readonly scope: "builtin" | "namespace" | "repo";
+  readonly description: string;
+  readonly instructions: string;
+  /** The provider model and the last four characters of its key, or null for the default model on Workers AI. */
+  readonly model: { readonly provider: ModelProvider; readonly model: string; readonly keyHint: string } | null;
+  readonly updatedAt: Timestamp | null;
+  /** A repository agent with the same handle replaces a namespace or built-in agent in that repository. */
+  readonly replaced: boolean;
+}

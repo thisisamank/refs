@@ -1,3 +1,4 @@
+import { openHostedAgents } from "../agents.ts";
 import { starterFiles, writeFirstCommit } from "../starter.ts";
 import { now, pendingInvite, sha256 } from "../auth.ts";
 import type { Grant, Person } from "../contract/actor.ts";
@@ -221,6 +222,11 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
     async namespaceSecrets() {
       if (!policy.canManageCiSecrets()) raise("not_found", "Only owners and admins can manage CI secrets.");
       return openNamespaceSecrets(env, policy, member().namespace);
+    },
+
+    async namespaceAgents() {
+      if (!policy.canManageCiSecrets()) raise("not_found", "Only owners and admins can manage agents.");
+      return openHostedAgents(env, policy, member().namespace.id, null, true);
     },
 
     async members() {

@@ -1,3 +1,4 @@
+import { listAgents } from "../agents.ts";
 import { now } from "../auth.ts";
 import { mergeBase, readCommit, readTree, rowsInRange } from "../diff.ts";
 import { commitBody, gitObject, mergeTrees, pushRef, treeBody } from "../gitwrite.ts";
@@ -76,8 +77,9 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     detail: pulls.toPullDetail(row),
 
     async timeline() {
-      const events = await readStream(db, pullStream(row.id));
-      return Promise.all(events.map(async (event) => (event.kind === "pull.commented" ? { ...event, data: { ...event.data, html: await decorateMentions(db, event.data.html) } } : event)));
+      const [events, agents] = await Promise.all([readStream(db, pullStream(row.id)), listAgents(db, namespaceId, row.repo_id)]);
+      const hosted = agents.filter((agent) => !agent.replaced).map((agent) => agent.handle);
+      return Promise.all(events.map(async (event) => (event.kind === "pull.commented" ? { ...event, data: { ...event.data, html: await decorateMentions(db, event.data.html, hosted) } } : event)));
     },
 
     async permissions() {

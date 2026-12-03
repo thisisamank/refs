@@ -21,10 +21,14 @@
     ]
   },
   "queues": {
-    "producers": [{ "binding": "PUSHES", "queue": "refs-pushes" }],
+    "producers": [
+      { "binding": "PUSHES", "queue": "refs-pushes" },
+      { "binding": "AGENT_RUNS", "queue": "refs-agent-runs" }
+    ],
     "consumers": [
       { "queue": "refs-pushes", "max_retries": 8, "dead_letter_queue": "refs-pushes-dlq" },
-      { "queue": "refs-pushes-dlq" }
+      { "queue": "refs-pushes-dlq" },
+      { "queue": "refs-agent-runs", "max_batch_size": 1, "max_retries": 1 }
     ]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
@@ -64,6 +68,7 @@
     "POSTHOG_PROJECT_TOKEN": "phc_oZkCWi9oE6HHRws4mWbKouSaeu2N4xoxVnkARLYofmxu",
     "POSTHOG_HOST": "https://us.i.posthog.com"
   },
+  "ai": { "binding": "AI", "remote": true },
   "send_email": [{ "name": "EMAIL" }],
   "observability": { "enabled": true }
 }

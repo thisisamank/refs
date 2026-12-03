@@ -45,6 +45,7 @@ import type {
   Visibility,
   WaitlistEntry,
   NamespaceRef,
+  HostedAgent,
 } from "./views.ts";
 
 /**
@@ -186,6 +187,7 @@ export interface Refs {
   waitlist(): Promise<Waitlist>;
   /** Throws `not_found` unless the actor is an owner or admin of the namespace. */
   namespaceSecrets(): Promise<NamespaceSecrets>;
+  namespaceAgents(): Promise<HostedAgents>;
   /** A narrower handle for the same actor. Grants only ever intersect, so this can never widen access. */
   attenuate(grant: Grant): Refs;
 }
@@ -237,6 +239,7 @@ export interface Repo {
   /** Throws `not_found` unless the actor may administer this repository. */
   settings(): Promise<RepoSettings>;
   ci(): RepoCi;
+  hostedAgents(): Promise<HostedAgents>;
 }
 
 export interface RepoSettings {
@@ -384,6 +387,18 @@ export interface Me {
   /** Agent clients this person has authorized over OAuth. */
   agentGrants(): Promise<AgentGrant[]>;
   revokeAgentGrant(grant: Id): Promise<Outcome>;
+}
+
+/** The hosted agents of a namespace or a repository. Everyone who can see them can mention them; admins change them. */
+export interface HostedAgents {
+  readonly canEdit: boolean;
+  list(): Promise<HostedAgent[]>;
+  /**
+   * Adds or changes an agent at this level. With a provider, the key is tested with one small request first, and a key
+   * that fails is not stored. An empty key keeps the saved key of the same provider.
+   */
+  save(input: { readonly handle: string; readonly description: string; readonly instructions: string; readonly provider: string; readonly model: string; readonly key: string }): Promise<Outcome>;
+  remove(handle: string): Promise<Outcome>;
 }
 
 export interface Waitlist {

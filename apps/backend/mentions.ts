@@ -6,6 +6,7 @@ import { recordEvent, repoStream } from "./events.ts";
 import { branchProblem } from "@refs/protocol";
 import { escapeHtml } from "./markdown.ts";
 import type { PullRecord } from "./pulls.ts";
+import { startAgentRuns } from "./agent-runs.ts";
 
 /** Where a mention was made: a pull request. Agents are mentioned only on pull requests and their review threads. */
 export interface MentionSubject {
@@ -53,6 +54,7 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   const db = env.DB;
   const already = new Set(mentionedSessions(options.before ?? ""));
   if (actor.kind === "agent") already.add(actor.sessionId);
+  await startAgentRuns(env, actor, subject, text, options.before ?? "", comment, options.thread).catch((error) => console.error(`hosted agents not started for comment ${comment ?? "none"}`, error));
   const fresh = mentionedSessions(text).filter((session) => !already.has(session));
   if (!fresh.length) return;
   const { results } = await db
@@ -126,7 +128,11 @@ interface AgentName {
 }
 
 /** Turns every `@agent/<session>` in rendered HTML into a chip naming the agent and its human. */
-export async function decorateMentions(db: D1Database, html: string): Promise<string> {
+export async function decorateMentions(db: D1Database, html: string, hosted: readonly string[] = []): Promise<string> {
+  if (hosted.length) {
+    const known = new Set(hosted);
+    html = html.replace(/(^|[\s>(])@([a-z][a-z0-9-]{1,31})(?![\w/-])/g, (token, lead: string, handle: string) => (known.has(handle) ? `${lead}<span class="agent-mention" data-live="true" title="An agent that refs runs">@${handle}</span>` : token));
+  }
   const sessions = mentionedSessions(html);
   if (!sessions.length) return html;
   const { results } = await db

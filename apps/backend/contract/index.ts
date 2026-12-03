@@ -28,6 +28,7 @@ export type {
   Repo,
   RepoHome,
   RepoSettings,
+  HostedAgents,
   Session,
   SignUpInput,
   SignInInput,
