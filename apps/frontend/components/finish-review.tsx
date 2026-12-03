@@ -1,6 +1,6 @@
 import { Banner, Button, InputArea, Popover, Radio } from "@refs/design-system";
 import { CheckCircleIcon, XIcon } from "@refs/design-system/icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 
 const VERDICTS = [
@@ -14,6 +14,14 @@ export function FinishReview({ action, revision }: { action: string; revision: s
   const [open, setOpen] = useState(false);
   const fetcher = useFetcher<{ error?: string | null }>();
   const busy = fetcher.state !== "idle";
+  const sent = useRef(false);
+  useEffect(() => {
+    if (busy) sent.current = true;
+    else if (sent.current) {
+      sent.current = false;
+      if (!fetcher.data?.error) setOpen(false);
+    }
+  }, [busy, fetcher.data]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Popover.Trigger

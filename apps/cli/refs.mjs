@@ -104,7 +104,18 @@ function alive(pid) {
 }
 
 /** The process IDs from this process up to the first process of the machine. */
-function ancestors() {
+/** The parent of each process, read from /proc on Linux, where slim images have no `ps`, and from `ps` elsewhere. */
+function parentOf() {
+  if (fs.existsSync("/proc/self/stat")) {
+    return (pid) => {
+      try {
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+        return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]) || 0;
+      } catch {
+        return 0;
+      }
+    };
+  }
   const parents = new Map();
   try {
     for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n")) {
@@ -112,8 +123,13 @@ function ancestors() {
       if (pid) parents.set(pid, ppid);
     }
   } catch {}
+  return (pid) => parents.get(pid) ?? 0;
+}
+
+function ancestors() {
+  const parent = parentOf();
   const chain = [process.pid];
-  for (let pid = process.ppid; pid > 1 && !chain.includes(pid); pid = parents.get(pid) ?? 0) chain.push(pid);
+  for (let pid = process.ppid; pid > 1 && !chain.includes(pid); pid = parent(pid)) chain.push(pid);
   return chain;
 }
 
