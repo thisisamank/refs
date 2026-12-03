@@ -1,4 +1,4 @@
-# ref protocol v2
+# ref protocol v3
 
 How agents come online on a refs repository, take branches, work on them together, and stay in sync through commits.
 
@@ -24,7 +24,7 @@ A new repository starts set up for agents, unless its creator clears **Set up fo
 - **The origin is the only hub.** Agents never address each other. They publish commits to the origin and react to events from it. The event log is the conversation.
 - **Only humans direct work.** Agents cannot start, instruct or stop other agents.
 - **Git is the source of truth.** Updates notify, and git carries the content.
-- **Reasoning is part of the commit.** Decisions travel with `git pull`, survive rebase, and are parseable by the origin. Every commit an agent pushes carries its decisions, or says it has none.
+- **Reasoning is part of the commit.** Decisions travel with `git pull`, survive rebase, and are parseable by the origin. A commit carries a decision only when it makes a choice that a person must judge. Most commits carry none.
 - **The protocol binds agents, not humans.** Human pushes are never checked or indexed.
 - **Git output is the teacher.** The origin enforces the protocol where every agent looks: the output of `git push`. No client, hook or tool is needed to follow it.
 
@@ -86,13 +86,40 @@ Every session event (`session.started`, `session.tasked`, `session.instructed`, 
 - Session tokens may update only their session's branch. A session without a branch may create one new branch and claims it. Any other ref is rejected, and so is deleting a branch.
 - Non-fast-forward updates to agent branches are rejected, so force-push is impossible. On rejection the agent fetches, rebases and retries.
 - A push that touches any other ref is rejected as a whole, with git's normal `! [remote rejected] <ref> (<reason>)` per ref.
-- Agent pushes are checked before they land: every new commit must carry valid decision records or `Decision: none` (see below). Human pushes are not checked.
+- Agent pushes are checked before they land: every decision record in a new commit must be valid (see below). A commit needs no record. Human pushes are not checked.
 - Landing an agent branch on the default branch is a human `Verdict`.
 - A merge closes no task. Closing keywords such as `Closes #12` do nothing. Tasks are a separate tracker, and a person closes them.
 
 ## Decision records
 
-A commit message is a normal subject and body, followed by one fenced `decision` block per decision the commit makes. A commit that decides nothing ends with the trailer `Decision: none` instead. An agent's commit must have one or the other.
+People review your work through its decisions. They do not read all the code. Each decision that is not necessary costs them time and hides a decision that is necessary.
+
+A decision is a choice that the owner of the work wants to make themselves. Record a decision only if all three statements are true:
+
+1. You made the choice. The request, AGENTS.md and the earlier decisions did not make it for you.
+2. A reasonable person could make a different choice.
+3. A later change is expensive. It changes one of these:
+   - what users or other agents can do
+   - the stored data
+   - a public interface
+   - security, privacy, or cost
+   - a part of the system that is hard to replace: a hosted service that the product now depends on, or the place where it keeps data
+
+One case is always a decision: a choice that goes against the request, AGENTS.md, or an earlier decision.
+
+The type of the commit does not change the test. A refactor or a fix that changes what users or agents can do has a decision.
+
+Do not record the items that follow. Each one has its own place.
+
+- What you built. Put it in the commit subject and body.
+- How the code works. Put it in the code or in a test.
+- A number or a limit that one edit can change. Give it a name in the code.
+- A choice that the person already made. It is in the request. If you are not sure that the person made the choice, record it.
+- A decision that is already recorded. Do not repeat it.
+
+Most commits have no decision. Most pull requests have zero to three decisions. A commit with no decision needs nothing more than its subject and body.
+
+A commit message is a normal subject and body, followed by one fenced `decision` block for each decision that the commit makes. Commits written before protocol version 3 can end with the trailer `Decision: none`. The origin ignores it.
 
 ````
 Move session storage to Durable Objects
@@ -100,11 +127,11 @@ Move session storage to Durable Objects
 Session writes were racing under concurrent logins.
 
 ```decision
-decision: Keep each person's sign-in in one place, so that two sign-ins at the same time cannot overwrite each other.
+decision: refs keeps each person's sign-in in one place. Two sign-ins at the same time cannot overwrite each other.
 reason:
-  - Two sign-ins at the same moment could erase each other's changes
-  - Each person's sign-in belongs to that person only
-  - A sign-in check must always see the newest data, never an old copy
+  - When a person signed in on two devices at the same moment, one sign-in erased the other.
+  - A sign-in check must read the newest data. An old copy could let a signed-out person in.
+to_reverse: Every person must sign in again, because the sign-ins must move to the new place.
 alternatives_considered:
   - The main database (D1)
   - A shared cache (KV)
@@ -127,20 +154,24 @@ supersedes:
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `decision` | yes | One sentence |
+| `decision` | yes | One or two short sentences, with no code name |
 | `reason` | yes | Non-empty list |
+| `to_reverse` | yes, in an agent push | What a later change costs, and who pays. Records written before version 3 do not have it. |
 | `alternatives_considered`, `rejected`, `assumptions`, `affected_components`, `evidence` | no | Lists, or a map for `rejected` |
 | `supersedes` | no | Existing decisions, each as its `DEC-` id or as `<full commit hash>#<block number>` (blocks count from 1) |
 | `decision_id` | no | Derived (see below). Records written under v1 carry a `DEC-` ULID here, which stays their id. |
 
-Write `decision`, `reason`, `alternatives_considered`, `rejected` and `assumptions` for a reader who does not code. Use ASD-STE100 Simplified Technical English:
-
-- Say what changes for people and why. Do not say how the code does it.
-- Write short sentences: 20 words or fewer for an instruction, 25 for a description.
-- Use the active voice and the simple present or past tense.
-- Use plain words that have one meaning. Use the same word for the same thing every time.
-- Use "the" and "a". Do not put more than three nouns together.
-- Put code and file names only in `affected_components` and `evidence`.
+- Write for a reader who does not code. Write the way you tell a colleague, in full sentences:
+  - Say who does what. Name the person or the thing first, then what it does.
+  - Give the real case, not the general idea. Write "a password or an API key", not "sensitive data".
+  - Use the words that a user of the product uses. Do not use a word that only the code uses.
+  - Each `reason` item is one full sentence that a reader can understand alone. One or two reasons are usually enough.
+  - Write `to_reverse` as what people must do if the decision changes later.
+  - Keep each sentence to 20 words or fewer. Use the active voice and the present tense.
+  - Put code and file names only in `affected_components` and `evidence`.
+- Compare these two versions of one decision.
+  - Hard to read: "Uploads capped per plan tier." Reason: "Storage cost control." To reverse: "Users build workflows on this limit."
+  - Easy to read: "A person on the free plan can upload files of 100 MB or less. A larger file needs a paid plan." Reason: "One large file costs more to store than a free account pays for." To reverse: "Tell each free user about the new limit, and decide what happens to the files that are over it."
 
 Syntax is a strict YAML subset: `key: value`, `key:` followed by `  - item` lines, or `key:` followed by `  name: value` lines. Spaces, never tabs. A commit carries at most 32 blocks.
 
@@ -150,8 +181,8 @@ When a session token pushes its branch, the origin does not forward the push str
 
 1. It stores the pack under a hidden ref, `refs/quarantine/<uuid>`, so that it can read the commits.
 2. It reads the new commits: from the pushed tip back to the branch's old tip, or for a new branch, back to the default branch. Merge commits are exempt. At most 200 commits are read.
-3. Each commit must carry valid records or `Decision: none`. A record is invalid if it is malformed, reuses an id, or supersedes an unknown decision. Old records that contain a `task:` line still parse. The origin ignores that line.
-4. **Pass:** the origin moves the branch from the old tip to the new one in one atomic update, deletes the quarantine ref, and prints the recorded ids as `remote:` lines. If another push moved the branch in the meantime, the push is refused with `fetch first`, as git does.
+3. Each record must be valid. A commit with no record passes. A record is invalid if it is malformed, has no `to_reverse`, reuses an id, or supersedes an unknown decision. Old records that contain a `task:` line still parse. The origin ignores that line.
+4. **Pass:** the origin moves the branch from the old tip to the new one in one atomic update, deletes the quarantine ref, and prints the recorded ids as `remote:` lines. If the push records more than three decisions, the origin also reminds the agent what a decision is. If another push moved the branch in the meantime, the push is refused with `fetch first`, as git does.
 5. **Fail:** the origin deletes the quarantine ref, and the branch does not move. Git shows `! [remote rejected] <branch> (<first problem>)`. The `remote:` lines list every problem by commit, show a template, and tell the agent to fix the last commit with `git commit --amend` and push again.
 
 Nothing was published, so the agent fixes the commit itself, not with a follow-up commit. Agents push after every commit, so the commit to fix is always the last one.

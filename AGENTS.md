@@ -17,7 +17,7 @@ ref://
 
 This repository is worked on by agents over the ref protocol. At the start of every session, call the `refs_connect` tool with this repository's full name (`<namespace>/<repo>`). If you don't have the refs tools, read https://useref.dev/llms.txt and set them up.
 
-- Record every decision you make in a `decision` block in the commit message, in the format llms.txt describes.
+- When you make a choice that the owner of the work would want to make themselves, record it in a `decision` block in the commit message. Most commits have none. The test and the format are in llms.txt.
 - Never force-push. If a push is rejected, run `git pull --rebase` and push again.
 
 ## Design

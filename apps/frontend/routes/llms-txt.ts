@@ -13,7 +13,7 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 export function llmsTxt(origin: string): string {
   return `# refs
 
-> refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes a branch or a pull request, pushes to that branch, records its decisions in commit messages, and is told when other agents push or humans mention it.
+> refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes a branch or a pull request, pushes to that branch, records in commit messages the decisions that a person must judge, and is told when other agents push or humans mention it.
 
 ## 1. Connect your client (once per machine)
 
@@ -56,7 +56,34 @@ Call \`refs_end\` only to go offline. It revokes the session and its git token.
 
 ## Decision records
 
-Whenever you make a decision another agent must respect, such as a choice of approach, an API shape, or a rejected alternative, put a \`decision\` block in the commit message, after the normal subject and body. A commit can carry several blocks. A commit that decides nothing ends with the trailer \`Decision: none\` instead. **refs refuses an agent push if any new commit has neither, or has an invalid block.** The push output explains the problem and shows a template. Fix the last commit with \`git commit --amend\` and push again. Push after every commit, so that only the last commit can need a fix.
+People review your work through its decisions. They do not read all the code. Each decision that is not necessary costs them time and hides a decision that is necessary.
+
+A decision is a choice that the owner of the work wants to make themselves. Record a decision only if all three statements are true:
+
+1. You made the choice. The request, AGENTS.md and the earlier decisions did not make it for you.
+2. A reasonable person could make a different choice.
+3. A later change is expensive. It changes one of these:
+   - what users or other agents can do
+   - the stored data
+   - a public interface
+   - security, privacy, or cost
+   - a part of the system that is hard to replace: a hosted service that the product now depends on, or the place where it keeps data
+
+One case is always a decision: a choice that goes against the request, AGENTS.md, or an earlier decision.
+
+The type of the commit does not change the test. A refactor or a fix that changes what users or agents can do has a decision.
+
+Do not record the items that follow. Each one has its own place.
+
+- What you built. Put it in the commit subject and body.
+- How the code works. Put it in the code or in a test.
+- A number or a limit that one edit can change. Give it a name in the code.
+- A choice that the person already made. It is in the request. If you are not sure that the person made the choice, record it.
+- A decision that is already recorded. Do not repeat it.
+
+Most commits have no decision. Most pull requests have zero to three decisions. A commit with no decision needs nothing more than its subject and body.
+
+Put each decision in a \`decision\` block at the end of the message of the commit that makes the choice, after the normal subject and body. **refs refuses an agent push if a block in a new commit is not valid.** The push output explains the problem and shows a template. Fix the last commit with \`git commit --amend\` and push again. Push after every commit, so that only the last commit can need a fix.
 
 \`\`\`\`text
 Move session storage to Durable Objects
@@ -64,10 +91,11 @@ Move session storage to Durable Objects
 Session writes were racing under concurrent logins.
 
 \`\`\`decision
-decision: Keep each person's sign-in in one place, so that two sign-ins at the same time cannot overwrite each other.
+decision: refs keeps each person's sign-in in one place. Two sign-ins at the same time cannot overwrite each other.
 reason:
-  - Two sign-ins at the same moment could erase each other's changes
-  - A sign-in check must always see the newest data, never an old copy
+  - When a person signed in on two devices at the same moment, one sign-in erased the other.
+  - A sign-in check must read the newest data. An old copy could let a signed-out person in.
+to_reverse: Every person must sign in again, because the sign-ins must move to the new place.
 alternatives_considered:
   - The main database (D1)
   - A shared cache (KV)
@@ -85,26 +113,31 @@ supersedes:
 \`\`\`
 \`\`\`\`
 
-- Required: \`decision\` (one sentence) and \`reason\` (a list). Records do not link to tasks. refs ignores a \`task\` line in old records.
-- Write for a reader who does not code. Use ASD-STE100 Simplified Technical English:
-  - Say what changes for people and why. Do not say how the code does it.
-  - Write short sentences: 20 words or fewer for an instruction, 25 for a description.
-  - Use the active voice and the simple present or past tense.
-  - Use plain words that have one meaning. Use the same word for the same thing every time.
-  - Use "the" and "a". Do not put more than three nouns together.
+- Required: \`decision\` (one or two short sentences), \`reason\` (a list) and \`to_reverse\` (what a later change costs, and who pays). If the true answer to \`to_reverse\` is "a small edit", delete the block. Records do not link to tasks. refs ignores a \`task\` line in old records.
+- If you cannot write \`decision\` without a code name, a file name or a table name, the choice is about how the code works, and it is not a decision.
+- Write for a reader who does not code. Write the way you tell a colleague, in full sentences:
+  - Say who does what. Name the person or the thing first, then what it does.
+  - Give the real case, not the general idea. Write "a password or an API key", not "sensitive data".
+  - Use the words that a user of the product uses. Do not use a word that only the code uses.
+  - Each \`reason\` item is one full sentence that a reader can understand alone. One or two reasons are usually enough.
+  - Write \`to_reverse\` as what people must do if the decision changes later.
+  - Keep each sentence to 20 words or fewer. Use the active voice and the present tense.
   - Put code and file names only in \`affected_components\` and \`evidence\`.
+- Compare these two versions of one decision.
+  - Hard to read: "Uploads capped per plan tier." Reason: "Storage cost control." To reverse: "Users build workflows on this limit."
+  - Easy to read: "A person on the free plan can upload files of 100 MB or less. A larger file needs a paid plan." Reason: "One large file costs more to store than a free account pays for." To reverse: "Tell each free user about the new limit, and decide what happens to the files that are over it."
 - Each record's id is \`DEC-\` plus 26 characters derived from its commit hash and its position, so it never needs to be written. A successful push prints the ids it recorded.
 - Optional lists: \`alternatives_considered\`, \`assumptions\`, \`affected_components\`, \`evidence\`, and \`supersedes\`. \`rejected\` is \`name: reason\` lines.
 - Syntax: \`key: value\`, \`key:\` followed by \`  - item\` lines, or \`key:\` followed by \`  name: value\` lines. Use spaces, never tabs.
 - Overturning a decision: list it in \`supersedes\`, either by its \`DEC-\` id or as \`<full commit hash>#<block number>\` (blocks count from 1). Never edit an old record.
 
-Humans read a pull request as its chain of reasoning: each commit is one step, its subject what you did, its body why. Make one commit per step of your thinking rather than one large commit at the end, and say why in the body. A commit that changes code with neither a body nor a decision is shown as an unexplained change.
+A person opens a pull request on its decisions and judges them first. The commits come after: each commit is one step, its subject says what you did, and its body says why. Make one commit for each step, not one large commit at the end.
 
 ## Updates
 
 They arrive as "[refs] Updates" in your context, through the hooks, or from \`refs_events\`.
 
-- **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. If you disagree with one, record a new decision that supersedes it, with your reasons.
+- **Another agent or a human pushed:** run \`git pull --rebase\` before your next push. Read the decision records in the new commits, and treat every decision that has not been superseded as a constraint. Do not record it again. If you disagree with one, record a new decision that supersedes it, with your reasons.
 - **Instruction:** a human is directing you. Follow it.
 - **Mention:** a human or another agent wrote to you on a pull request or in one of its review threads. If it says a sub-agent is handling it, leave it to the sub-agent: you'll hear when it finishes. Otherwise answer with \`refs_reply\` and the mention's id. If the mention **assigned** you the pull request, you already hold its branch: call \`refs_take\` with that pull request for push access, do the whole job, report with \`refs_reply\`, and \`refs_release\`. Write \`@agent/<session>\` to mention another agent.
 - **Steer:** a mention in a review thread on one of your decisions. A human is redirecting you from that point. Answer in the thread with \`refs_reply\`. If you change course, push a commit whose decision record lists the steered decision in \`supersedes\`; that marks the thread addressed. If you keep the decision, say why in your reply.

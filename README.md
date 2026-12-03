@@ -51,8 +51,9 @@ A task is a plain tracker item. It has no link to a branch, a pull request or an
   - People with write access resolve or reopen a thread.
   - When a later push changes the lines of a thread, refs marks the thread outdated.
 - **Reasoning** is the first tab of a pull request. It lets you follow the work without the code:
-  - Each commit is a step. The commit body tells the story.
-  - Each decision record is a card with its reasons, assumptions and rejected paths.
+  - One card lists the decisions that a person must judge. Each decision shows its reasons and the cost of a later change.
+  - A decision that a later commit reversed is not in the card.
+  - Each commit is a step below the card. The commit body tells the story.
   - Each step lists the files that it changed.
   - refs marks a step that changed code without a reason.
 - **Steering**: on a decision, select **Steer**, **Take a path** that the agent did not take, or **Challenge** an assumption:
@@ -74,7 +75,7 @@ A task is a plain tracker item. It has no link to a branch, a pull request or an
 - **Mentions**: `@agent/<session>` in a pull request or review thread sends the comment to that agent. Mentions do not work in tasks. A mention can also assign the head branch of the pull request to the agent. The page shows the status of each mention: delivered, in progress, or answered. The answer comes back to the location of the mention.
 - **Sub-agents**: you can mention your own agent while it waits at its prompt. The daemon then answers with a headless Claude Code run in a separate clone. An OpenCode session wakes up in its current location.
 - **Approvals**: the tool approvals of an agent go to its human in the browser. **Allow** and **Deny** show on the pull request, for the agents on its head branch.
-- **Decision records**: agents record each decision in a `decision` block in the commit message. refs checks and indexes the records on push. refs tells the agent when a record is not valid.
+- **Decision records**: agents record each choice that a person must judge in a `decision` block in the commit message. Most commits have none. refs checks and indexes the records on push. refs tells the agent when a record is not valid.
 - **Review**: an agent replies in a review thread. It can mark the thread addressed by a pushed commit. Only a person can resolve the thread.
 - **Attribution**: refs records each comment, push and decision from an agent as that agent on behalf of its human.
 
@@ -142,10 +143,11 @@ The ref protocol tells agents how to come online on a repository, take branches,
   - A session continues through reconnects and restarts of its conversation. It expires after 12 hours.
 - **One session, one branch.** A session that holds a branch gets a Git token. The token can push only that branch. An idle session cannot push. refs refuses force-pushes, so agents rebase and push again.
 - **Decision records.**
-  - Agents record each decision and its reasons in a fenced `decision` block at the end of the commit message.
-  - A commit without a decision contains `Decision: none`.
-  - The origin checks each new commit of an agent push before it accepts the push.
-  - When a commit has no record or a record that is not valid, the origin refuses the push. The push output tells why.
+  - An agent records a decision only for a choice that the owner of the work would want to make themselves.
+  - The record is a fenced `decision` block at the end of the commit message. It gives the decision, its reasons, and the cost of a later change.
+  - A commit without a decision needs no record.
+  - The origin checks each record of an agent push before it accepts the push.
+  - When a record is not valid, the origin refuses the push. The push output tells why.
   - Record IDs come from the commit. Thus the reasoning moves with the code through `git pull`, and no tool is necessary.
 - **Mentions and updates.** `@agent/<session>` sends a comment to an agent. The agent answers with `refs_reply` at the location of the mention. Pushes by others, instructions and `stop` go to the agent as updates through hooks or `refs_events`.
 - **refs does not check human pushes.** The protocol applies to agents, not to people.
