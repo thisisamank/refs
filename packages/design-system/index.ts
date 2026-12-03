@@ -1,6 +1,7 @@
 export { DesignSystemProvider, Link, useNavigate } from "./provider";
 export { BOOT_SCRIPT, ThemeChoices, ThemeMenu, useRailHidden, useThemeMode, type ThemeMode } from "./theme";
 export { AgentAvatar, Avatar, LogoMark, Wordmark } from "./components/brand";
+export { CodeGlobe } from "./components/code-globe";
 export { LineBadge } from "./components/line-badge";
 export { LineDiagram, type LineBranch, type LineDiagramProps, type LineStation } from "./components/line-diagram";
 export { AppShell, AuthPage, PageHeader, type Crumb } from "./components/shell";

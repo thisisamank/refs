@@ -13,21 +13,59 @@
 .landing ::-webkit-scrollbar { height: 6px; }
 .landing ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 
-.landing-spine::before {
-  content: "";
-  position: absolute;
-  top: 0.75rem;
-  bottom: 1rem;
-  left: calc(0.6875rem - 0.5px);
-  width: 1px;
-  background: color-mix(in oklab, var(--porcelain) 55%, transparent);
+.landing-globe {
+  mask-image:
+    radial-gradient(ellipse 34% 26% at 50% 30%, rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.55) 65%, #000 100%),
+    linear-gradient(to bottom, transparent, #000 18%, #000 85%, transparent);
+  mask-composite: intersect;
 }
 
-.landing-dot { transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
+@media (max-width: 767px) {
+  .landing-globe {
+    mask-image:
+      radial-gradient(ellipse 70% 30% at 50% 28%, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5) 65%, #000 100%),
+      linear-gradient(to bottom, transparent, #000 15%, #000 88%, transparent);
+  }
+}
 
-@keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 45%, transparent); }
-  50% { box-shadow: 0 0 0 5px transparent; }
+@keyframes landing-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; }
+}
+
+@keyframes landing-fade { from { opacity: 0; } }
+
+@keyframes landing-ping {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--needs) 55%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+
+@keyframes landing-ping-ring {
+  0% { opacity: 1; }
+  50% { opacity: 0.35; }
+  100% { opacity: 1; }
+}
+
+.landing .landing-fade { animation: landing-fade 400ms var(--ease-out) both; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing .landing-pop { animation: landing-pop 360ms var(--ease-out) both; }
+  .landing .landing-ping { animation: landing-ping 1.4s ease-out infinite; }
+  .landing .landing-ping-ring { animation: landing-ping-ring 1.2s ease-in-out infinite; }
+}
+
+@keyframes scroll-reveal {
+  from { opacity: 0; transform: translateY(32px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes scroll-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@supports (animation-timeline: view()) {
+  .landing .scroll-reveal { animation: scroll-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  @media (prefers-reduced-motion: reduce) {
+    .landing .scroll-reveal { animation-name: scroll-fade; }
+  }
 }
 
 @keyframes record-write {
@@ -37,7 +75,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .landing .live-decision { animation: record-write 600ms var(--ease-out) both; }
-  .landing .landing-pulse { animation: pulse 2s ease-out infinite; }
 }
 
 
