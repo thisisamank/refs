@@ -3,6 +3,7 @@ import {
   CaretRightIcon,
   CheckIcon,
   CopyIcon,
+  GithubIcon,
 } from "@refs/design-system/icons";
 import { CodeGlobe, LinkButton, SwapIcon, ThemeMenu, Wordmark } from "@refs/design-system";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,7 @@ function Command({ parts, label, lines = false, prompt = true }: { parts: readon
 
 
 const SOURCE = "https://useref.dev/refs/source";
+const GITHUB = "https://github.com/thisisamank/refs";
 const DEPLOY = [`git clone ${SOURCE}.git`, "cd source && npm install", "npm run deploy"] as const;
 
 const STACK = ["Workflows", "Containers", "Cron Triggers", "Workers KV", "Email Service", "Rate Limiting", "Observability"] as const;
@@ -149,6 +151,7 @@ export function SiteHeader({ wide = false, signedIn = false }: { wide?: boolean;
         <Wordmark />
         <div className="ml-auto flex items-center gap-2">
           <LinkButton variant="ghost" href="/docs">Docs</LinkButton>
+          <LinkButton variant="ghost" shape="square" href={GITHUB} aria-label="View refs on GitHub" icon={<GithubIcon />} />
           <ThemeMenu />
           {signedIn ? (
             <LinkButton variant="secondary" href="/">Go to app</LinkButton>
@@ -358,6 +361,7 @@ export function Landing() {
           <a href="/docs" className="transition-colors duration-150 hover:text-ink">Docs</a>
           <a href="/login" className="transition-colors duration-150 hover:text-ink">Sign in</a>
           <a href={SOURCE} className="transition-colors duration-150 hover:text-ink">Source</a>
+          <a href={GITHUB} className="inline-flex items-center gap-1.5 transition-colors duration-150 hover:text-ink"><GithubIcon />GitHub</a>
           <a href="/signup" className="transition-colors duration-150 hover:text-ink">Hosted refs</a>
         </div>
       </footer>
