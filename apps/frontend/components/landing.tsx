@@ -105,6 +105,7 @@ const TILES = [
 function Hero() {
   return (
     <section className="relative isolate flex min-h-[calc(100svh-52px)] flex-col overflow-hidden">
+      <div aria-hidden="true" className="landing-glow" />
       <div className="absolute inset-0 -z-10">
         <CodeGlobe className="landing-globe rise-in block size-full [--delay:250ms] [--rise:0px] [--rise-duration:1200ms]" />
       </div>

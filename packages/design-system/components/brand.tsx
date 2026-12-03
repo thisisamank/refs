@@ -1,17 +1,12 @@
-import { useId } from "react";
 import { Link } from "../provider";
 import { cn } from "../ui/cn";
 
+/** The Pair: a person (the filled orange circle) and an agent (the hollow ring) that overlap, working on the same thing. */
 export function LogoMark({ className = "size-[1.15em]" }: { className?: string }) {
-  const mask = useId();
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <mask id={mask}>
-        <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#fff" />
-        <path d="M6.5 8h11M6.5 12h7M6.5 16h3" stroke="#000" strokeWidth="2.2" strokeLinecap="round" />
-      </mask>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="currentColor" mask={`url(#${mask})`} />
-      <circle cx="14.6" cy="16" r="2.1" fill="#f6821f" />
+      <circle cx="9" cy="12" r="5.6" fill="#f6821f" />
+      <circle cx="15" cy="12" r="5.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
     </svg>
   );
 }

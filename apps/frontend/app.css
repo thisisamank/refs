@@ -252,3 +252,25 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-art { background: color-mix(in oklab, var(--porcelain) 20%, transparent); }
 }
+
+/* Globe glow: the lines, markers and code of the globe give off a soft light, with a halo on its horizon. Nothing else glows. */
+:root, :root[data-mode="dark"] {
+  --globe-glow: rgb(255 255 255 / 0.55);
+  --globe-halo: color-mix(in oklab, var(--porcelain) 16%, transparent);
+}
+:root[data-mode="light"] {
+  --globe-glow: rgb(0 0 0 / 0.18);
+  --globe-halo: rgb(255 255 255 / 0.9);
+}
+.landing-globe canvas, canvas.landing-globe { filter: drop-shadow(0 0 3px var(--globe-glow)) drop-shadow(0 0 12px var(--globe-glow)); }
+.landing-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -20;
+  pointer-events: none;
+  background: radial-gradient(64% 30% at 50% 74%, var(--globe-halo), transparent 75%);
+}
+@keyframes landing-glow { from { opacity: 0.7; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .landing .landing-glow { animation: landing-glow 6s ease-in-out infinite alternate; }
+}

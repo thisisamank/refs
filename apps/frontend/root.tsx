@@ -7,7 +7,7 @@ import { AppShell } from "./components/shell";
 import "./app.css";
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#111113"/><path d="M6.5 8h11M6.5 12h7M6.5 16h3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="14.6" cy="16" r="2.1" fill="#f6821f"/></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.r{stroke:#18181b}@media (prefers-color-scheme:dark){.r{stroke:#f2f2f3}}</style><circle cx="9" cy="12" r="5.6" fill="#f6821f"/><circle class="r" cx="15" cy="12" r="5.6" fill="none" stroke-width="2.2"/></svg>`,
 )}`;
 
 export const middleware: Route.MiddlewareFunction[] = [
