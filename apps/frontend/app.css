@@ -165,3 +165,10 @@
 .code-map-ref:hover { background: var(--hover); text-decoration-color: currentColor; }
 .code-map-ref[data-next] { background: var(--hover); text-decoration: none; box-shadow: 0 0 0 1.5px var(--porcelain); }
 @media (prefers-contrast: more) { .code-map-ref { text-decoration-color: currentColor; } }
+
+/* Docs headings link to themselves, so a reader can copy the address of a section. */
+.docs-article :is(h2, h3) { scroll-margin-top: 76px; }
+.docs-article :is(h2, h3) > a { color: inherit; text-decoration: none; }
+.docs-article :is(h2, h3) > a:hover { text-decoration: underline; text-decoration-color: var(--line); }
+.docs-article { max-width: 78ch; }
+.docs-article table { display: block; overflow-x: auto; }

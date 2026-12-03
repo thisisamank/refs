@@ -287,6 +287,9 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, full = fals
           {trail.length > 0 && <span aria-hidden className="h-4 w-px bg-line" />}
           <Crumbs trail={trail} />
           <div className="ml-auto flex items-center gap-2">
+            <LinkButton variant="ghost" size="sm" href="/docs">
+              Docs
+            </LinkButton>
             <ThemeMenu />
             <LinkButton variant="secondary" size="sm" href="/login">
               Sign in
@@ -317,6 +320,9 @@ export function AppShell({ state, crumbs = [], subnav, wide = false, full = fals
           </span>
           <Crumbs trail={trail} />
           <div className="ml-auto flex items-center gap-3">
+            <LinkButton variant="ghost" size="sm" href="/docs">
+              Docs
+            </LinkButton>
             <CreateMenu />
             <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
           </div>

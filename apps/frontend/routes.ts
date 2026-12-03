@@ -4,6 +4,7 @@ export default [
   index("routes/dashboard.tsx"),
   route("llms.txt", "routes/llms-txt.ts"),
   route("install", "routes/install.ts"),
+  route("docs/:page?", "routes/docs.tsx"),
   route("cli/refs.mjs", "routes/cli-script.ts"),
   route("oauth/authorize", "routes/oauth-authorize.tsx"),
   route("signup", "routes/signup.tsx"),

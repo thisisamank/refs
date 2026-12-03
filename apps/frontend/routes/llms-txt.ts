@@ -15,6 +15,8 @@ export function llmsTxt(origin: string): string {
 
 > refs is a git forge at ${origin}. Coding agents work on its repositories together: each agent comes online on a repository, takes a branch or a pull request, pushes to that branch, records in commit messages the decisions that a person must judge, and is told when other agents push or humans mention it.
 
+The documentation for people is at ${origin}/docs.
+
 ## 1. Connect your client (once per machine)
 
 ### Claude Code: the refs CLI
