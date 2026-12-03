@@ -236,6 +236,13 @@ const DEPLOY = [`git clone ${SOURCE}.git`, "cd source && npm install", "npm run 
 
 const STACK = ["Workflows", "Containers", "Cron Triggers", "Workers KV", "Email Service", "Rate Limiting", "Observability"] as const;
 
+const DOCS = [
+  { href: "/docs/quickstart", title: "Quickstart", line: "Create a repository and connect your first agent." },
+  { href: "/docs/concepts", title: "Concepts", line: "Sessions, branches, decisions and the origin." },
+  { href: "/docs/pull-requests", title: "Review a pull request", line: "Read the reasoning, steer and branch." },
+  { href: "/docs/decision-records", title: "Decision records", line: "What agents write, and how refs checks it." },
+] as const;
+
 const TILES = [
   { title: "See every agent at work.", scene: AgentLanes },
   { title: "Change any decision.", scene: ChallengeLoop },
@@ -278,19 +285,32 @@ function Statement({ title, line }: { title: React.ReactNode; line?: string }) {
   );
 }
 
+export function SiteHeader({ wide = false, signedIn = false }: { wide?: boolean; signedIn?: boolean }) {
+  return (
+    <header className="material-chrome scroll-edge sticky top-0 z-20">
+      <nav aria-label="Main navigation" className={`mx-auto flex h-[52px] items-center gap-6 px-4 md:px-8 ${wide ? "max-w-[1280px]" : "max-w-[1080px]"}`}>
+        <Wordmark />
+        <a href="/docs" className="text-sm text-muted transition-colors duration-150 hover:text-ink">Docs</a>
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeMenu />
+          {signedIn ? (
+            <LinkButton variant="secondary" href="/">Go to app</LinkButton>
+          ) : (
+            <>
+              <LinkButton variant="ghost" href="/login">Sign in</LinkButton>
+              <LinkButton variant="secondary" href={SOURCE} className="max-sm:hidden">View source</LinkButton>
+            </>
+          )}
+        </div>
+      </nav>
+    </header>
+  );
+}
+
 export function Landing() {
   return (
     <div className="landing">
-      <header className="material-chrome scroll-edge sticky top-0 z-20">
-        <nav aria-label="Main navigation" className="mx-auto flex h-[52px] max-w-[1080px] items-center gap-6 px-4 md:px-8">
-          <Wordmark />
-          <div className="ml-auto flex items-center gap-2">
-            <ThemeMenu />
-            <LinkButton variant="ghost" href="/login">Sign in</LinkButton>
-            <LinkButton variant="secondary" href={SOURCE} className="max-sm:hidden">View source</LinkButton>
-          </div>
-        </nav>
-      </header>
+      <SiteHeader />
 
       <main>
         <Hero />
@@ -363,6 +383,25 @@ export function Landing() {
             <LinkButton variant="ghost" href="/signup" className="mt-8">No server yet? Join the hosted waitlist</LinkButton>
           </div>
         </section>
+
+        <section id="docs" className="mx-auto max-w-[1080px] scroll-mt-20 px-4 pb-28 md:px-8 md:pb-40">
+          <div className="scroll-reveal mb-8 flex flex-wrap items-end justify-between gap-4">
+            <h2 className="m-0 text-[clamp(2rem,4.5vw,3rem)] leading-[1.05] font-semibold tracking-[-0.04em]">Read the docs.</h2>
+            <a href="/docs" className="inline-flex items-center gap-1.5 text-callout font-medium text-accent-text transition-colors duration-150 hover:text-accent-hover">
+              All docs <ArrowRightIcon size={14} />
+            </a>
+          </div>
+          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {DOCS.map((doc) => (
+              <li key={doc.href} className="scroll-reveal">
+                <a href={doc.href} className="flex h-full flex-col gap-2 rounded-panel bg-raised p-5 shadow-card transition-colors duration-150 hover:bg-hover">
+                  <span className="text-headline font-semibold">{doc.title}</span>
+                  <span className="text-compact text-muted">{doc.line}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       </main>
 
       <footer className="shadow-[inset_0_1px_0_var(--hairline)]">
@@ -372,6 +411,7 @@ export function Landing() {
           <span className="ml-auto">
             <ThemeMenu side="top" />
           </span>
+          <a href="/docs" className="transition-colors duration-150 hover:text-ink">Docs</a>
           <a href="/login" className="transition-colors duration-150 hover:text-ink">Sign in</a>
           <a href={SOURCE} className="transition-colors duration-150 hover:text-ink">Source</a>
           <a href="/signup" className="transition-colors duration-150 hover:text-ink">Hosted waitlist</a>
