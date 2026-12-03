@@ -50,7 +50,6 @@ export default [
     route("runs", "routes/repo-runs.tsx"),
     route("runs/:id", "routes/repo-run.tsx"),
     route("settings", "routes/repo-settings.tsx"),
-    route("settings/ci", "routes/repo-settings-ci.tsx"),
     route("fork", "routes/repo-fork.tsx"),
   ]),
 ] satisfies RouteConfig;

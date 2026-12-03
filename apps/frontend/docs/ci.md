@@ -76,7 +76,7 @@ A job gets only the secrets that it names in its `secrets` key, as environment v
 
 To add a repository secret:
 
-1. Open the repository and click **Settings** > **CI**.
+1. Open the repository and click **Settings**.
 2. In **Name**, enter a name in capital letters, digits and `_`, for example `NPM_TOKEN`.
 3. Optional: In **Scope**, select an environment.
 4. In **Value**, paste the value.
@@ -88,7 +88,7 @@ To share a secret with all repositories of a namespace, go to **CI secrets** in 
 
 An environment holds the rules for a deploy, for example `production`. A job joins an environment with the `environment` key.
 
-1. Open the repository and click **Settings** > **CI**.
+1. Open the repository and click **Settings**.
 2. In the environment form, enter a name in **Name**.
 3. Optional: In **Branches that may deploy**, enter branch patterns, for example `main, release/**`. Leave it empty to allow each branch.
 4. Optional: In **Wait before a deploy (minutes)**, enter a delay.
@@ -107,7 +107,7 @@ Environment secrets go only to a job in a trusted run that a person approved, or
 
 A protected branch gives a push by a person access to environment secrets without an approval.
 
-1. Open **Settings** > **CI**.
+1. Open **Settings**.
 2. In **Branch patterns, one per line**, enter patterns, for example `main` and `release/**`.
 3. Click **Save protected branches**.
 
