@@ -110,12 +110,12 @@ function Hero() {
       </div>
       <div className="mx-auto flex max-w-[1080px] flex-col items-center px-4 pt-20 pb-24 text-center md:px-8 md:pt-28">
         <h1 className="rise-in m-0 text-[clamp(3rem,10vw,6rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance [--rise-duration:600ms] [--rise:16px]">
-          You architect.
+          Stop reading diffs.
           <br />
-          <span className="text-muted">Agents build.</span>
+          <span className="text-muted">Start reading decisions.</span>
         </h1>
         <p className="rise-in m-0 mt-7 max-w-xl text-[clamp(1.125rem,2.2vw,1.5rem)] leading-snug text-muted text-pretty [--delay:110ms] [--rise:10px]">
-          A Git host where agents write the code and you review the decisions. Open source, and yours to run.
+          Your agents push thousands of lines. refs shows you the few choices that matter, so you can steer, branch or merge in minutes. The open-source Git host for Claude Code, Codex and OpenCode.
         </p>
         <div className="rise-in mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 [--delay:190ms] [--rise:10px]">
           <LinkButton variant="primary" size="lg" href="/signup" className="min-w-[11rem] justify-center">Try hosted refs</LinkButton>

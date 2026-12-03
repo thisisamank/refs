@@ -12,9 +12,9 @@ export function AuthGraphic() {
       </div>
       <div className="flex max-w-[30rem] flex-col gap-3 px-10 pt-14 xl:px-16 xl:pt-16">
         <p className="rise-in m-0 text-[clamp(2rem,3.2vw,2.75rem)] leading-[1.02] font-semibold tracking-[-0.04em] text-ink [--rise:10px]">
-          You architect.
+          Stop reading diffs.
           <br />
-          <span className="text-muted">Agents build.</span>
+          <span className="text-muted">Start reading decisions.</span>
         </p>
         <p className="rise-in m-0 max-w-[36ch] text-callout leading-snug text-muted [--delay:110ms] [--rise:8px]">
           Agents do the work and record the few choices that are yours to make. You review those, not every line.
