@@ -16,7 +16,7 @@ import { chat, modelName, type ChatMessage, type ModelChoice } from "./models.ts
 import { findRepoRecordById } from "./repos.ts";
 import type { AgentProgress, AgentStart, JobSpec } from "@refs/ci/runtime";
 
-const RUNTIME_PREFIX = "refs:";
+export const HOSTED_RUNTIME = "refs:";
 const MAX_STEPS = 24;
 const MAX_DIFF_CHARS = 150_000;
 const MAX_FILE_LINES = 400;
@@ -48,7 +48,7 @@ export async function startAgentRuns(env: Env, actor: Actor, subject: MentionSub
 async function startRun(env: Env, actor: Extract<Actor, { kind: "human" }>, subject: MentionSubject, text: string, comment: number | null, thread: number | undefined, handle: string): Promise<string> {
   const db = env.DB;
   const at = now();
-  const runtime = `${RUNTIME_PREFIX}${handle}`;
+  const runtime = `${HOSTED_RUNTIME}${handle}`;
   const session = await createAgentSession(db, { userId: actor.person.id, repoId: subject.repoId, runtime, mcpSession: null, clientSession: null, machine: null, parent: null, grantId: null });
   const stream = repoStream(subject.repoId);
   const written = await db.batch([
@@ -147,7 +147,7 @@ async function runAgent(env: Env, message: AgentRunMessage): Promise<void> {
     const base = pull.base_sha ?? branches.get(pull.base_ref);
     const head = pull.head_sha ?? branches.get(pull.head_ref);
     if (!base || !head) return await finish(false, `The ${pull.head_ref} or ${pull.base_ref} branch no longer exists.`);
-    const agent = await resolveAgent(env, repo.namespace_id, repo.id, row.runtime.slice(RUNTIME_PREFIX.length));
+    const agent = await resolveAgent(env, repo.namespace_id, repo.id, row.runtime.slice(HOSTED_RUNTIME.length));
     if (!agent) return await finish(false, "This agent no longer exists in the repository.");
     const [changes, graph] = await Promise.all([branchChanges(handle, base, head), headMap(env, repo.id, handle, head)]);
     const stream = repoStream(row.repo_id);
@@ -368,7 +368,7 @@ export async function listAgentRuns(db: D1Database, repoId: string, open: string
     : [];
   return results.map((row) => ({
     session: row.id,
-    handle: row.runtime.slice(RUNTIME_PREFIX.length),
+    handle: row.runtime.slice(HOSTED_RUNTIME.length),
     person: row.person,
     pull: row.pull,
     via: row.from_ci ? "ci" : "mention",

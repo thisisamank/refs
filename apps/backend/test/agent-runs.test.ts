@@ -4,6 +4,7 @@ import { buildGraph } from "../code-index/graph.ts";
 import type { ChangeSet } from "../contract/views.ts";
 import { BUILTIN_AGENTS, mentionedHandles } from "../agents.ts";
 import { changedSymbols, consumeDeadAgentRuns, listAgentRuns } from "../agent-runs.ts";
+import { mentionStates } from "../mentions.ts";
 import { d1, migrated } from "./d1.ts";
 
 test("an agent mention counts only outside code and as a whole handle", () => {
@@ -75,4 +76,23 @@ test("a dead run is marked failed once, and a run that already ended stays as it
   assert.equal((sqlite.prepare("SELECT status FROM agent_sessions WHERE id = 's1'").get() as { status: string }).status, "failed");
   const finished = sqlite.prepare("SELECT session_id, json_extract(data, '$.ok') AS ok, json_extract(data, '$.mention') AS mention FROM events WHERE kind = 'agent.run_finished'").all();
   assert.deepEqual(finished.map((row) => ({ ...row })), [{ session_id: "s1", ok: 0, mention: "5" }]);
+});
+
+test("a hosted agent's mention shows its handle and its latest step, and a connected agent's mention does not", async () => {
+  const sqlite = migrated();
+  sqlite.exec(`INSERT INTO namespaces (id, slug, name, kind, created_at) VALUES ('ns', 'refs', 'refs', 'org', 0);
+    INSERT INTO users (id, email, name, password_hash, created_at) VALUES ('u1', 'a@x', 'Aman', '', 0);
+    INSERT INTO repos (id, namespace_id, name, artifacts_name, default_branch, visibility, description, created_at, creator_id) VALUES ('r1', 'ns', 'source', 'a', 'main', 'private', '', 0, 'u1');
+    INSERT INTO agent_sessions (id, token_hash, user_id, repo_id, runtime, status, created_at, expires_at, last_seen_at) VALUES ('s1', 'h1', 'u1', 'r1', 'refs:security', 'running', 10, 99999, 10), ('s3', 'h3', 'u1', 'r1', 'claude-code', 'running', 1, 99999, 1);
+    INSERT INTO events (stream, kind, data, actor_kind, actor_id, session_id, created_at) VALUES
+      ('repo:r1', 'agent.mentioned', '{"session":"s1","pull":2,"comment":7,"run":true}', 'human', 'u1', NULL, 10),
+      ('repo:r1', 'agent.mentioned', '{"session":"s3","pull":2,"comment":7}', 'human', 'u1', NULL, 10),
+      ('repo:r1', 'agent.step', '{"session":"s1","step":1,"thinking":"","tools":["read_file(a.ts)"]}', 'agent', 's1', 's1', 11),
+      ('repo:r1', 'agent.step', '{"session":"s1","step":2,"thinking":"","tools":["symbol_links(x)","read_file(b.ts)"]}', 'agent', 's1', 's1', 12);`);
+  const [hosted, connected] = await mentionStates(d1(sqlite), "r1", 2);
+  assert.equal(hosted.agent, "@security");
+  assert.equal(hosted.state, "working");
+  assert.deepEqual(hosted.hosted, { handle: "security", session: "s1", startedAt: 10, lastStep: { step: 2, tools: ["symbol_links(x)", "read_file(b.ts)"], at: 12 } });
+  assert.equal(connected.hosted, null);
+  assert.equal(connected.agent, "claude-code · Aman · s3");
 });

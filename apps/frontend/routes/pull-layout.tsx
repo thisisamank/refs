@@ -27,7 +27,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     repo.hostedAgents().then((agents) => agents.list()).catch(() => []),
   ]);
   const summary = changes && { ...changes, files: changes.files.map((file) => ({ ...file, before: null, after: null })) };
-  const hostedAgents = hosted.filter((agent) => !agent.replaced).map(({ handle, description }) => ({ handle, description }));
+  const hostedAgents = hosted.filter((agent) => !agent.replaced).map(({ handle, description, scope, model }) => ({ handle, description, scope, model: model ? `${model.provider} · ${model.model}` : null }));
   return { pull: pull.detail, changes: summary, permissions, hostedAgents, now: nowSeconds() };
 }
 

@@ -6,7 +6,9 @@ import { recordEvent, repoStream } from "./events.ts";
 import { branchProblem } from "@refs/protocol";
 import { escapeHtml } from "./markdown.ts";
 import type { PullRecord } from "./pulls.ts";
-import { startAgentRuns } from "./agent-runs.ts";
+import { HOSTED_RUNTIME, startAgentRuns } from "./agent-runs.ts";
+
+type HostedStep = { step: number; tools: string[]; at: number };
 
 /** Where a mention was made: a pull request. Agents are mentioned only on pull requests and their review threads. */
 export interface MentionSubject {
@@ -158,16 +160,19 @@ export async function mentionStates(db: D1Database, repoId: string, pull: number
          (coalesce(json_extract(e.data, '$.run'), 0) OR coalesce(json_extract(e.data, '$.wake'), 0)) AS run,
          (SELECT json_extract(f.data, '$.ok') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS finished,
          (SELECT json_extract(f.data, '$.summary') FROM events f WHERE f.stream = e.stream AND f.kind = 'agent.run_finished' AND json_extract(f.data, '$.mention') = CAST(e.id AS TEXT) LIMIT 1) AS summary,
+         (SELECT json_object('step', json_extract(f.data, '$.step'), 'tools', json(json_extract(f.data, '$.tools')), 'at', f.created_at) FROM events f WHERE s.runtime LIKE 'refs:%' AND f.stream = e.stream AND f.kind = 'agent.step' AND json_extract(f.data, '$.session') = s.id ORDER BY f.id DESC LIMIT 1) AS last_step,
+         e.created_at AS started_at,
          EXISTS (SELECT 1 FROM permission_requests p JOIN agent_sessions c ON c.id = p.session_id
                  WHERE p.repo_id = s.repo_id AND p.decided_at IS NULL AND p.created_at >= e.created_at AND (c.parent_session = s.id OR c.id = s.id) AND c.ended_at IS NULL) AS asking
        FROM events e JOIN agent_sessions s ON s.id = json_extract(e.data, '$.session') JOIN users u ON u.id = s.user_id
        WHERE e.stream = ? AND e.kind = 'agent.mentioned' AND json_extract(e.data, '$.pull') = ? ORDER BY e.id`,
     )
     .bind(now(), repoStream(repoId), pull)
-    .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number; run: number; finished: number | null; summary: string | null; asking: number }>();
+    .all<{ id: number; comment: number | null; session: string; runtime: string; person: string; delivered_through: number | null; live: number; run: number; finished: number | null; summary: string | null; asking: number; last_step: string | null; started_at: number }>();
   return results.map((row) => ({
     comment: row.comment === null ? null : String(row.comment),
-    agent: `${row.runtime} · ${row.person} · ${row.session.slice(0, 4)}`,
+    agent: row.runtime.startsWith(HOSTED_RUNTIME) ? `@${row.runtime.slice(HOSTED_RUNTIME.length)}` : `${row.runtime} · ${row.person} · ${row.session.slice(0, 4)}`,
+    hosted: row.runtime.startsWith(HOSTED_RUNTIME) ? { handle: row.runtime.slice(HOSTED_RUNTIME.length), session: row.session, startedAt: row.started_at, lastStep: row.last_step ? (JSON.parse(row.last_step) as HostedStep) : null } : null,
     reason: row.finished === 0 ? (row.summary || "no reason given").slice(0, MAX_REASON) : null,
     state: row.run
       ? row.finished !== null
