@@ -1,0 +1,12 @@
+{
+  "name": "@refs/ci",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./runtime": "./runtime/index.ts"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

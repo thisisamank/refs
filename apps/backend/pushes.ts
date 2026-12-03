@@ -1,3 +1,4 @@
+import type { CiService } from "@refs/ci/runtime";
 import { captureWorkEvent } from "./analytics.ts";
 import { agentSessionById, now, type User } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
@@ -53,11 +54,23 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   const indexed = await indexPush(env, actor, record, message.updates);
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
   await indexPushedTips(env, record, message.updates).catch((error: unknown) => console.error(`code map indexing failed for ${describe(message)}`, error));
+  await startCi(env, record, message).catch((error: unknown) => console.error(`CI start failed for ${describe(message)}`, error));
   if (indexed.commits && actor.kind !== "system") {
     const branch = message.updates.find((update) => update.ref.startsWith("refs/heads/"))?.ref.slice("refs/heads/".length) ?? null;
     captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });
   }
   return true;
+}
+
+/**
+ * Hands the pushed branch tips to the CI Worker, which starts a run for each tip whose pipeline asks for it. A run
+ * ID is fixed by repo, commit and config, so a push processed twice starts each run once.
+ */
+async function startCi(env: Env, record: RepoRecord, message: PushMessage): Promise<void> {
+  const ci = env.CI as unknown as Service<CiService>;
+  const actorId = message.actor.kind === "system" ? null : message.actor.person;
+  const outcomes = await ci.onPush({ repoId: record.id, repo: record.artifacts_name, pusher: message.actor.kind, actorId, updates: message.updates.map(({ ref, to }) => ({ ref, to })) });
+  for (const outcome of outcomes) if (outcome.kind === "started" || outcome.kind === "invalid") console.log(`CI ${outcome.kind} for ${outcome.ref} in repo ${record.id}`);
 }
 
 /** Marks each ref as processed through its new tip, unless a push accepted later already moved the mark. */

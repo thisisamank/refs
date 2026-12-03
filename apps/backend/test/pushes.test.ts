@@ -43,8 +43,10 @@ function setup() {
     createToken: async () => ({ plaintext: "t" }),
     [Symbol.dispose]() {},
   };
+  const ciPushes: unknown[] = [];
   const env = {
     DB: d1(sqlite),
+    CI: { onPush: async (ci: unknown) => (ciPushes.push(ci), []) },
     ARTIFACTS: {
       get: async () => {
         if (failures-- > 0) throw new Error("Artifacts unavailable");
@@ -52,7 +54,7 @@ function setup() {
       },
     },
   } as unknown as Env;
-  return { sqlite, env, failNext: (count: number) => (failures = count) };
+  return { sqlite, env, ciPushes, failNext: (count: number) => (failures = count) };
 }
 
 async function deliver(env: Env, body: PushMessage, attempts = 1, ctx: Pick<ExecutionContext, "waitUntil"> = { waitUntil() {} }): Promise<"ack" | "retry"> {
@@ -84,6 +86,21 @@ test("a push delivered twice, by a session that has since ended, has its consequ
   assert.equal(await deliver(env, push), "ack");
   assert.equal(await deliver(env, push), "ack");
   assert.deepEqual(outcome(sqlite), once);
+});
+
+test("a push hands its branch tips to CI, and a CI failure does not fail the push", async () => {
+  const { sqlite, env, ciPushes } = setup();
+  assert.equal(await deliver(env, push), "ack");
+  assert.deepEqual(ciPushes, [{ repoId: "repo", repo: "refs-art", pusher: "agent", actorId: "u1", updates: [{ ref: "refs/heads/main", to: merge }] }]);
+  Object.assign(env, { CI: { onPush: async () => Promise.reject(new Error("ci down")) } });
+  const original = console.error;
+  console.error = () => undefined;
+  try {
+    assert.equal(await deliver(env, { ...push, at: 200 }), "ack");
+  } finally {
+    console.error = original;
+  }
+  assert.equal(outcome(sqlite).merged, 1);
 });
 
 test("a push whose processing fails is retried until the pull request is merged and its decisions indexed", async () => {

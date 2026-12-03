@@ -11,6 +11,7 @@
     { "binding": "DB", "database_name": "refs", "migrations_dir": "migrations" }
   ],
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "services": [{ "binding": "CI", "service": "refs-ci", "entrypoint": "CiService" }],
   "durable_objects": {
     "bindings": [
       { "name": "USER_HUB", "class_name": "UserHub" },

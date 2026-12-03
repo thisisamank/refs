@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.2.1",
+    "@refs/ci": "*",
     "@refs/protocol": "*",
     "marked": "^18.0.14"
   }
