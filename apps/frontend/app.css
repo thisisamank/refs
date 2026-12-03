@@ -40,18 +40,11 @@
   100% { box-shadow: 0 0 0 8px transparent; }
 }
 
-@keyframes landing-ping-ring {
-  0% { opacity: 1; }
-  50% { opacity: 0.35; }
-  100% { opacity: 1; }
-}
-
 .landing .landing-fade { animation: landing-fade 400ms var(--ease-out) both; }
 
 @media (prefers-reduced-motion: no-preference) {
   .landing .landing-pop { animation: landing-pop 360ms var(--ease-out) both; }
   .landing .landing-ping { animation: landing-ping 1.4s ease-out infinite; }
-  .landing .landing-ping-ring { animation: landing-ping-ring 1.2s ease-in-out infinite; }
 }
 
 @keyframes scroll-reveal {
