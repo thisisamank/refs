@@ -115,7 +115,7 @@ function Hero() {
           <span className="text-muted">Start reading decisions.</span>
         </h1>
         <p className="rise-in m-0 mt-7 max-w-xl text-[clamp(1.125rem,2.2vw,1.5rem)] leading-snug text-muted text-pretty [--delay:110ms] [--rise:10px]">
-          Your agents push thousands of lines. refs shows you the few choices that matter, so you can steer, branch or merge in minutes. The open-source Git host for Claude Code, Codex and OpenCode.
+          Your agents push thousands of lines. refs shows you the few choices that matter, so you can steer, branch or merge in minutes. Open source, and ready to deploy on your own Cloudflare account.
         </p>
         <div className="rise-in mt-9 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 [--delay:190ms] [--rise:10px]">
           <LinkButton variant="primary" size="lg" href="/signup" className="min-w-[11rem] justify-center">Try hosted refs</LinkButton>
