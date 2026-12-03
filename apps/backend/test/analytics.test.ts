@@ -20,7 +20,7 @@ test("delivery uses stable identity and an explicit property allowlist", async (
     return new Response("ok");
   });
   const ctx = context();
-  const event = { name: "account.signed_up", userId: "user-id", entryPath: "waitlist", email: "private@example.test", password: "secret" } as const;
+  const event = { name: "account.signed_up", userId: "user-id", entryPath: "open", email: "private@example.test", password: "secret" } as const;
   captureAccountEvent(config, ctx, event);
   assert.equal(ctx.pending.length, 1);
   await Promise.all(ctx.pending);
@@ -34,7 +34,7 @@ test("delivery uses stable identity and an explicit property allowlist", async (
   assert.equal(payload.event, "account.signed_up");
   assert.match(payload.uuid, /^[0-9a-f-]{36}$/);
   assert.ok(Number.isFinite(Date.parse(payload.timestamp)));
-  assert.deepEqual(payload.properties, { schema_version: 1, subject_kind: "human", is_user_activity: true, $geoip_disable: true, entry_path: "waitlist" });
+  assert.deepEqual(payload.properties, { schema_version: 1, subject_kind: "human", is_user_activity: true, $geoip_disable: true, entry_path: "open" });
   assert.doesNotMatch(String(request.init.body), /private@example|secret|password|email/);
 });
 
@@ -45,9 +45,9 @@ test("approval is not attributed as activity by the account holder", async (t) =
     return new Response(null, { status: 204 });
   });
   const ctx = context();
-  captureAccountEvent(config, ctx, { name: "account.approved", userId: "user-id", approvalPath: "waitlist" });
+  captureAccountEvent(config, ctx, { name: "account.approved", userId: "user-id", approvalPath: "open" });
   await Promise.all(ctx.pending);
-  assert.deepEqual(payloads[0].properties, { schema_version: 1, subject_kind: "human", is_user_activity: false, $geoip_disable: true, approval_path: "waitlist" });
+  assert.deepEqual(payloads[0].properties, { schema_version: 1, subject_kind: "human", is_user_activity: false, $geoip_disable: true, approval_path: "open" });
 });
 
 test("disabled, incomplete, or untrusted configuration sends nothing", (t) => {

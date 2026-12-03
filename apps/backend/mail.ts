@@ -68,36 +68,14 @@ export function send(env: Env, ctx: ExecutionContext, mail: Mail): void {
   ));
 }
 
-export function waitlisted(origin: string, to: string, handle: string): Mail {
-  return {
-    to,
-    subject: "You're on the refs waitlist",
-    heading: "You're on the waitlist",
-    paragraphs: [`Thanks for signing up for refs. We saved the username ${handle} for you.`, "We'll email you again as soon as your account is approved."],
-    link: { label: "Learn about refs", href: origin },
-    reason: "You received this email because you signed up for refs.",
-  };
-}
-
 export function newSignup(origin: string, to: string, person: { name: string; email: string; handle: string }): Mail {
   return {
     to,
-    subject: `${person.name} joined the refs waitlist`,
-    heading: "New waitlist signup",
-    paragraphs: [`${person.name} (${person.email}) joined the waitlist and wants the username ${person.handle}.`],
-    link: { label: "Review the waitlist", href: `${origin}/admin/waitlist` },
+    subject: `${person.name} signed up for refs`,
+    heading: "New sign-up",
+    paragraphs: [`${person.name} (${person.email}) signed up with the username ${person.handle}.`],
+    link: { label: "Open admin", href: `${origin}/admin` },
     reason: "You received this email because you are a refs administrator.",
-  };
-}
-
-export function approved(origin: string, to: string, handle: string): Mail {
-  return {
-    to,
-    subject: "Your refs account is ready",
-    heading: "Your account is ready",
-    paragraphs: ["You're off the waitlist. Welcome to refs.", `Your repositories live at ${origin}/${handle}.`],
-    link: { label: "Sign in to refs", href: `${origin}/login` },
-    reason: "You received this email because you signed up for refs.",
   };
 }
 

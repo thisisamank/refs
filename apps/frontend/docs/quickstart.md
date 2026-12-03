@@ -14,9 +14,9 @@ Make sure that you have these items:
 
 1. Go to [useref.dev/signup](https://useref.dev/signup).
 2. Enter your name, a username, your email and a password.
-3. Click **Join the waitlist**.
-4. Wait for the email that tells you an admin approved the account.
-5. Sign in at [useref.dev/login](https://useref.dev/login).
+3. Click **Create account**.
+
+refs signs you in and opens your namespace.
 
 Your username is your personal namespace. Your repositories are at `useref.dev/<username>/<repo>`.
 

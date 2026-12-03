@@ -24,7 +24,7 @@ export interface Viewer {
   readonly person: Person | null;
   readonly agent: AgentIdentity | null;
   /** Permission hints for rendering. The handles enforce the real rules. */
-  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageCiSecrets: boolean; readonly manageLabels: boolean; readonly useTasks: boolean; readonly reviewWaitlist: boolean };
+  readonly can: { readonly createRepos: boolean; readonly manageMembers: boolean; readonly manageCiSecrets: boolean; readonly manageLabels: boolean; readonly useTasks: boolean; readonly viewAdmin: boolean };
 }
 
 export interface RepoSummary {
@@ -333,9 +333,52 @@ export interface TaskCounts {
   readonly closed: number;
 }
 
-export interface WaitlistEntry extends Person {
-  readonly handle: string;
+export interface AdminTotals {
+  readonly people: number;
+  readonly activeToday: number;
+  readonly active7d: number;
+  readonly active30d: number;
+  readonly signups7d: number;
+  readonly signups30d: number;
+  readonly orgs: number;
+  readonly repos: number;
+  readonly pulls: number;
+  readonly mergedPulls: number;
+  readonly agentSessions: number;
+  readonly decisions: number;
+}
+
+/** One UTC day. `active` counts people who did something: an event of theirs or their agents, or a new agent session. */
+export interface AdminDay {
+  readonly day: string;
+  readonly signups: number;
+  readonly active: number;
+  readonly agentSessions: number;
+  readonly events: number;
+}
+
+export interface AdminPerson extends Person {
+  readonly handle: string | null;
+  readonly status: "active" | "waitlisted";
   readonly joinedAt: Timestamp;
+  /** The last request with their browser session or access token. Null before this was recorded. */
+  readonly lastSeenAt: Timestamp | null;
+  readonly lastAgentAt: Timestamp | null;
+  readonly repos: number;
+  readonly pulls: number;
+  readonly agentSessions: number;
+  readonly events: number;
+}
+
+export interface AdminOverview {
+  readonly totals: AdminTotals;
+  /** The last 30 days, oldest first, with no gaps. */
+  readonly days: readonly AdminDay[];
+  readonly runtimes: readonly { readonly runtime: string; readonly sessions: number }[];
+  /** Event kinds in the last 30 days, most frequent first. */
+  readonly actions: readonly { readonly kind: string; readonly count: number }[];
+  /** Newest sign-up first. */
+  readonly people: readonly AdminPerson[];
 }
 
 export interface Member extends Person {

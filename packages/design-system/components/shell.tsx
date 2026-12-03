@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { RobotIcon, BuildingsIcon, CaretUpDownIcon, CheckSquareIcon, GitBranchIcon, HourglassIcon, HouseIcon, KeyIcon, ListIcon, LockIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
+import { RobotIcon, BuildingsIcon, CaretUpDownIcon, ChartLineUpIcon, CheckSquareIcon, GitBranchIcon, HouseIcon, KeyIcon, ListIcon, LockIcon, PlusIcon, SidebarIcon, SignOutIcon, TagIcon, UserIcon, UsersIcon, XIcon, type Icon } from "../icons";
 import type { NamespaceRef, Person } from "@refs/backend/contract";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "../provider";
@@ -25,7 +25,7 @@ export interface ShellState {
   showMembers: boolean;
   showSecrets: boolean;
   showLabels: boolean;
-  showWaitlist: boolean;
+  showAdmin: boolean;
   pathname: string;
   onSignOut: () => void;
   onSwitchNamespace: (slug: string) => void;
@@ -132,9 +132,9 @@ function Rail({ state }: { state: ShellState }) {
             Labels
           </RailLink>
         )}
-        {state.showWaitlist && (
-          <RailLink href="/admin/waitlist" icon={HourglassIcon} active={pathname.startsWith("/admin/")}>
-            Waitlist
+        {state.showAdmin && (
+          <RailLink href="/admin" icon={ChartLineUpIcon} active={pathname === "/admin"}>
+            Admin
           </RailLink>
         )}
       </nav>
@@ -183,7 +183,7 @@ function RailToggle() {
   );
 }
 
-function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person; showMembers: boolean; showWaitlist: boolean; onSignOut: () => void }) {
+function UserMenu({ user, showMembers, showAdmin, onSignOut }: { user: Person; showMembers: boolean; showAdmin: boolean; onSignOut: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger aria-label={`Account menu for ${user.name}`} className="pressable hit-area flex cursor-pointer rounded-full">
@@ -206,9 +206,9 @@ function UserMenu({ user, showMembers, showWaitlist, onSignOut }: { user: Person
             Members
           </DropdownMenu.LinkItem>
         )}
-        {showWaitlist && (
-          <DropdownMenu.LinkItem href="/admin/waitlist" icon={<HourglassIcon />}>
-            Waitlist
+        {showAdmin && (
+          <DropdownMenu.LinkItem href="/admin" icon={<ChartLineUpIcon />}>
+            Admin
           </DropdownMenu.LinkItem>
         )}
         <DropdownMenu.Separator />
@@ -326,7 +326,7 @@ export function AppShell({ state, crumbs = [], subnav, full = false, children }:
               Docs
             </LinkButton>
             <CreateMenu />
-            <UserMenu user={user} showMembers={state.showMembers} showWaitlist={state.showWaitlist} onSignOut={state.onSignOut} />
+            <UserMenu user={user} showMembers={state.showMembers} showAdmin={state.showAdmin} onSignOut={state.onSignOut} />
           </div>
         </Header>
         <main id="content" tabIndex={-1} className={cn(column, "overflow-x-clip outline-none", full ? "pt-3 pb-0" : "pt-8 pb-16")}>

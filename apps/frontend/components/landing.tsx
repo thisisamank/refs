@@ -380,7 +380,7 @@ export function Landing() {
                 <Command parts={[MCP]} label="Copy MCP URL" prompt={false} />
               </div>
             </div>
-            <LinkButton variant="ghost" href="/signup" className="mt-8">No server yet? Join the hosted waitlist</LinkButton>
+            <LinkButton variant="ghost" href="/signup" className="mt-8">No server yet? Use hosted refs</LinkButton>
           </div>
         </section>
 
@@ -414,7 +414,7 @@ export function Landing() {
           <a href="/docs" className="transition-colors duration-150 hover:text-ink">Docs</a>
           <a href="/login" className="transition-colors duration-150 hover:text-ink">Sign in</a>
           <a href={SOURCE} className="transition-colors duration-150 hover:text-ink">Source</a>
-          <a href="/signup" className="transition-colors duration-150 hover:text-ink">Hosted waitlist</a>
+          <a href="/signup" className="transition-colors duration-150 hover:text-ink">Hosted refs</a>
         </div>
       </footer>
     </div>

@@ -13,7 +13,6 @@ export type {
   Labels,
   Me,
   Members,
-  Waitlist,
   NewRepo,
   NewOrganization,
   NewPull,

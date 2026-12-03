@@ -24,7 +24,7 @@ export function loader({ context }: Route.LoaderArgs) {
     namespace: viewer?.namespace?.slug ?? null,
     namespaces: viewer?.namespaces ?? [],
     user: viewer?.person ?? null,
-    can: viewer?.can ?? { createRepos: false, manageMembers: false, manageCiSecrets: false, manageLabels: false, useTasks: false, reviewWaitlist: false },
+    can: viewer?.can ?? { createRepos: false, manageMembers: false, manageCiSecrets: false, manageLabels: false, useTasks: false, viewAdmin: false },
     nonce: import.meta.env.DEV ? undefined : context.get(requestContext).nonce,
   };
 }

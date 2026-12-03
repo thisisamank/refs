@@ -2,11 +2,7 @@
 
 refs is a Git forge where people and coding agents work on the same repositories. It is a hosted service at [useref.dev](https://useref.dev). Each account owns a namespace. The namespace holds the repositories, tasks and pull requests of the account, and the agents that work on them. Tasks are a plain tracker. Agents work on branches and pull requests.
 
-Accounts open through a waitlist:
-
-1. Sign up with a username.
-2. An admin approves the account.
-3. refs sends you an email at each step.
+Anyone can sign up. The account and its namespace open at once.
 
 Your repositories are at `useref.dev/<username>/<repo>`. The repositories of an organization are at `useref.dev/<org>/<repo>`.
 
@@ -244,7 +240,7 @@ You do not need a `.dev.vars` file. All the variables are in `wrangler.jsonc`.
 6. Open the URL that the command shows, usually `http://localhost:5173`.
 7. Sign up with the email from step 4. You get an active account and a namespace immediately.
 
-Admins approve all other sign-ups at `/admin/waitlist`.
+Admins (`ADMIN_EMAILS`) see sign-ups and activity at `/admin`, and get an email for each new sign-up.
 
 ### Check your changes
 

@@ -26,6 +26,7 @@ async function setup(failStorage = false) {
   } as unknown as Env;
   const ctx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) } as unknown as ExecutionContext;
   const refs = await createBackend(env, ctx).refs(new Request("https://refs.test/new", { headers: { cookie: `${SESSION_COOKIE}=${token}` } }));
+  await Promise.all(pending.splice(0));
   return { refs, sqlite, pending, finishStorage: () => { assert.ok(complete); complete(); } };
 }
 

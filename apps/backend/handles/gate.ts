@@ -13,6 +13,16 @@ export async function handleTaken(db: D1Database, handle: string): Promise<boole
   return Boolean(found);
 }
 
+/** Opens an account that signed up while sign-up had a waitlist. False when someone took its handle first. */
+async function activate(db: D1Database, userId: string): Promise<boolean> {
+  try {
+    await db.batch(activateUser(db, userId, now()));
+  } catch {
+    return false;
+  }
+  return Boolean(await db.prepare("SELECT 1 FROM users WHERE id = ? AND status = 'active'").bind(userId).first());
+}
+
 function session(token: string): Session {
   return { token, maxAge: SESSION_TTL_SECONDS };
 }
@@ -38,25 +48,20 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
       const id = crypto.randomUUID();
       const at = now();
       try {
-        await db
-          .prepare("INSERT INTO users (id, email, name, password_hash, handle, status, created_at) VALUES (?, ?, ?, ?, ?, 'waitlisted', ?)")
-          .bind(id, email, input.name, await hashPassword(input.password), handle, at)
-          .run();
+        await db.batch([
+          db.prepare("INSERT INTO users (id, email, name, password_hash, handle, status, created_at) VALUES (?, ?, ?, ?, ?, 'waitlisted', ?)").bind(id, email, input.name, await hashPassword(input.password), handle, at),
+          ...activateUser(db, id, at),
+        ]);
       } catch {
         return problem("conflict", "That email or handle was just taken. Try again.");
       }
-      if (!adminEmails(env).has(email)) {
-        captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "waitlist" });
-        mail.send(env, ctx, mail.waitlisted(env.PUBLIC_ORIGIN, email, handle));
-        for (const admin of adminEmails(env)) mail.send(env, ctx, mail.newSignup(env.PUBLIC_ORIGIN, admin, { name: input.name, email, handle }));
-        return ok({ session: null });
-      }
-      await db.batch(activateUser(db, id, at));
-      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: "admin" });
-      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "admin" });
+      const admin = adminEmails(env).has(email);
+      captureAccountEvent(env, ctx, { name: "account.signed_up", userId: id, entryPath: admin ? "admin" : "open" });
+      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: admin ? "admin" : "open" });
+      if (!admin) for (const to of adminEmails(env)) mail.send(env, ctx, mail.newSignup(env.PUBLIC_ORIGIN, to, { name: input.name, email, handle }));
       const token = await createSession(db, id);
       captureAccountEvent(env, ctx, { name: "account.signed_in", userId: id });
-      return ok({ session: session(token) });
+      return ok(session(token));
     },
 
     async signIn(input) {
@@ -65,7 +70,7 @@ export function openGate(env: Env, ctx: ExecutionContext): Gate {
       const user = await db.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(input.email.trim().toLowerCase()).first<{ id: string; password_hash: string; status: string }>();
       const valid = await verifyPassword(input.password, user?.password_hash);
       if (!user || !valid) return invalid("Incorrect email or password.");
-      if (user.status !== "active") return invalid("You're on the waitlist. You can sign in once your account is approved.");
+      if (user.status !== "active" && !(await activate(db, user.id))) return problem("conflict", "Someone took your username before your account opened. Sign up again with another email.");
       const token = await createSession(db, user.id);
       captureAccountEvent(env, ctx, { name: "account.signed_in", userId: user.id });
       return ok(session(token));

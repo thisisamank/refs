@@ -50,6 +50,10 @@ async function cliUser(db: D1Database, oauth: OAuthHelpers, secret: string): Pro
   return db.prepare("SELECT id, name, email FROM users WHERE id = ?1 AND status = 'active'").bind(token.grant.props.userId).first<User>();
 }
 
+function markSeen(db: D1Database, ctx: ExecutionContext, userId: string): void {
+  ctx.waitUntil(db.prepare("UPDATE users SET last_seen_at = ?1 WHERE id = ?2 AND (last_seen_at IS NULL OR last_seen_at < ?1 - 300)").bind(now(), userId).run());
+}
+
 /** Session cookies identify browsers; access tokens identify Git clients and API callers. With `oauth`, the refs CLI's sign-in token works too. */
 export async function resolveActor(db: D1Database, ctx: ExecutionContext, request: Request, oauth?: OAuthHelpers): Promise<Resolved> {
   const secret = bearerSecret(request);
@@ -65,9 +69,11 @@ export async function resolveActor(db: D1Database, ctx: ExecutionContext, reques
     const user = await accessTokenUser(db, secret);
     if (!user) return { actor: { kind: "anonymous" }, badCredentials: true };
     ctx.waitUntil(db.prepare("UPDATE access_tokens SET last_used_at = ?1 WHERE id = ?2 AND (last_used_at IS NULL OR last_used_at < ?1 - 60)").bind(now(), user.token_id).run());
+    markSeen(db, ctx, user.id);
     return { actor: { kind: "human", person: toPerson(user), via: "token" }, badCredentials: false };
   }
   const session = readCookie(request, SESSION_COOKIE);
   const user = session ? await sessionUser(db, session) : null;
+  if (user) markSeen(db, ctx, user.id);
   return { actor: user ? { kind: "human", person: toPerson(user), via: "session" } : { kind: "anonymous" }, badCredentials: false };
 }

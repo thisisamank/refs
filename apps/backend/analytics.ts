@@ -9,8 +9,8 @@ interface AnalyticsConfig {
 }
 
 type AccountEvent =
-  | { readonly name: "account.signed_up"; readonly userId: string; readonly entryPath: "waitlist" | "admin" | "invitation" }
-  | { readonly name: "account.approved"; readonly userId: string; readonly approvalPath: "waitlist" | "admin" | "invitation" }
+  | { readonly name: "account.signed_up"; readonly userId: string; readonly entryPath: "open" | "admin" | "invitation" }
+  | { readonly name: "account.approved"; readonly userId: string; readonly approvalPath: "open" | "admin" | "invitation" }
   | { readonly name: "account.signed_in"; readonly userId: string }
   | { readonly name: "member.joined"; readonly userId: string; readonly namespaceId: string; readonly role: Role; readonly joinPath: "new_account" | "existing_account" };
 

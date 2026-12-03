@@ -1,7 +1,6 @@
 import { createAccessToken, now, sha256 } from "../auth.ts";
 import type { Person } from "../contract/actor.ts";
-import type { Me, Waitlist } from "../contract/handles.ts";
-import type { WaitlistEntry } from "../contract/views.ts";
+import type { Me } from "../contract/handles.ts";
 import * as mail from "../mail.ts";
 import { captureAccountEvent } from "../analytics.ts";
 import { conflict, invalid, ok, problem } from "../outcomes.ts";
@@ -39,31 +38,6 @@ export function openMe(env: Env, person: Person): Me {
     async revokeAgentGrant(id) {
       await revokeAgentGrant(env, person.id, id);
       await endGrantSessions(env.DB, person.id, id, now());
-      return ok();
-    },
-  };
-}
-
-export function openWaitlist(env: Env, ctx: ExecutionContext): Waitlist {
-  const db = env.DB;
-  return {
-    async list() {
-      const { results } = await db
-        .prepare("SELECT id, name, email, handle, created_at AS joinedAt FROM users WHERE status = 'waitlisted' ORDER BY created_at")
-        .all<WaitlistEntry>();
-      return results;
-    },
-
-    async approve(id) {
-      try {
-        const results = await db.batch(activateUser(db, id, now()));
-        if (!results.at(-1)!.meta.changes) return problem("conflict", "This person is no longer on the waitlist.");
-      } catch {
-        return problem("conflict", "Someone already has this person's handle. Ask them to sign up again with another one.");
-      }
-      captureAccountEvent(env, ctx, { name: "account.approved", userId: id, approvalPath: "waitlist" });
-      const person = await db.prepare("SELECT email, handle FROM users WHERE id = ?").bind(id).first<{ email: string; handle: string }>();
-      if (person) mail.send(env, ctx, mail.approved(env.PUBLIC_ORIGIN, person.email, person.handle));
       return ok();
     },
   };

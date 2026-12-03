@@ -39,7 +39,7 @@ export default function Login({ loaderData, actionData }: Route.ComponentProps) 
         <p className="m-0 text-center text-sm text-muted">
           No account?{" "}
           <Link to="/signup" className="text-accent-text">
-            Join the waitlist
+            Create one
           </Link>
         </p>
       </Form>

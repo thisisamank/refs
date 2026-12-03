@@ -13,7 +13,8 @@ import { Policy } from "../policy.ts";
 import { openNamespaceSecrets } from "./ci.ts";
 import { descriptionError, findRepoRecord, findRepoRecordById, namespacePolicy, importUrlError, listRepoRecords, provisionRepo, repoFacts, repoNameError, slugError, toSummary as repoSummary, type Namespace, type ProvisionInput, type RepoRecord } from "../repos.ts";
 import * as tasks from "../tasks.ts";
-import { openMe, openWaitlist } from "./account.ts";
+import { openMe } from "./account.ts";
+import { adminOverview } from "./admin.ts";
 import { adminEmails, type Deps } from "./context.ts";
 import { handleTaken } from "./gate.ts";
 import { openLabels, openMembers } from "./organization.ts";
@@ -88,7 +89,7 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
       namespaces: mine.map(({ slug, name, kind }) => ({ slug, name, kind })),
       person: policy.person,
       agent: actor.kind === "agent" ? actor.agent : null,
-      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageCiSecrets: policy.canManageCiSecrets(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks(), reviewWaitlist: actor.kind === "human" && adminEmails(env).has(actor.person.email.toLowerCase()) },
+      can: { createRepos: policy.canCreateRepos(), manageMembers: policy.canManageMembers(), manageCiSecrets: policy.canManageCiSecrets(), manageLabels: policy.canManageLabels(), useTasks: policy.canUseTasks(), viewAdmin: actor.kind === "human" && adminEmails(env).has(actor.person.email.toLowerCase()) },
     },
 
     async repos() {
@@ -234,10 +235,10 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
       return openMembers(deps, policy, member().namespace);
     },
 
-    async waitlist() {
+    async adminOverview() {
       const person = signedIn();
-      if (actor.kind !== "human" || !adminEmails(env).has(person.email.toLowerCase())) raise("not_found", "The waitlist is for admins.");
-      return openWaitlist(env, deps.ctx);
+      if (actor.kind !== "human" || !adminEmails(env).has(person.email.toLowerCase())) raise("not_found", "This page is for admins.");
+      return adminOverview(env.DB);
     },
 
     attenuate(grant: Grant) {

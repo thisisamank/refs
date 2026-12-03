@@ -43,7 +43,7 @@ import type {
   Tree,
   Viewer,
   Visibility,
-  WaitlistEntry,
+  AdminOverview,
   NamespaceRef,
   HostedAgent,
   AgentRunView,
@@ -88,7 +88,7 @@ export interface Session {
 
 export interface SignUpInput {
   readonly name: string;
-  /** The namespace the person wants, created when they leave the waitlist. */
+  /** The person's own namespace, created with the account. */
   readonly handle: string;
   readonly email: string;
   readonly password: string;
@@ -104,8 +104,8 @@ export interface SignInInput {
 }
 
 export interface Gate {
-  /** Admins get a session and their namespace at once; everyone else joins the waitlist and gets no session. */
-  signUp(input: SignUpInput): Promise<Outcome<{ readonly session: Session | null }>>;
+  /** Creates the account and its namespace, and signs the person in. */
+  signUp(input: SignUpInput): Promise<Outcome<Session>>;
   signIn(input: SignInInput): Promise<Outcome<Session>>;
   signOut(sessionToken: string): Promise<void>;
   /** Throws `not_found` when the token is unknown, used or expired. */
@@ -184,8 +184,8 @@ export interface Refs {
   me(): Promise<Me>;
   /** Throws `not_found` unless the actor may manage members. */
   members(): Promise<Members>;
-  /** People waiting for an account. Only the service's admins (ADMIN_EMAILS) get this handle. */
-  waitlist(): Promise<Waitlist>;
+  /** Usage across the whole service. Only the service's admins (ADMIN_EMAILS) get it; everyone else gets `not_found`. */
+  adminOverview(): Promise<AdminOverview>;
   /** Throws `not_found` unless the actor is an owner or admin of the namespace. */
   namespaceSecrets(): Promise<NamespaceSecrets>;
   namespaceAgents(): Promise<HostedAgents>;
@@ -402,12 +402,6 @@ export interface HostedAgents {
    */
   save(input: { readonly handle: string; readonly description: string; readonly instructions: string; readonly provider: string; readonly model: string; readonly key: string }): Promise<Outcome>;
   remove(handle: string): Promise<Outcome>;
-}
-
-export interface Waitlist {
-  list(): Promise<WaitlistEntry[]>;
-  /** Activates the person and creates their namespace. A conflict means someone took their handle first. */
-  approve(user: Id): Promise<Outcome>;
 }
 
 export interface Members {

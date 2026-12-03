@@ -5,7 +5,7 @@ import type { Route } from "./+types/signup";
 import { AuthPage } from "../components/shell";
 import { failed, formText, gate, refs, sessionCookie } from "../lib/session";
 
-export const meta: Route.MetaFunction = () => [{ title: "Join the waitlist · refs" }];
+export const meta: Route.MetaFunction = () => [{ title: "Create your account · refs" }];
 
 export function loader({ context }: Route.LoaderArgs) {
   if (refs(context).viewer.person) throw redirect("/");
@@ -16,26 +16,16 @@ export async function action({ request, context }: Route.ActionArgs) {
   const form = await request.formData();
   const values = { name: formText(form, "name"), handle: formText(form, "handle").toLowerCase(), email: formText(form, "email").toLowerCase() };
   const outcome = await gate(context).signUp({ ...values, password: String(form.get("password") ?? ""), ip: request.headers.get("cf-connecting-ip") ?? "unknown" });
-  if (!outcome.ok) return failed(outcome.problem, { values, waitlisted: false });
-  if (outcome.value.session) throw redirect(`/${values.handle}`, { headers: { "Set-Cookie": sessionCookie(outcome.value.session) } });
-  return { values, waitlisted: true, error: undefined };
+  if (!outcome.ok) return failed(outcome.problem, { values });
+  throw redirect(`/${values.handle}`, { headers: { "Set-Cookie": sessionCookie(outcome.value) } });
 }
 
 export default function Signup({ actionData }: Route.ComponentProps) {
   const submitting = useNavigation().state === "submitting";
   const [search] = useSearchParams();
-  if (actionData?.waitlisted) {
-    return (
-      <AuthPage subtitle="You're on the waitlist.">
-        <p className="m-0 text-pretty">
-          The username <strong>{actionData.values.handle}</strong> is saved for {actionData.values.email}. You can sign in when your account is approved.
-        </p>
-      </AuthPage>
-    );
-  }
   const values = actionData?.values;
   return (
-    <AuthPage subtitle="Join the waitlist" error={actionData?.error}>
+    <AuthPage subtitle="Create your account" error={actionData?.error}>
       <Form key={JSON.stringify(actionData ?? null)} method="post" className="flex flex-col gap-4">
         <Input label="Your name" name="name" defaultValue={values?.name} maxLength={64} autoComplete="name" required autoFocus />
         <Input
@@ -59,10 +49,10 @@ export default function Signup({ actionData }: Route.ComponentProps) {
           required
         />
         <Button type="submit" variant="primary" size="lg" className="w-full justify-center" loading={submitting}>
-          Join the waitlist
+          Create account
         </Button>
         <p className="m-0 text-center text-sm text-muted">
-          Already approved?{" "}
+          Have an account?{" "}
           <Link to="/login" className="text-accent-text">
             Sign in
           </Link>

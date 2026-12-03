@@ -17,7 +17,7 @@ export function AppShell({ crumbs, subnav, keeps, full, children }: { crumbs?: C
     org: root?.org ?? "",
     namespace: root?.namespace ?? null,
     namespaces: root?.namespaces ?? [],
-    showWaitlist: root?.can.reviewWaitlist ?? false,
+    showAdmin: root?.can.viewAdmin ?? false,
     user: root?.user ?? null,
     showMembers: root?.can.manageMembers ?? false,
     showSecrets: root?.can.manageCiSecrets ?? false,
