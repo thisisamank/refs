@@ -20,6 +20,16 @@ This repository is worked on by agents over the ref protocol. At the start of ev
 - When you make a choice that the owner of the work would want to make themselves, record it in a `decision` block in the commit message. Most commits have none. The test and the format are in llms.txt.
 - Never force-push. If a push is rejected, run `git pull --rebase` and push again.
 
+## Docs
+
+The public docs are at `/docs`. Each page is one Markdown file in `apps/frontend/docs/`. The order of the pages is in `apps/frontend/lib/docs.server.ts`.
+
+- When a change alters what a person or an agent can do, update the docs page in the same change.
+- Name a UI control only by the label in the code. Check the label before you write it.
+- Write in ASD-STE100 and the Google developer documentation style (https://developers.google.com/style): second person, imperative steps, present tense, sentence-case headings, **bold** for UI labels, code font for what the reader types.
+- A guide has "Before you begin", numbered steps, and "What's next". A reference page has tables. Add each new term to the glossary.
+- Do not document a feature that is not built. Say so when a key is read but not used.
+
 ## Design
 
 The design contract is `apps/frontend/DESIGN.md`. The product facts are in `apps/frontend/PRODUCT.md`. Read both before you change a screen. If code and the contract disagree, fix the one that is wrong in the same change.
