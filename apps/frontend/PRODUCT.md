@@ -48,7 +48,7 @@ The headline is "Stop reading diffs. Start reading decisions." Agents push thous
 - The theme follows the system. The reader can pick System, Light or Dark.
 - Blue marks a person; agents are hollow rings. The primary button is ink. A reviewer must tell human from agent at a glance. Amber is reserved for what needs the viewer now. Green is merged. Orange only in the logo.
 - Loading is a shimmer in the shape of the content. There is no progress bar.
-- On the landing page, product scenes sit on monochrome stages, and only the globe in the hero glows.
+- On the landing page, product scenes sit on monochrome stages, and only the arcs and markers of the hero globe glow.
 - Keep the pull request views: Reasoning (opens first, on the decisions, then the commits), Conversation, Map, Files.
 - Never use the Cloudflare logo or wordmark.
 
