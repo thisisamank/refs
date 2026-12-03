@@ -1,5 +1,4 @@
 import { branchProblem, describeDeliveries, hookOutput, type Delivery } from "@refs/protocol";
-import { captureWorkEvent } from "./analytics.ts";
 import { createAgentSession, now, randomToken, rotateAgentToken, type AgentSessionRow } from "./auth.ts";
 import type { Actor, Person } from "./contract/actor.ts";
 import type { Verdict } from "./permissions.ts";
@@ -215,7 +214,6 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
         recordEvent(db, actor, repoStream(repo.id), "session.started", { runtime }, now()),
         db.prepare("UPDATE agent_sessions SET started_event = (SELECT max(id) FROM events WHERE stream = ?1 AND kind = 'session.started' AND session_id = ?2) WHERE id = ?2").bind(repoStream(repo.id), session.id),
       ]);
-      captureWorkEvent(env, ctx, actor, { name: "agent.connected", repoId: repo.id, namespaceId: repo.namespace_id });
 
       const remote = `${origin}/${repo.full_name}.git`;
       const git =
@@ -239,7 +237,6 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
         db.prepare("UPDATE agent_sessions SET branch = ? WHERE id = ? AND ended_at IS NULL").bind(work.branch, row.id),
         recordEvent(db, agentActor(row), repoStream(row.repo_id), "session.tasked", { session: row.id, branch: work.branch }, now()),
       ]);
-      captureWorkEvent(env, ctx, agentActor(row), { name: "task.taken", repoId: row.repo_id, namespaceId: repo.namespace_id, branch: work.branch });
       const { branch } = work;
       const token = await rotateAgentToken(db, row.id);
       const remote = `${origin}/${row.repo_name}.git`;

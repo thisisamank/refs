@@ -1,4 +1,3 @@
-import { captureWorkEvent } from "./analytics.ts";
 import { now } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import type { MentionState } from "./contract/views.ts";
@@ -88,10 +87,6 @@ async function sendMentions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   }
   if (!statements.length) return;
   const written = await db.batch(statements);
-  if (actor.kind === "human") {
-    const channel = options.thread ? "thread" : "pull";
-    captureWorkEvent(env, ctx, actor, { name: "agent.directed", repoId: subject.repoId, namespaceId: repo.namespace_id, branch: subject.branch, channel, assigned: assign });
-  }
   await Promise.all([
     ...runs.map(async ({ userId, machine, index, session }) => {
       const mention = written[index].meta.last_row_id;

@@ -5,7 +5,6 @@ import type { Grant, Person } from "../contract/actor.ts";
 import type { Outcome } from "../contract/common.ts";
 import type { Members, NewRepo, NewTask, Refs, Repo, TaskQuery } from "../contract/handles.ts";
 import type { Label, NamespaceRef, RepoSummary } from "../contract/views.ts";
-import { captureAccountEvent, captureRepositoryEvent } from "../analytics.ts";
 import { recordEvent, repoStream } from "../events.ts";
 import type { Actor } from "../contract/actor.ts";
 import { conflict, firstInvalid, invalid, ok, problem, raise } from "../outcomes.ts";
@@ -66,20 +65,10 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
     if (inputProblem) return inputProblem;
 
     const created = await provisionRepo(db, actor, target.id, input, create);
-    const entryPath: "import" | "fork" | "new_project" = event === "repo.imported" ? "import" : event === "repo.forked" ? "fork" : "new_project";
-    const measurement = {
-      namespaceId: target.id,
-      namespaceKind: target.kind,
-      visibility: input.visibility,
-      entryPath,
-      importUrl: input.importUrl,
-    };
     if ("error" in created) {
-      captureRepositoryEvent(env, deps.ctx, actor, { ...measurement, name: "repo.provision_failed", reason: created.conflict ? "conflict" : "storage_unavailable" });
       return problem(created.conflict ? "conflict" : "unavailable", created.error, created.conflict ? "name" : undefined);
     }
     await recordEvent(db, actor, repoStream(created.id), event, { name: input.name, ...data } as never, now()).run();
-    captureRepositoryEvent(env, deps.ctx, actor, { ...measurement, name: event, repoId: created.id });
     return ok(repoSummary((await findRepoRecordById(db, created.id))!, targetPolicy, deps.origin));
   }
 
@@ -133,7 +122,6 @@ export function openRefs(deps: Deps, policy: Policy, home: Namespace | null, min
       const namespace = (await db.prepare("SELECT slug, name, kind FROM namespaces WHERE id = ?").bind(invite.namespace_id).first<NamespaceRef>())!;
       if (joined.meta.changes) {
         await recordEvent(db, actor, "org", "member.joined", { person: { id: person.id, name: person.name }, role: invite.role }, at).run();
-        captureAccountEvent(env, deps.ctx, { name: "member.joined", userId: person.id, namespaceId: invite.namespace_id, role: invite.role, joinPath: "existing_account" });
       }
       return ok(namespace);
     },

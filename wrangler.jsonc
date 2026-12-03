@@ -64,10 +64,7 @@
   "vars": {
     "ADMIN_EMAILS": "thisisamank@gmail.com",
     "EMAIL_FROM": "noreply@useref.dev",
-    "PUBLIC_ORIGIN": "https://useref.dev",
-    "POSTHOG_ENABLED": "false",
-    "POSTHOG_PROJECT_TOKEN": "phc_oZkCWi9oE6HHRws4mWbKouSaeu2N4xoxVnkARLYofmxu",
-    "POSTHOG_HOST": "https://us.i.posthog.com"
+    "PUBLIC_ORIGIN": "https://useref.dev"
   },
   "ai": { "binding": "AI", "remote": true },
   "send_email": [{ "name": "EMAIL" }],

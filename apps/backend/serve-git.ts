@@ -1,5 +1,4 @@
 import { now } from "./auth.ts";
-import { captureWorkEvent } from "./analytics.ts";
 import { recordEvent, repoStream } from "./events.ts";
 import { parseGitRoute, proxyGit, readReceiveCommands, rejectPush, scopeFor, type RefUpdate } from "./git.ts";
 import { admitAgentPush } from "./decisions.ts";
@@ -48,7 +47,6 @@ export async function serveGit(env: Env, ctx: ExecutionContext, request: Request
     if (admitted.landed && claim) await claimBranch(env.DB, actor, record!.id, claim);
     if (admitted.landed) {
       ctx.waitUntil(queuePush(env, record!.id, actor, received.updates));
-      captureWorkEvent(env, ctx, actor, { name: "agent.push_accepted", repoId: record!.id, namespaceId: record!.namespace_id, branch: claim ?? branch });
     }
     return admitted.response;
   }
@@ -57,24 +55,11 @@ export async function serveGit(env: Env, ctx: ExecutionContext, request: Request
   if (response.ok) {
     ctx.waitUntil(
       commands.then(async ({ updates }) => {
-        const corrected = await agentBranch(env.DB, record!.id, updates);
-        if (corrected) captureWorkEvent(env, ctx, actor, { name: "work.corrected", repoId: record!.id, namespaceId: record!.namespace_id, ...corrected });
         return queuePush(env, record!.id, actor, updates);
       }),
     );
   }
   return response;
-}
-
-/** The agent work a person's push changed: an existing branch a live agent session works on. */
-async function agentBranch(db: D1Database, repoId: string, updates: readonly RefUpdate[]): Promise<{ branch: string } | null> {
-  const branches = updates.flatMap((update) => (update.from !== null && update.to !== null && update.ref.startsWith("refs/heads/") ? [update.ref.slice("refs/heads/".length)] : []));
-  if (!branches.length) return null;
-  const branch = await db
-    .prepare("SELECT branch FROM agent_sessions WHERE repo_id = ? AND ended_at IS NULL AND branch IN (SELECT value FROM json_each(?)) LIMIT 1")
-    .bind(repoId, JSON.stringify(branches))
-    .first<string>("branch");
-  return branch === null ? null : { branch };
 }
 
 /** Makes the branch an agent just created by pushing it the session's branch, unless the session claimed another one meanwhile. */

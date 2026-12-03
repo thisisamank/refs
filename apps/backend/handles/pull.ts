@@ -5,7 +5,6 @@ import { commitBody, gitObject, mergeTrees, pushRef, treeBody } from "../gitwrit
 import type { Outcome } from "../contract/common.ts";
 import type { ReviewVerdict } from "../contract/handles.ts";
 import type { Pull } from "../contract/handles.ts";
-import { captureWorkEvent } from "../analytics.ts";
 import { decorateMentions, deliverMentions, mentionStates, onPull } from "../mentions.ts";
 import { pullStream, recordEvent, readStream, repoStream, withPushers } from "../events.ts";
 import { type Refs as GitRefs } from "../git.ts";
@@ -55,9 +54,6 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
     return name;
   }
   const canResolve = () => policy.actor.kind === "human" && policy.canWriteRepo(facts);
-  const captureReview = (name: "work.rejected" | "review.thread_resolved") => {
-    if (actor.kind === "human") captureWorkEvent(deps.env, deps.ctx, actor, { name, repoId: row.repo_id, namespaceId, branch: row.head_ref });
-  };
 
   /** What merging would produce right now: the tips it was computed from and the merged tree, or why it can't. */
   async function planMerge() {
@@ -115,11 +111,9 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const change = then && then !== row.status ? { status: then, tips: then === "closed" ? await liveTips() : null } : undefined;
       if (!text) {
         if (change) await pulls.setPullStatus(db, actor, row, change.status, change.tips);
-        if (change?.status === "closed") captureReview("work.rejected");
         return ok();
       }
       const comment = await pulls.commentOnPull(db, actor, row, text, change);
-      if (change?.status === "closed") captureReview("work.rejected");
       await deliverMentions(deps.env, deps.ctx, actor, subject, pulls.mentionText(row, deps.origin, text), comment, { assign });
       return ok();
     },
@@ -129,7 +123,6 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const problem = status === "open" || row.status === "merged" ? await reopenProblem() : null;
       if (problem) return problem;
       await pulls.setPullStatus(db, actor, row, status, status === "closed" ? await liveTips() : null);
-      if (status === "closed") captureReview("work.rejected");
       return ok();
     },
 
@@ -275,7 +268,6 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       const pushed = await pushRef(opened, ref, tips.base, commit.hash, [...merged.objects, ...(empty ? [empty] : []), commit]);
       if (!pushed.ok) return invalid(`Couldn't merge: ${pushed.reason}. If ${row.base_ref} just moved, reload and try again.`);
       await db.batch([...pulls.markMerged(db, actor, row, tips, at), recordEvent(db, actor, repoStream(row.repo_id), "repo.pushed", { updates: [{ ref, from: tips.base, to: commit.hash }] }, at)]);
-      captureWorkEvent(deps.env, deps.ctx, actor, { name: "work.landed", repoId: row.repo_id, namespaceId, branch: row.head_ref, mergeMethod: "web" });
       return ok({ commit: commit.hash });
     },
 
@@ -283,10 +275,7 @@ export function openPull(deps: Deps, policy: Policy, row: pulls.PullRecord, fact
       if (!canResolve()) return invalid("Only a person with write access can resolve a review thread.");
       const thread = await pulls.findThread(db, row.id, id);
       if (!thread) raise("not_found", `No review thread ${id} on pull request #${row.number}.`);
-      if (thread.status !== "resolved") {
-        await pulls.setThreadStatus(db, actor, row, thread, "resolved");
-        captureReview("review.thread_resolved");
-      }
+      if (thread.status !== "resolved") await pulls.setThreadStatus(db, actor, row, thread, "resolved");
       return ok();
     },
 

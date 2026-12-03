@@ -2,7 +2,6 @@ import { createAccessToken, now, sha256 } from "../auth.ts";
 import type { Person } from "../contract/actor.ts";
 import type { Me } from "../contract/handles.ts";
 import * as mail from "../mail.ts";
-import { captureAccountEvent } from "../analytics.ts";
 import { conflict, invalid, ok, problem } from "../outcomes.ts";
 import { activateUser } from "../repos.ts";
 import { agentGrants, revokeAgentGrant } from "../oauth.ts";

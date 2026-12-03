@@ -1,5 +1,4 @@
 import { onPush } from "@refs/ci/control";
-import { captureWorkEvent } from "./analytics.ts";
 import { agentSessionById, now, type User } from "./auth.ts";
 import type { Actor } from "./contract/actor.ts";
 import { indexPushedTips } from "./code-maps.ts";
@@ -55,10 +54,6 @@ export async function processPush(env: Env, ctx: Pick<ExecutionContext, "waitUnt
   await env.DB.batch(recordTips(env.DB, record.id, message.updates, message.at));
   await indexPushedTips(env, record, message.updates).catch((error: unknown) => console.error(`code map indexing failed for ${describe(message)}`, error));
   await startCi(env, record, message).catch((error: unknown) => console.error(`CI start failed for ${describe(message)}`, error));
-  if (indexed.commits && actor.kind !== "system") {
-    const branch = message.updates.find((update) => update.ref.startsWith("refs/heads/"))?.ref.slice("refs/heads/".length) ?? null;
-    captureWorkEvent(env, ctx, actor, { name: "commits.recorded", repoId: record.id, namespaceId: record.namespace_id, branch, commitCount: indexed.commits, decisionCount: indexed.decisions });
-  }
   return true;
 }
 
@@ -173,6 +168,4 @@ async function detectMerges(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, 
   }
   if (!merged.length) return;
   await env.DB.batch(merged.flatMap(({ pull, tips }) => pulls.markMerged(env.DB, actor, pull, tips, at)));
-  if (actor.kind !== "human") return;
-  for (const { pull } of merged) captureWorkEvent(env, ctx, actor, { name: "work.landed", repoId: record.id, namespaceId: record.namespace_id, branch: pull.head_ref, mergeMethod: "push" });
 }

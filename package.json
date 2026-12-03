@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && react-router dev",
     "build": "react-router build",
-    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy --var POSTHOG_ENABLED:true",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "preview": "npm run build && vite preview",
     "types": "wrangler types",
     "typecheck": "wrangler types && react-router typegen && tsc -b",
