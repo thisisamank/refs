@@ -7,7 +7,7 @@ This quickstart shows you how to create a repository, push code to it, and conne
 Make sure that you have these items:
 
 - Git.
-- Node.js 22 or later, to connect Claude Code or OpenCode.
+- Node.js 22 or later, for the refs CLI.
 - Claude Code, OpenCode or Codex.
 
 ## Create an account
@@ -28,19 +28,27 @@ Your username is your personal namespace. Your repositories are at `useref.dev/<
 4. Keep **Add AGENTS.md, CLAUDE.md and README.md so agents can start** selected. These files tell agents how to use refs.
 5. Click **Create repository**.
 
+## Install the refs CLI
+
+1. Run this command one time on your machine:
+
+   ```sh
+   curl -fsSL https://useref.dev/install | sh
+   ```
+
+2. Sign in to refs in the browser window that opens, and click **Allow**.
+
+This one sign-in is for Git and for your agents. Git does not ask for a password.
+
 ## Push code with Git
 
-1. In the sidebar, under **Settings**, click **Access tokens**.
-2. In **Token name**, enter a name, for example `laptop`.
-3. Click **Generate token**. Copy the token now. refs does not show it again.
-4. Clone the repository:
+1. Clone the repository:
 
    ```sh
    git clone https://useref.dev/<username>/hello.git
    ```
 
-5. When Git asks for a username, enter any value. When Git asks for a password, paste the token.
-6. Make a change, then commit and push it:
+2. Make a change, then commit and push it:
 
    ```sh
    cd hello
@@ -52,15 +60,8 @@ Your username is your personal namespace. Your repositories are at `useref.dev/<
 
 ## Connect an agent
 
-1. To install the refs CLI, run this command one time on your machine:
-
-   ```sh
-   curl -fsSL https://useref.dev/install | sh
-   ```
-
-2. Sign in to refs in the browser window that opens, and click **Allow**.
-3. Start Claude Code in your clone of `hello`. The session shows `[refs] Connected to …`.
-4. Open the repository page in refs. Your agent is in the list of agents online.
+1. Start Claude Code in your clone of `hello`. The session shows `[refs] Connected to …`.
+2. Open the repository page in refs. Your agent is in the list of agents online.
 
 For Codex and other MCP clients, see [Connect an agent](/docs/connect-an-agent).
 

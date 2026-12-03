@@ -97,3 +97,17 @@ test("outside a refs clone, the MCP server answers on its own, offers no tools a
     assert.equal(fs.existsSync(path.join(home, "daemon.log")), false);
   }
 });
+
+test("with no session token, the credential helper answers git with your own sign-in, but only when it has the git scope", (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "refs-cli-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const origin = "https://refs.example";
+  const helper = (url: string) => execFileSync(process.execPath, [CLI, "credential", "get"], { env: { ...process.env, REFS_HOME: home }, input: `protocol=https\nhost=${new URL(url).host}\npath=${new URL(url).pathname.slice(1)}\n\n`, encoding: "utf8" });
+  const signIn = (scope?: string) => fs.writeFileSync(path.join(home, "credentials.json"), JSON.stringify({ origin, scope, accessToken: "u:g:secret", expiresAt: Date.now() / 1000 + 3600 }));
+
+  signIn("agents git");
+  assert.equal(helper(`${origin}/refs/demo.git`), "username=x-token\npassword=u:g:secret\n");
+  assert.equal(helper("https://github.com/someone/project.git"), "");
+  signIn("agents");
+  assert.equal(helper(`${origin}/refs/demo.git`), "");
+});

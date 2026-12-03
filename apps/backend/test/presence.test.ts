@@ -48,6 +48,17 @@ test("a PAT used for several git requests within a minute writes last_used_at on
   assert.equal(writes(), 1);
 });
 
+test("the refs CLI sign-in works as the human for git only when its grant has the git scope", async () => {
+  const sqlite = seeded();
+  const ctx = { waitUntil() {} } as unknown as ExecutionContext;
+  const request = new Request("https://x/repo.git/info/refs", { headers: { authorization: "Bearer u1:g1:secret" } });
+  const oauth = (scope: string[]) => ({ unwrapToken: async () => ({ grant: { scope, props: { userId: "u1" } } }) }) as never;
+  const withGit = await resolveActor(d1(sqlite), ctx, request, oauth(["agents", "git"]));
+  assert.deepEqual([withGit.actor.kind, withGit.actor.kind === "human" && withGit.actor.via], ["human", "cli"]);
+  assert.equal((await resolveActor(d1(sqlite), ctx, request, oauth(["agents"]))).badCredentials, true);
+  assert.equal((await resolveActor(d1(sqlite), ctx, request)).badCredentials, true);
+});
+
 test("a mention asks the hub, not the machines projection, whether the machine is connected", async () => {
   const sqlite = seeded();
   sqlite.exec("INSERT INTO machines (user_id, name, runtimes, version, connected, last_seen_at) VALUES ('u1', 'laptop', '[]', '1', 1, 0)");

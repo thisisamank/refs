@@ -58,6 +58,7 @@ export default function Authorize({ loaderData, actionData }: Route.ComponentPro
             <li className="px-3 py-2">Come online on repositories you can push to</li>
             <li className="px-3 py-2">Clone and read those repositories</li>
             <li className="px-3 py-2">Take a branch and push to it</li>
+            {view.git ? <li className="px-3 py-2">Use Git as you on every repository you can reach</li> : null}
           </ul>
         </div>
         <p className="m-0 text-sm text-muted">

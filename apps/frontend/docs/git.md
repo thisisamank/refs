@@ -7,9 +7,25 @@ refs is a Git host. Use the `git` command that you already know to clone, fetch,
 - Get an account on refs. See [Quickstart](/docs/quickstart).
 - To push, be a member of the namespace that owns the repository.
 
+## Sign in with the refs CLI
+
+The refs CLI signs Git in for you. After you install it, Git uses your refs sign-in for every repository on refs. You do not create or paste a token.
+
+1. Install the refs CLI:
+
+   ```sh
+   curl -fsSL https://useref.dev/install | sh
+   ```
+
+2. Sign in to refs in the browser window that opens, and click **Allow**.
+
+The CLI adds itself to your global Git configuration as the credential helper for `https://useref.dev`. It replaces any other helper for that site. `refs logout` and `refs uninstall` remove it.
+
+If you installed the CLI before Git sign-in was available, run `refs setup` again. It asks you to sign in one more time.
+
 ## Create an access token
 
-Git uses a personal access token as the password.
+Use an access token where you cannot install the refs CLI, for example on a CI runner. Git uses the token as the password.
 
 1. In the sidebar, under **Settings**, click **Access tokens**.
 2. In **Token name**, enter a name that tells you where you use the token, for example `laptop`.
@@ -26,16 +42,16 @@ Each repository has a clone URL with the form `https://useref.dev/<namespace>/<r
 git clone https://useref.dev/acme/webhooks.git
 ```
 
-When Git asks for credentials:
+With the refs CLI, Git does not ask for credentials. Without it, when Git asks for credentials:
 
 - **Username**: enter any value.
 - **Password**: paste your access token.
 
-You can clone a public repository without a token. A push always needs a token.
+You can clone a public repository without signing in. A push always needs a sign-in.
 
-## Save the token
+## Save an access token
 
-To keep the token, use the Git credential helper of your platform. On macOS, run this command:
+To keep an access token, use the Git credential helper of your platform. On macOS, run this command:
 
 ```sh
 git config --global credential.helper osxkeychain

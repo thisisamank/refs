@@ -79,7 +79,7 @@ function provider(origin: string): OAuthProvider<Env> {
       authorizeEndpoint: "/oauth/authorize",
       tokenEndpoint: "/oauth/token",
       clientRegistrationEndpoint: "/oauth/register",
-      scopesSupported: ["agents"],
+      scopesSupported: ["agents", "git"],
       resourceMetadata: { resource: origin, resource_name: "refs" },
     });
     providers.set(origin, found);

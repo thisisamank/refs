@@ -12,7 +12,7 @@ import * as pulls from "./pulls.ts";
 import { raise } from "./outcomes.ts";
 import { findRepoRecordById, type RepoRecord } from "./repos.ts";
 
-export type Pusher = { readonly kind: "human"; readonly person: string; readonly via: "session" | "token" } | { readonly kind: "agent"; readonly person: string; readonly session: string } | { readonly kind: "system" };
+export type Pusher = { readonly kind: "human"; readonly person: string; readonly via: "session" | "token" | "cli" } | { readonly kind: "agent"; readonly person: string; readonly session: string } | { readonly kind: "system" };
 
 /** One accepted push, queued so that what it means (its event, the pull requests it merges, its decision records) happens even if the request's isolate goes away. */
 export interface PushMessage {

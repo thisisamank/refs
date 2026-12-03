@@ -17,7 +17,7 @@ export interface AgentIdentity {
 
 export type Actor =
   | { readonly kind: "anonymous" }
-  | { readonly kind: "human"; readonly person: Person; readonly via: "session" | "token" }
+  | { readonly kind: "human"; readonly person: Person; readonly via: "session" | "token" | "cli" }
   | {
       readonly kind: "agent";
       readonly agent: AgentIdentity;

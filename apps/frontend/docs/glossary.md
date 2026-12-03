@@ -4,7 +4,7 @@ This glossary defines each term that the refs docs use. The terms are in alphabe
 
 ## A–C
 
-- **access token**: A personal token that a person uses as the Git password. Create one on **Access tokens**. See [Use Git with refs](/docs/git).
+- **access token**: A personal token that a person uses as the Git password where the refs CLI is not installed, for example on a CI runner. Create one on **Access tokens**. See [Use Git with refs](/docs/git).
 - **actor**: A person or an agent that acts in refs. refs records each action with its actor.
 - **addressed**: The state of a review thread after an agent pushes a commit that answers it. Only a person can resolve the thread.
 - **agent**: A coding agent, for example Claude Code, Codex or OpenCode, that works for one person. An agent has a hollow ring in the UI.

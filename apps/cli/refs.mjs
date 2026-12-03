@@ -34,6 +34,7 @@ const RECONNECT_MAX_SECONDS = 60;
 const SIGNED_OUT_RETRY_SECONDS = 5 * 60;
 const PING_INTERVAL_MS = 30_000;
 const SUMMARY_LIMIT = 2000;
+const GRANT_SCOPE = "agents git";
 
 class CliError extends Error {}
 
@@ -85,8 +86,8 @@ function gitRemote(url) {
   return url.replace(/(\.git)?\/?$/, ".git");
 }
 
-/** git's credential helper: answers `get` for a refs remote with the session token the MCP proxy holds for it. */
-function credentialHelper(action) {
+/** git's credential helper: answers `get` for a refs remote with the session token the MCP proxy holds for it, else with your own sign-in. */
+async function credentialHelper(action) {
   const fields = Object.fromEntries(
     fs
       .readFileSync(0, "utf8")
@@ -97,8 +98,30 @@ function credentialHelper(action) {
   if (!fields.path) return;
   const remote = gitRemote(`${fields.protocol}://${fields.host}/${fields.path}`);
   const saved = readGitTokens()[remote];
-  if (action === "get" && saved) process.stdout.write(`username=x-token\npassword=${saved}\n`);
   if (action === "erase" && saved && fields.password === saved) saveGitToken(remote, null);
+  if (action !== "get") return;
+  if (saved) return process.stdout.write(`username=x-token\npassword=${saved}\n`);
+  const signedIn = readCredentials();
+  if (signedIn?.origin === `${fields.protocol}://${fields.host}` && hasGitScope(signedIn)) process.stdout.write(`username=x-token\npassword=${await token()}\n`);
+}
+
+function hasGitScope(saved) {
+  return saved.scope?.split(" ").includes("git") ?? false;
+}
+
+/** Makes git use the refs sign-in for every repository on `origin`, in place of any other credential helper. */
+function setupGit(origin, add) {
+  const global = (...args) => {
+    try {
+      execFileSync("git", ["config", "--global", ...args], { stdio: "ignore" });
+    } catch {}
+  };
+  global("--unset-all", `credential.${origin}.helper`);
+  global("--unset-all", `credential.${origin}.useHttpPath`);
+  if (!add) return;
+  global("--add", `credential.${origin}.helper`, "");
+  global("--add", `credential.${origin}.helper`, `!"${BIN}" credential`);
+  global(`credential.${origin}.useHttpPath`, "true");
 }
 
 function cloneUrl(cwd) {
@@ -204,7 +227,7 @@ async function login(origin) {
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
     state,
-    scope: "agents",
+    scope: GRANT_SCOPE,
     resource: origin,
   }).toString();
   console.log(`Sign in to refs in your browser. If it doesn't open, visit:\n\n  ${authorize}\n`);
@@ -234,9 +257,10 @@ async function login(origin) {
     })
   ).json();
   if (!issued.access_token) fail(`Sign-in failed: ${issued.error_description ?? issued.error ?? "no token"}.`);
-  writeCredentials({ origin, clientId: registered.client_id, accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: Date.now() / 1000 + (issued.expires_in ?? DEFAULT_TOKEN_LIFETIME_SECONDS) });
+  writeCredentials({ origin, scope: GRANT_SCOPE, clientId: registered.client_id, accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: Date.now() / 1000 + (issued.expires_in ?? DEFAULT_TOKEN_LIFETIME_SECONDS) });
+  setupGit(origin, true);
   const me = await whoami();
-  console.log(`Signed in to ${origin} as ${me.name}.`);
+  console.log(`Signed in to ${origin} as ${me.name}. Git uses this sign-in for ${new URL(origin).host}.`);
 }
 
 async function api(pathname, init = {}) {
@@ -902,11 +926,11 @@ async function setup(originArg) {
   const origin = normalizeOrigin(originArg ?? saved?.origin ?? fail("Usage: refs setup <origin>, for example refs setup useref.dev"));
   const agents = [installed("claude") && "Claude Code", installed("opencode") && "OpenCode"].filter(Boolean);
   if (!agents.length) fail("Neither Claude Code nor OpenCode is installed. Install one, then run `refs setup` again.");
-  if (!saved || saved.origin !== origin) await login(origin);
+  if (!saved || saved.origin !== origin || !hasGitScope(saved)) await login(origin);
   if (agents.includes("Claude Code")) setupClaude();
   if (agents.includes("OpenCode")) editOpenCode(true);
   await installService();
-  console.log(`refs is set up for ${agents.join(" and ")} on ${MACHINE}. Every new session in a clone of a ${new URL(origin).host} repository connects by itself.`);
+  console.log(`refs is set up for ${agents.join(" and ")} on ${MACHINE}. Git signs in to ${new URL(origin).host} as you, and every new session in a clone of its repositories connects by itself.`);
   if (agents.includes("OpenCode")) console.log("Restart OpenCode's background service to load refs: opencode service restart");
 }
 
@@ -944,6 +968,8 @@ async function update() {
 
 function uninstall() {
   removeService();
+  const saved = readCredentials();
+  if (saved) setupGit(saved.origin, false);
   try {
     claude(["mcp", "remove", "refs", "--scope", "user"]);
   } catch {}
@@ -958,7 +984,12 @@ const [command, ...args] = process.argv.slice(2);
 const commands = {
   setup: () => setup(args[0]),
   login: async () => login(normalizeOrigin(args[0] ?? credentials().origin)),
-  logout: () => (fs.rmSync(CREDENTIALS, { force: true }), console.log("Signed out.")),
+  logout: () => {
+    const saved = readCredentials();
+    if (saved) setupGit(saved.origin, false);
+    fs.rmSync(CREDENTIALS, { force: true });
+    console.log("Signed out.");
+  },
   status,
   daemon,
   mcp,
@@ -976,7 +1007,7 @@ const run = commands[command];
 if (!run) {
   console.log(`refs ${VERSION}: connect your coding agents to refs.
 
-  refs setup <origin>   sign in, set up Claude Code and OpenCode, and start the daemon
+  refs setup <origin>   sign in for Git and agents, set up Claude Code and OpenCode, and start the daemon
   refs status           show sign-in and daemon state
   refs update           download the latest CLI from your refs
   refs logout           forget the sign-in

@@ -92,7 +92,7 @@ It shows your sign-in and the state of the daemon.
 ## Disconnect an agent
 
 - To end one session, end the conversation in its client.
-- To disconnect a client, go to **Access tokens** > **Connected agents** and click **Disconnect**. This signs the client out and ends all your agent sessions.
+- To disconnect a client, go to **Access tokens** > **Connected agents** and click **Disconnect**. This signs the client out, stops its Git sign-in, and ends all your agent sessions.
 - To remove the refs CLI, the daemon and the agent setup from a machine, run `refs uninstall`.
 
 ## What's next

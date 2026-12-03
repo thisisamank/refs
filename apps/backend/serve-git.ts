@@ -5,6 +5,7 @@ import { parseGitRoute, proxyGit, readReceiveCommands, rejectPush, scopeFor, typ
 import { admitAgentPush } from "./decisions.ts";
 import type { Actor } from "./contract/actor.ts";
 import { resolveActor } from "./identity.ts";
+import { oauth } from "./oauth.ts";
 import { ok } from "./outcomes.ts";
 import { heldBranch, Policy } from "./policy.ts";
 import { findRepoRecord, namespacePolicy, repoFacts } from "./repos.ts";
@@ -16,7 +17,7 @@ export async function serveGit(env: Env, ctx: ExecutionContext, request: Request
   if (!route) return null;
 
   const unauthorized = () => new Response("Authentication required\n", { status: 401, headers: { "www-authenticate": 'Basic realm="refs"' } });
-  const { actor, badCredentials } = await resolveActor(env.DB, ctx, request);
+  const { actor, badCredentials } = await resolveActor(env.DB, ctx, request, oauth(env));
   if (badCredentials) return unauthorized();
 
   const record = await findRepoRecord(env.DB, route.repo);

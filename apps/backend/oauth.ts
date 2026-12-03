@@ -42,7 +42,7 @@ export function openAgentConsent(env: Env, ctx: ExecutionContext, request: Reque
         const authRequest = await helpers.parseAuthRequest(request);
         const consent = await helpers.describeConsent(authRequest);
         const transaction = await helpers.beginConsent(authRequest);
-        const view = { client: consent.clientName, redirectHost: consent.redirectHost, loopback: consent.redirectIsLoopback, person: { id: signedIn.id, name: signedIn.name }, handle: transaction.handle };
+        const view = { client: consent.clientName, redirectHost: consent.redirectHost, loopback: consent.redirectIsLoopback, git: authRequest.scope.includes("git"), person: { id: signedIn.id, name: signedIn.name }, handle: transaction.handle };
         return { view, headers: transaction.headers };
       });
     },

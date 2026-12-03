@@ -1,6 +1,6 @@
 # The refs CLI
 
-The refs CLI connects Claude Code and OpenCode on your machine to refs. It is one Node.js script with no dependencies, in `~/.refs`. This document lists its commands and the files that it keeps.
+The refs CLI signs Git in to refs and connects Claude Code and OpenCode on your machine to refs. It is one Node.js script with no dependencies, in `~/.refs`. This document lists its commands and the files that it keeps.
 
 ## Install
 
@@ -14,11 +14,11 @@ The installer needs Node.js 22 or later. It downloads the CLI and runs `refs set
 
 | Command | Effect |
 | --- | --- |
-| `refs setup <origin>` | Sign in through the browser, set up Claude Code and OpenCode, and start the daemon. For example, `refs setup useref.dev`. |
+| `refs setup <origin>` | Sign in through the browser, set up Git, Claude Code and OpenCode, and start the daemon. For example, `refs setup useref.dev`. |
 | `refs status` | Show the sign-in and the state of the daemon. |
 | `refs update` | Download the latest CLI from your refs server. |
 | `refs login [origin]` | Sign in again. |
-| `refs logout` | Forget the sign-in. |
+| `refs logout` | Forget the sign-in, and remove the Git credential helper. |
 | `refs uninstall` | Remove the daemon, the agent setup and `~/.refs`. |
 | `refs version` | Show the version of the CLI. |
 
@@ -28,7 +28,7 @@ Claude Code, OpenCode and Git start these commands for you. Do not run them your
 | --- | --- | --- |
 | `refs mcp` | Claude Code, OpenCode | Connect the client to the hosted MCP server, and keep session tokens out of the agent context. |
 | `refs hook <name>` | Claude Code hooks | Connect the session at start, and deliver updates at each prompt. |
-| `refs credential` | Git | Give the session token to Git. |
+| `refs credential` | Git | Give Git the session token in an agent clone, or else your own sign-in. |
 | `refs daemon` | The login service | Keep one connection per machine to refs, for presence and sub-agent runs. |
 
 ## The daemon

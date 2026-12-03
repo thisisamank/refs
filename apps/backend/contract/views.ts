@@ -174,6 +174,8 @@ export interface AgentConsentView {
   readonly client: string;
   readonly redirectHost: string;
   readonly loopback: boolean;
+  /** The client asks to use Git as the person, on every repository they can reach. */
+  readonly git: boolean;
   readonly person: PersonRef;
   readonly handle: string;
 }
