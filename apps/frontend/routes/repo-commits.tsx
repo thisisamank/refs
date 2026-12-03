@@ -9,6 +9,7 @@ import { formatDate } from "@refs/design-system";
 import { failed, formText, found, refs, signedIn, fullName, nowSeconds } from "../lib/session";
 import { HistoryReasoning, decisionsOf } from "../components/history-reasoning";
 import { AppLink } from "../components/link";
+import { CommitMark } from "../components/commit-mark";
 
 export const meta: Route.MetaFunction = ({ params }) => [{ title: `History · ${fullName(params)} · refs` }];
 
@@ -103,13 +104,7 @@ export default function RepoCommits({ loaderData }: Route.ComponentProps) {
                   const agent = commit.pushedBy?.actor.kind === "agent";
                   return (
                     <li key={commit.hash} className="group/commit relative flex items-center justify-between gap-4 py-2.5 pr-4 pl-12 transition-colors duration-150 hover:bg-hover">
-                      <span aria-hidden className="absolute top-0 bottom-0 left-[22px] w-0.5 bg-porcelain/45 group-first/commit:top-1/2 group-last/commit:bottom-1/2" />
-                      <span
-                        aria-hidden
-                        className={`absolute top-1/2 left-[23px] flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-semibold tabular-nums size-5 text-[0.7143rem] ${agent ? "bg-panel text-ink shadow-[inset_0_0_0_2px_var(--porcelain)]" : "bg-accent text-on-accent"}`}
-                      >
-                        {count > 0 ? count : null}
-                      </span>
+                      <CommitMark agent={agent} decisions={count} />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <Link to={`/${repo}/commit/${commit.hash}`} className="truncate font-medium text-ink hover:text-accent-text">
                           {commit.title}
