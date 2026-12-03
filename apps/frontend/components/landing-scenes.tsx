@@ -273,7 +273,7 @@ export function MentionLoop() {
   const [ref, step] = useSteps(ANSWER.length + 4, 1100);
   const shown = Math.max(0, step - 1);
   return (
-    <div ref={ref} role="img" aria-label="maya asks @reviewer whether a retry is safe. The hosted agent answers on the pull request with three points." className="flex flex-col rounded-panel bg-panel shadow-card">
+    <div ref={ref} role="img" aria-label="maya asks @reviewer whether a retry is safe. The hosted agent answers on the pull request with three points." className="flex h-full flex-col rounded-panel bg-panel shadow-card">
       <div className="flex items-start gap-3 px-5 py-4 shadow-[inset_0_-1px_0_var(--hairline)]">
         <Avatar name="maya" />
         <p className="m-0 min-w-0 text-callout text-pretty">
@@ -474,3 +474,34 @@ function McpArt() {
 
 export const PLATFORM_ART = { git: GitArt, map: MapArt, ci: CiArt, secrets: SecretArt, tasks: TaskArt, orgs: OrgArt, cli: CliArt, mcp: McpArt } as const;
 export const artFrame = art;
+
+export function BuildAgentArt() {
+  return (
+    <div className="flex w-full max-w-[260px] flex-col gap-2 rounded-control bg-panel p-3 text-compact shadow-card">
+      <span className="flex items-center gap-2"><span className="w-20 shrink-0 caption text-faint">Handle</span><span className="font-mono text-xs">@billing</span></span>
+      <span className="flex items-start gap-2"><span className="w-20 shrink-0 caption text-faint">Instructions</span><span className="text-muted">Check every change to invoices against the ledger rules.</span></span>
+      <span className="mt-1 inline-flex h-7 items-center self-end rounded-control bg-primary px-2.5 text-compact font-medium text-on-primary">Save agent</span>
+    </div>
+  );
+}
+
+const PROVIDERS = ["Workers AI (default)", "Anthropic", "OpenAI", "OpenRouter"] as const;
+
+export function KeysArt() {
+  const [ref, step] = useSteps(PROVIDERS.length, 1600);
+  return (
+    <div ref={ref} className="flex w-full max-w-[260px] flex-col gap-2 rounded-control bg-panel p-3 text-compact shadow-card">
+      <span className="caption text-faint">Model</span>
+      <span className="flex flex-wrap gap-1">
+        {PROVIDERS.map((provider, index) => (
+          <span key={provider} className={`rounded-chip px-1.5 py-0.5 text-xs transition-colors duration-300 ${index === step ? "bg-hover text-ink shadow-[inset_0_0_0_1px_var(--line)]" : "text-faint"}`}>{provider}</span>
+        ))}
+      </span>
+      <span className="caption mt-1 text-faint">API key</span>
+      <span className="flex items-center justify-between rounded-chip bg-sunken px-2 py-1 font-mono text-xs shadow-[inset_0_0_0_1px_var(--hairline)]">
+        <span className="tracking-[0.2em] text-faint">••••••••</span>
+        <span className="text-muted">{step === 0 ? "none needed" : "a91f"}</span>
+      </span>
+    </div>
+  );
+}

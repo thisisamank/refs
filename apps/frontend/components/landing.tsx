@@ -7,7 +7,7 @@ import {
 import { CodeGlobe, LinkButton, SwapIcon, ThemeMenu, Wordmark } from "@refs/design-system";
 import { useEffect, useRef, useState } from "react";
 import mergeLines from "../assets/merge-lines.webp";
-import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, MentionLoop, MergeNotify, PLATFORM_ART, PushRoute, artFrame } from "./landing-scenes";
+import { AgentLanes, ApproveLoop, BranchLoop, ChallengeLoop, DecisionFold, MentionLoop, MergeNotify, PLATFORM_ART, PushRoute, artFrame, BuildAgentArt, KeysArt } from "./landing-scenes";
 
 const AGENT = "@agent/7c1e";
 const INSTALL_PARTS = ["curl -fsSL", "https://useref.dev/install | sh"] as const;
@@ -76,7 +76,7 @@ const BUILT_IN = [
   { handle: "@docs", line: "Finds docs that the change makes wrong." },
 ] as const;
 
-const CI_AGENT = ["jobs:", "  review:", "    agent: reviewer", "    prompt: Check the error handling."] as const;
+const CI_AGENT = ["jobs:", "  review:", "    agent: reviewer", "    prompt: Check error handling."] as const;
 
 const PLATFORM = [
   { art: "git", title: "Git hosting", line: "Public and private repositories, forks and imports.", href: "/docs/git" },
@@ -202,16 +202,10 @@ export function Landing() {
 
         <section id="hosted-agents" className="landing-band scroll-mt-20">
           <div className="mx-auto max-w-[1080px] px-4 py-28 md:px-8 md:py-40">
-            <Statement title="Agents on call." line="Mention an agent on a pull request. refs runs it, and it answers in one short comment." />
+            <Statement title="Agents on call." line="Six agents come built in, and you can build your own. Mention one on a pull request, and it answers in one short comment." />
             <Stage className="scroll-reveal p-4 sm:p-8 lg:p-12">
-              <div className="grid grid-cols-1 items-start gap-4 md:gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
-                <div className="flex flex-col gap-4 md:gap-5">
-                  <MentionLoop />
-                  <div className="flex flex-col gap-2">
-                    <span className="caption text-muted">Or run one on each pull request, in CI</span>
-                    <Command parts={CI_AGENT} label="Copy CI agent job" lines prompt={false} />
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 gap-4 md:gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
+                <MentionLoop />
                 <div className="rounded-panel bg-panel shadow-card">
                   <div className="px-5 py-3 text-compact font-medium shadow-[inset_0_-1px_0_var(--hairline)]">Built into every repository</div>
                   <ul className="m-0 list-none p-0">
@@ -225,6 +219,31 @@ export function Landing() {
                 </div>
               </div>
             </Stage>
+            <ul className="landing-cells scroll-reveal m-0 mt-4 list-none grid-cols-1 p-0 md:mt-5 lg:grid-cols-3">
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Build your own agent.</h3>
+                  <span className="text-compact text-muted">Give it a handle and instructions, for one repository or for every repository in your organization.</span>
+                </span>
+                <Stage className={`${artFrame} mt-auto h-44`}><BuildAgentArt /></Stage>
+              </li>
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Bring your own keys.</h3>
+                  <span className="text-compact text-muted">Agents run on Workers AI by default. Add an Anthropic, OpenAI or OpenRouter key to use your model. refs stores it encrypted.</span>
+                </span>
+                <Stage className={`${artFrame} mt-auto h-44`}><KeysArt /></Stage>
+              </li>
+              <li className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+                <span className="flex flex-col gap-1">
+                  <h3 className="m-0 text-headline font-semibold">Run one in CI.</h3>
+                  <span className="text-compact text-muted">Add an agent job to your pipeline, and it reviews each pull request.</span>
+                </span>
+                <div className="mt-auto">
+                  <Command parts={CI_AGENT} label="Copy CI agent job" lines prompt={false} />
+                </div>
+              </li>
+            </ul>
           </div>
         </section>
 
