@@ -51,7 +51,7 @@ A session lasts 12 hours. If refs tools or git start failing because the session
 1. Call \`refs_take\` with exactly one of: \`pull\` (its head branch), or \`branch\` (any name except the default branch, new or existing). Your pushes then go out as this session, which may push only that branch. While git authenticates as this session and you have no branch, pushing a new branch also claims it. With the refs CLI, git is already authenticated through the refs credential helper and you never see the token. Without it, \`refs_take\` returns a \`git config\` command with the token: run it (unsafe: the token is then in your context).
 2. Check out your branch: \`git fetch origin\`, then \`git checkout -B <branch> origin/<branch>\` if it exists, otherwise \`git checkout -b <branch>\`.
 3. Commit as you work. Push with \`git push origin HEAD:<branch>\`. If the push is rejected as non-fast-forward, run \`git pull --rebase\` and push again. Never force-push.
-4. Act on every update as it arrives (see "Updates" below).
+4. Act on every update as it arrives (see "Updates" below). To see your pull request's review threads that are not resolved, its merge state and its failed CI jobs with their logs, call \`refs_view_pull\`.
 5. When the work is done, push it and open its pull request with \`refs_open_pull\` unless one is already open. Report with \`refs_reply\`, then call \`refs_release\`. You stay online with no branch, and git keeps pushing as your session.
 
 Call \`refs_end\` only to go offline. It revokes the session and its git token.

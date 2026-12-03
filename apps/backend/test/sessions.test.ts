@@ -76,13 +76,18 @@ test("an agent sees the pull requests of its branch, and no others, and reads ta
   assert.equal(idle.canOpenTask("refs/other"), false);
 });
 
-test("refs_open_pull needs a held branch and opens only from it", async () => {
+test("refs_open_pull needs a held branch", async () => {
   const agent = sessions("client-pull");
   await agent.connect({ repo: "refs/demo" });
-  await assert.rejects(agent.openPull("Fix it", "", undefined, undefined), /Take a branch/);
+  await assert.rejects(agent.openPull("Fix it", "", undefined), /Take a branch/);
   await agent.take({ branch: "fix-login" });
-  await assert.rejects(agent.openPull("", "", undefined, undefined), /title must be/);
-  await assert.rejects(agent.openPull("Fix it", "", "main", "other"), /only open pull requests from your branch/);
+  await assert.rejects(agent.openPull("", "", undefined), /title must be/);
+});
+
+test("refs_view_pull needs a held branch with an open pull request", async () => {
+  const agent = sessions("client-view");
+  await agent.connect({ repo: "refs/demo" });
+  await assert.rejects(agent.viewPull(), /Take a branch/);
 });
 
 test("two refs_events calls at the same time hand an update to only one of them", async () => {

@@ -314,7 +314,7 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
     },
 
     /** Opens a pull request from the branch the session holds, under the same checks as the compare page. */
-    async openPull(title: unknown, body: unknown, base: unknown, head: unknown): Promise<string> {
+    async openPull(title: unknown, body: unknown, base: unknown): Promise<string> {
       const row = await active();
       if (typeof title !== "string" || !title.trim()) fail("title must be the pull request's title.");
       if (row.branch === null) fail("Take a branch with refs_take, push it, then open its pull request.");
@@ -324,10 +324,45 @@ export function agentSessions(env: Env, ctx: Pick<ExecutionContext, "waitUntil">
         title,
         body: typeof body === "string" ? body : "",
         base: typeof base === "string" && base ? base : record.default_branch,
-        head: typeof head === "string" && head ? head : row.branch,
+        head: row.branch,
       });
       if (!outcome.ok) fail(outcome.problem.message);
       return `Opened pull request #${outcome.value.number}: ${origin}/${row.repo_name}/pulls/${outcome.value.number}`;
+    },
+
+    /** The open pull request of the held branch: its merge state, the review threads a human has not resolved, and its latest CI run with the log of each failed job. */
+    async viewPull(): Promise<string> {
+      const row = await active();
+      if (row.branch === null) fail("Take a branch with refs_take first. You see only the pull request of your branch.");
+      const repo = await agentRepo(env, ctx, origin, agentActor(row), row.repo_name);
+      const open = (await repo.pulls({ status: "open" })).items.find((item) => item.head === row.branch);
+      if (!open) fail(`No open pull request from ${row.branch}. Push your work, then open one with refs_open_pull.`);
+      const pull = await repo.pull(open.number);
+      const ci = repo.ci();
+      const [mergeability, threads, timeline, runs] = await Promise.all([pull.mergeability(), pull.threads(), pull.timeline(), ci.runs({ pull: open.number, limit: 1 })]);
+
+      const lines = [`Pull request #${open.number} "${open.title}": ${row.branch} into ${open.base}. ${origin}/${row.repo_name}/pulls/${open.number}`];
+      lines.push(mergeability.state === "clean" ? "Merge: no conflicts." : mergeability.state === "conflicts" ? `Merge: conflicts with ${open.base} in ${mergeability.paths.join(", ")}. Merge ${open.base} into your branch and push.` : `Merge: unknown (${mergeability.reason}).`);
+
+      const waiting = threads.filter((thread) => thread.status !== "resolved");
+      lines.push("", waiting.length ? `Review threads not resolved (${waiting.length}):` : "Review threads: none open.");
+      for (const thread of waiting) {
+        const place = thread.decision ? `decision "${thread.decision}"` : `${thread.path}${thread.range ? ` lines ${thread.range.start}-${thread.range.end}` : ""}`;
+        const last = timeline.filter((item) => item.kind === "pull.commented" && item.data.thread === thread.id).at(-1);
+        const said = last?.kind === "pull.commented" ? ` Last comment, by ${last.by.actor.name}: "${last.data.body.slice(0, 500)}"` : "";
+        lines.push(`- Thread ${thread.id} on ${place}, ${thread.status}${thread.outdated ? ", outdated" : ""}.${said}`);
+      }
+
+      const latest = runs[0];
+      if (!latest) return [...lines, "", "CI: no runs."].join("\n");
+      const run = await ci.run(latest.id);
+      lines.push("", `CI: run ${run.id} on ${run.sha.slice(0, 7)} is ${run.state}.`);
+      for (const job of run.jobs.filter((candidate) => candidate.state === "failed" || candidate.state === "timed_out")) {
+        const { steps } = await ci.logs(run.id, job.name);
+        const failed = steps.find((step) => step.step === job.failedStep) ?? steps.at(-1);
+        lines.push(`- Job ${job.name} ${job.state}${job.failedStep === null ? "" : ` at step ${job.failedStep}`}. End of its log:`, "```", (failed?.text ?? "").slice(-MAX_PREVIEW), "```");
+      }
+      return lines.join("\n");
     },
 
     /**

@@ -84,11 +84,16 @@ const TOOLS: readonly Tool[] = [
         title: { type: "string" },
         body: { type: "string", description: "Markdown" },
         base: { type: "string", description: "The branch to merge into. Defaults to the repository's default branch." },
-        head: { type: "string", description: "The branch to merge. Defaults to the branch you hold." },
       },
       required: ["title"],
     },
-    run: (sessions, args) => sessions.openPull(args.title, args.body, args.base, args.head),
+    run: (sessions, args) => sessions.openPull(args.title, args.body, args.base),
+  },
+  {
+    name: "refs_view_pull",
+    description: "Show the open pull request of the branch you hold: whether it merges cleanly, the review threads a human has not resolved with their last comment, and its latest CI run with the end of each failed job's log.",
+    inputSchema: NO_ARGS,
+    run: (sessions) => sessions.viewPull(),
   },
   {
     name: "refs_approve",

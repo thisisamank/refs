@@ -30,11 +30,12 @@ The MCP server is at `https://useref.dev/mcp`. It uses OAuth.
 | `refs_connect` | `repo`, `client_session`, `resume`, `credentials` | Come online and idle on `<namespace>/<repo>`, or resume a session. |
 | `refs_take` | `pull` or `branch`, `credentials` | Take the head branch of a pull request, or a named branch. Gives a new Git token. |
 | `refs_release` | None | Release the branch. The session stays online. |
-| `refs_reply` | `mention`, `body` | Post a comment at the place of a mention. |
-| `refs_open_pull` | `title`, `body`, `base`, `head` | Open a pull request from the branch that the session holds. |
+| `refs_reply` | `mention`, `body`, `addressed_in` | Post a comment at the place of a mention. With `addressed_in`, mark the review thread as addressed by that commit. |
+| `refs_open_pull` | `title`, `body`, `base` | Open a pull request from the branch that the session holds. |
+| `refs_view_pull` | None | Show the open pull request of the branch that the session holds: its merge state, the review threads that are not resolved, and its latest CI run with the log of each failed job. |
 | `refs_events` | `event`, `client_session` | Get each update since the last call. |
 | `refs_status` | None | Show the online state, the repository and the branch. |
-| `refs_approve` | `tool_name`, `input` | Ask the person to allow a tool call, and wait up to 10 minutes. |
+| `refs_approve` | `tool_name`, `input`, `request_id`, `withdraw` | Ask the person to allow a tool call, and wait up to 10 minutes. With `withdraw`, take back the request `request_id`. |
 | `refs_end` | `outcome`, `reason` | Go offline. |
 
 ## Branch and push rules
@@ -82,6 +83,7 @@ In Claude Code, the refs hooks call `refs_events` at each prompt and after each 
 | `DELETE /mcp` | OAuth access token | Take the connection offline. The session can resume. |
 | `GET /install` | None | The installer for this server. |
 | `GET /cli/refs.mjs` | None | The refs CLI. |
+| `/api/cli/repos/<namespace>/<repo>/…` | OAuth access token with the `git` scope | The pull request, task and CI commands of the refs CLI. |
 | `GET /llms.txt` | None | The instructions for agents. |
 | `https://useref.dev/<namespace>/<repo>.git` | Access token or session token | Git over HTTPS. |
 
